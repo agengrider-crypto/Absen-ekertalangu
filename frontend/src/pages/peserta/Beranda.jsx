@@ -133,7 +133,8 @@ export default function Beranda({ user, onGoto }) {
   const cur = history?.current || {};
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
+      <div className="space-y-4">
       <div>
         <h1 className="font-heading text-[24px] font-bold text-[#14201A] leading-tight" data-testid="peserta-greeting">
           Halo, {user?.name}
@@ -248,6 +249,21 @@ export default function Beranda({ user, onGoto }) {
       {/* Anak saya — hanya tampil bila akun ini wali dari anak tertaut */}
       <AnakSaya />
 
+      {/* Pinned announcements */}
+      {(data?.announcements || []).map((a) => (
+        <div key={a.id} className={`rounded-2xl p-4 border ${a.important ? "bg-[#FBE5E3] border-[#FBE5E3]" : "bg-white border-[#E7E3D8]"}`} data-testid={`peserta-ann-${a.id}`}>
+          <div className="flex items-center gap-2 mb-1">
+            <Pin size={13} className="text-[#0E4E31]" />
+            {a.important && <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FBE5E3] text-[#A32A2A]"><AlertCircle size={11} /> Penting</span>}
+          </div>
+          <h3 className="font-heading font-bold text-[#14201A]">{a.title}</h3>
+          {a.body && <p className="text-sm text-[#5F6B63] mt-1 whitespace-pre-wrap">{a.body}</p>}
+        </div>
+      ))}
+      </div>{/* /kolom kiri */}
+
+      {/* ===== Kolom kanan (layar lebar): kehadiran, profil, riwayat ===== */}
+      <div className="space-y-4">
       {/* Kelengkapan profil — disembunyikan bila 100% */}
       {completion.percent < 100 && (
         <button
@@ -271,18 +287,6 @@ export default function Beranda({ user, onGoto }) {
             <button data-testid={`deleg-open-${d.id}`} onClick={() => onGoto?.("penjaga")} className="h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31]">Mulai jaga absen</button>
             <button data-testid={`deleg-fill-${d.id}`} onClick={() => setFill(d)} className="h-11 px-4 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm hover:bg-[#E3F3EA]">Isi cepat</button>
           </div>
-        </div>
-      ))}
-
-      {/* Pinned announcements */}
-      {(data?.announcements || []).map((a) => (
-        <div key={a.id} className={`rounded-2xl p-4 border ${a.important ? "bg-[#FBE5E3] border-[#FBE5E3]" : "bg-white border-[#E7E3D8]"}`} data-testid={`peserta-ann-${a.id}`}>
-          <div className="flex items-center gap-2 mb-1">
-            <Pin size={13} className="text-[#0E4E31]" />
-            {a.important && <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FBE5E3] text-[#A32A2A]"><AlertCircle size={11} /> Penting</span>}
-          </div>
-          <h3 className="font-heading font-bold text-[#14201A]">{a.title}</h3>
-          {a.body && <p className="text-sm text-[#5F6B63] mt-1 whitespace-pre-wrap">{a.body}</p>}
         </div>
       ))}
 
@@ -349,6 +353,7 @@ export default function Beranda({ user, onGoto }) {
           </>
         )}
       </div>
+      </div>{/* /kolom kanan */}
 
       {fill && <DelegasiFill deleg={fill} onClose={() => setFill(null)} />}
     </div>

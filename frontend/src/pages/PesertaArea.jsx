@@ -6,6 +6,11 @@ import { api } from "@/lib/api";
 import RoleSwitcher from "@/components/RoleSwitcher";
 import BantuanView from "@/components/BantuanView";
 import DemoBanner from "@/components/DemoBanner";
+import NotificationBell from "@/components/NotificationBell";
+import PageTrail from "@/components/PageTrail";
+import ProfileMenu from "@/components/ProfileMenu";
+import { SidebarShell } from "@/components/SidebarShell";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import UndanganSaya from "./peserta/UndanganSaya";
 import { K1Mark } from "@/components/Logo";
 
@@ -98,8 +103,101 @@ export default function PesertaArea({ user }) {
     setTab(key);
   };
 
+  // Menu sidebar desktop: satu sumber dengan bar bawah HP.
+  const SIDEBAR_MENU = useMemo(
+    () => TABS.map((t) => ({ key: t.key, label: t.label, icon: t.icon })),
+    [TABS],
+  );
+  const [collapsed, setCollapsed] = useState(false);
+  const layarLebar = useMediaQuery("(min-width: 1024px)");
+
+  const trailItems = useMemo(() => {
+    const label = TABS.find((t) => t.key === tab)?.label
+      || (tab === "bantuan" ? "Pusat Bantuan" : "Beranda");
+    return [{ label }];
+  }, [TABS, tab]);
+
+  const isiHalaman = (
+    <Suspense fallback={<TabLoading />}>
+      {tab === "beranda" && <><UndanganSaya /><Beranda user={user} onGoto={gotoTab} /></>}
+      {tab === "kegiatan" && <KegiatanList />}
+      {tab === "scan" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1" role="tablist" aria-label="Scan atau QR pribadi">
+            {[
+              { key: "scan", label: "Scan Kegiatan" },
+              { key: "qr", label: "QR Saya" },
+            ].map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                role="tab"
+                aria-selected={scanMode === m.key}
+                data-testid={`scan-toggle-${m.key}`}
+                onClick={() => setScanMode(m.key)}
+                className={`h-10 rounded-lg text-sm font-semibold transition-colors ${
+                  scanMode === m.key ? "bg-[#14633F] text-white" : "text-[#5F6B63] hover:bg-[#F6F4EE]"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          {scanMode === "scan" ? <ScanTab /> : <QrSaya user={user} />}
+        </div>
+      )}
+      {tab === "curhat" && <RuangTeduh />}
+      {tab === "penjaga" && <PenjagaAbsen />}
+      {tab === "bantuan" && <BantuanView />}
+      {tab === "profil" && <ProfilTab user={user} />}
+    </Suspense>
+  );
+
   return (
-    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(5.5rem_+_env(safe-area-inset-bottom))]">
+    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(5.5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
+      {/* ===== Kerangka layar lebar (lg ke atas): sidebar + header + isi lebar ===== */}
+      {layarLebar && (
+      <>
+      <aside className={`fixed inset-y-0 left-0 ${collapsed ? "w-[76px]" : "w-[264px]"} bg-white border-r border-[#E7E3D8] flex-col z-30 transition-[width] duration-200 flex`}>
+        <SidebarShell
+          active={tab} onNav={gotoTab} onLogout={doLogout} menu={SIDEBAR_MENU}
+          collapsed={collapsed} onToggleCollapse={() => setCollapsed((v) => !v)}
+          panelLabel="Area Peserta"
+        />
+      </aside>
+
+      <div className={`${collapsed ? "pl-[76px]" : "pl-[264px]"}`}>
+        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-[#E7E3D8]">
+          <div className="px-6 h-16 flex items-center justify-between gap-3">
+            <PageTrail items={trailItems} />
+            <div className="flex shrink-0 items-center gap-2">
+              <button data-testid="peserta-bantuan-lg" onClick={() => setTab("bantuan")}
+                className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${tab === "bantuan" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63] hover:bg-[#E3F3EA] hover:text-[#0E4E31]"}`}
+                title="Bantuan">
+                <LifeBuoy size={18} />
+              </button>
+              <NotificationBell onNavigate={(target) => gotoTab(target === "kegiatan" ? "kegiatan" : "beranda")} />
+              {multiRole && (
+                <button data-testid="peserta-switch-role-lg" onClick={() => setSwitcher(true)}
+                  className="h-9 w-9 flex items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#E3F3EA] hover:text-[#0E4E31] transition-colors" title="Ganti Peran">
+                  <ArrowLeftRight size={18} />
+                </button>
+              )}
+              <ProfileMenu role="peserta" />
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto max-w-6xl px-6 py-8">
+          <DemoBanner />
+          {isiHalaman}
+        </main>
+      </div>
+      </>
+      )}
+
+      {/* ===== Kerangka HP (di bawah lg): tidak berubah ===== */}
+      {!layarLebar && (
+      <div>
       {/* Top bar */}
       <header className="sticky top-0 z-30 bg-white text-[#0E4E31] border-b border-[#E7E3D8]">
         <div className="max-w-lg mx-auto px-4 h-14 flex items-center justify-between">
@@ -185,39 +283,7 @@ export default function PesertaArea({ user }) {
 
       <main className="max-w-lg mx-auto px-4 py-4">
         <DemoBanner />
-        <Suspense fallback={<TabLoading />}>
-        {tab === "beranda" && <><UndanganSaya /><Beranda user={user} onGoto={gotoTab} /></>}
-        {tab === "kegiatan" && <KegiatanList />}
-        {tab === "scan" && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1" role="tablist" aria-label="Scan atau QR pribadi">
-              {[
-                { key: "scan", label: "Scan Kegiatan" },
-                { key: "qr", label: "QR Saya" },
-              ].map((m) => (
-                <button
-                  key={m.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={scanMode === m.key}
-                  data-testid={`scan-toggle-${m.key}`}
-                  onClick={() => setScanMode(m.key)}
-                  className={`h-10 rounded-lg text-sm font-semibold transition-colors ${
-                    scanMode === m.key ? "bg-[#14633F] text-white" : "text-[#5F6B63] hover:bg-[#F6F4EE]"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            {scanMode === "scan" ? <ScanTab /> : <QrSaya user={user} />}
-          </div>
-        )}
-        {tab === "curhat" && <RuangTeduh />}
-        {tab === "penjaga" && <PenjagaAbsen />}
-        {tab === "bantuan" && <BantuanView />}
-        {tab === "profil" && <ProfilTab user={user} />}
-        </Suspense>
+        {isiHalaman}
       </main>
 
       {/* Bottom navigation — 5 tab, Scan bulat menonjol di tengah */}
@@ -262,6 +328,8 @@ export default function PesertaArea({ user }) {
           })}
         </div>
       </nav>
+      </div>
+      )}{/* /kerangka HP */}
 
       {switcher && <RoleSwitcher current="peserta" onClose={() => setSwitcher(false)} />}
     </div>
