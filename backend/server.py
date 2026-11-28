@@ -10793,16 +10793,15 @@ async def _cari_peserta_publik(q: str) -> list:
     return [{"id": str(r["_id"]), "nama": r.get("name")} for r in rows]
 
 
-def _pendaftaran_nomor_simpan(nomor: Optional[str], kegiatan_id: str) -> str:
-    """Nilai `nomor_hp` yang disimpan.
+def _pendaftaran_nomor_simpan(nomor: Optional[str]) -> Optional[str]:
+    """Nilai `nomor_hp` yang disimpan: nomor terisi, atau None bila kosong.
 
-    Indeks unik (kegiatan_id, nomor_hp) di produksi belum parsial, jadi pendaftar
-    tanpa nomor HP diberi penanda unik per baris agar tidak bentrok. Penanda
-    tidak pernah dikembalikan ke pengguna.
+    Indeks unik `pendaftaran_nomor_unik` bersifat parsial (`nomor_hp > ""`),
+    jadi pendaftar tanpa nomor HP aman disimpan sebagai null dan tidak pernah
+    dianggap duplikat. Penanda lama `tanpa-hp:<uuid>` tetap dibaca sebagai
+    kosong oleh `_pendaftaran_rows` agar data lama tidak berubah.
     """
-    if nomor:
-        return nomor
-    return f"{PENDAFTARAN_TANPA_HP}{uuid.uuid4().hex}"
+    return nomor or None
 
 
 class PendaftaranInput(BaseModel):
@@ -11275,12 +11274,24 @@ async def _pendaftaran_simpan(token: str, body: dict, request: Request):
     sekarang = now_wita().isoformat()
 
     # Satu nomor satu jawaban. Tanpa nomor HP, cegah duplikat berdasarkan nama.
+    kunci = _norm_nama(nama)
+    ada = None
     if nomor:
         ada = await db.pendaftaran_konfirmasi.find_one(
             {"kegiatan_id": k["_id"], "nomor_hp": nomor})
+        if ada is None:
+            # Bisa jadi orang yang sama mendaftar tanpa HP lalu mengisi nomor.
+            # Hanya baris tanpa nomor yang boleh diperbarui; baris dengan nomor
+            # lain dianggap orang berbeda (perilaku lama tetap).
+            async for r in db.pendaftaran_konfirmasi.find({"kegiatan_id": k["_id"]}):
+                if _norm_nama(r.get("nama")) != kunci:
+                    continue
+                lama = r.get("nomor_hp")
+                if not lama or (isinstance(lama, str)
+                                and lama.startswith(PENDAFTARAN_TANPA_HP)):
+                    ada = r
+                    break
     else:
-        kunci = _norm_nama(nama)
-        ada = None
         async for r in db.pendaftaran_konfirmasi.find({"kegiatan_id": k["_id"]}):
             if _norm_nama(r.get("nama")) == kunci:
                 ada = r
@@ -11297,12 +11308,17 @@ async def _pendaftaran_simpan(token: str, body: dict, request: Request):
         "diperbarui_pada": sekarang,
     }
     if ada:
+        # Nomor HP yang baru diisi tetap disimpan (mis. sebelumnya mendaftar
+        # tanpa nomor HP lalu mengisi nomor). Penanda lama ikut dibersihkan.
+        nomor_simpan = _pendaftaran_nomor_simpan(nomor) or ada.get("nomor_hp")
+        if isinstance(nomor_simpan, str) and nomor_simpan.startswith(PENDAFTARAN_TANPA_HP):
+            nomor_simpan = None
         await db.pendaftaran_konfirmasi.update_one(
-            {"_id": ada["_id"]}, {"$set": {**data, "nomor_hp": ada.get("nomor_hp")}})
+            {"_id": ada["_id"]}, {"$set": {**data, "nomor_hp": nomor_simpan}})
     else:
         await db.pendaftaran_konfirmasi.insert_one({
             "_id": str(uuid.uuid4()), "kegiatan_id": k["_id"],
-            **data, "nomor_hp": _pendaftaran_nomor_simpan(nomor, k["_id"]),
+            **data, "nomor_hp": _pendaftaran_nomor_simpan(nomor),
             "dibuat_pada": sekarang,
         })
 
@@ -11529,6 +11545,81 @@ async def seed_kelompok():
 INIT_VERSION = 5
 
 
+# ---------------------------------------------------------------------------
+# INDEKS IDEMPOTEN — tidak bergantung pada INIT_VERSION.
+#
+# `ensure_init()` hanya menjalankan `_run_init()` sekali per database (ditandai
+# `app_settings.__init__.version`). Akibatnya indeks baru yang ditambahkan
+# belakangan TIDAK pernah terbuat di database yang sudah terinisialisasi.
+#
+# `pastikan_indeks()` mengisi celah itu: dipanggil setiap cold start, hanya
+# membuat indeks yang belum ada, dan setiap langkah dibungkus try/except supaya
+# kegagalan indeks tidak pernah menggagalkan start aplikasi (aman di Vercel).
+# ---------------------------------------------------------------------------
+def _nama_indeks_ada(ada: set, keys: list, name: Optional[str]) -> bool:
+    """True bila indeks dengan nama itu, atau dengan pola kunci yang sama, ada."""
+    if name and name in ada:
+        return True
+    pola = tuple((k, int(v)) for k, v in keys)
+    return pola in ada
+
+
+async def _indeks_terpasang(coll) -> set:
+    """Kumpulan nama indeks + pola kunci yang sudah terpasang pada koleksi."""
+    hasil = set()
+    try:
+        async for ix in coll.list_indexes():
+            if ix.get("name"):
+                hasil.add(ix["name"])
+            kunci = ix.get("key")
+            if kunci:
+                hasil.add(tuple((k, int(v)) for k, v in dict(kunci).items()))
+    except Exception as exc:  # pragma: no cover
+        logger.warning("Daftar indeks %s tidak terbaca: %s", coll.name, exc)
+    return hasil
+
+
+async def pastikan_indeks() -> None:
+    """Buat indeks yang belum ada. Idempoten, aman dipanggil tiap cold start."""
+    rencana = [
+        # (koleksi, kunci, opsi)
+        ("pendaftaran_konfirmasi", [("kegiatan_id", 1), ("nomor_hp", 1)],
+         {"unique": True, "name": "pendaftaran_nomor_unik",
+          "partialFilterExpression": {"nomor_hp": {"$gt": ""}}}),
+        ("pendaftaran_konfirmasi", [("kegiatan_id", 1), ("kehadiran", 1)], {}),
+        ("pendaftaran_kegiatan", [("rekap_token", 1)],
+         {"unique": True, "sparse": True, "name": "pendaftaran_rekap_token"}),
+        ("pendaftaran_kegiatan", [("token", 1)], {"unique": True}),
+        ("pendaftaran_kegiatan", [("status", 1), ("tanggal", -1)], {}),
+        ("pendaftaran_laju", [("at", 1)], {}),
+        ("pendaftaran_cari_laju", [("at", 1)], {}),
+        ("pendaftaran_rekap_laju", [("at", 1)], {}),
+    ]
+    for nama_kol, keys, opsi in rencana:
+        try:
+            coll = db[nama_kol]
+            ada = await _indeks_terpasang(coll)
+            if _nama_indeks_ada(ada, keys, opsi.get("name")):
+                continue
+            await coll.create_index(keys, **opsi)
+            logger.info("Indeks dibuat: %s %s %s", nama_kol, keys, opsi.get("name") or "")
+        except Exception as exc:  # pragma: no cover
+            logger.warning("Indeks %s %s dilewati: %s", nama_kol, keys, exc)
+
+    # Indeks lama `kegiatan_id_1_nomor_hp_1` (unique, TANPA partial) membuat
+    # pendaftar tanpa nomor HP (null) saling bentrok. Hapus HANYA setelah indeks
+    # parsial penggantinya benar-benar ada, supaya tidak ada celah tanpa penjaga.
+    try:
+        coll = db.pendaftaran_konfirmasi
+        ada = await _indeks_terpasang(coll)
+        if "pendaftaran_nomor_unik" in ada and "kegiatan_id_1_nomor_hp_1" in ada:
+            await coll.drop_index("kegiatan_id_1_nomor_hp_1")
+            logger.info("Indeks lama kegiatan_id_1_nomor_hp_1 dihapus "
+                        "(digantikan pendaftaran_nomor_unik)")
+    except Exception as exc:  # pragma: no cover
+        logger.warning("Indeks lama kegiatan_id_1_nomor_hp_1 tidak terhapus: %s", exc)
+
+
 async def _run_init():
     """Buat index + seed data awal. Idempoten."""
     for idx in ["email_1", "username_1"]:
@@ -11595,15 +11686,16 @@ async def _run_init():
     # kegiatan yang saklarnya pernah dinyalakan.
     await db.pendaftaran_kegiatan.create_index(
         "rekap_token", unique=True, sparse=True, name="pendaftaran_rekap_token")
-    # Satu nomor satu jawaban. Indeks unik (kegiatan_id, nomor_hp) yang sudah ada
-    # di produksi TIDAK diubah/dihapus (menunggu persetujuan). Pendaftar tanpa
-    # nomor HP memakai penanda unik di `_pendaftaran_nomor_simpan` agar tidak
-    # bentrok dengan indeks tersebut. Indeks parsial di bawah hanya tambahan.
+    # Satu nomor satu jawaban. Indeks unik parsial: hanya baris dengan nomor HP
+    # terisi (`nomor_hp > ""`) yang dijaga, sehingga pendaftar tanpa nomor HP
+    # (disimpan null) tidak pernah dianggap duplikat. Indeks lama
+    # `kegiatan_id_1_nomor_hp_1` (unique, non-parsial) dihapus terpisah lewat
+    # migrasi setelah indeks baru terbukti ada.
     try:
         await db.pendaftaran_konfirmasi.create_index(
             [("kegiatan_id", 1), ("nomor_hp", 1)], unique=True,
             name="pendaftaran_nomor_unik",
-            partialFilterExpression={"nomor_hp": {"$type": "string"}})
+            partialFilterExpression={"nomor_hp": {"$gt": ""}})
     except Exception as exc:  # pragma: no cover
         logger.warning("Indeks pendaftaran_nomor_unik dilewati: %s", exc)
     await db.pendaftaran_konfirmasi.create_index([("kegiatan_id", 1), ("kehadiran", 1)])
@@ -11725,6 +11817,10 @@ async def ensure_init():
 
     Di serverless setiap cold start proses baru, jadi hasilnya ditandai di MongoDB
     (`app_settings.__init__`) supaya index/seed berat hanya dijalankan sekali saja.
+
+    `pastikan_indeks()` dipanggil TERPISAH dari penanda versi: indeks baru harus
+    tetap terbuat di database yang sudah terinisialisasi (versi lama), tanpa
+    menaikkan INIT_VERSION dan tanpa mengulang seed data.
     """
     global _init_done
     if _init_done:
@@ -11736,6 +11832,7 @@ async def ensure_init():
             marker = await db.app_settings.find_one({"_id": "__init__"})
             if marker and marker.get("version") == INIT_VERSION:
                 _init_done = True
+                await pastikan_indeks()
                 return
             await _run_init()
             await db.app_settings.update_one(
@@ -11745,6 +11842,7 @@ async def ensure_init():
                 upsert=True)
             _init_done = True
             logger.info("Inisialisasi database selesai (v%s, db=%s)", INIT_VERSION, db.name)
+            await pastikan_indeks()
         except Exception as exc:  # pragma: no cover
             logger.error("ensure_init gagal: %s", exc)
 

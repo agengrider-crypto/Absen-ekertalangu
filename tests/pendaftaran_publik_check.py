@@ -367,6 +367,58 @@ async def main():
                          json={"aktif": True})
         cek("peserta ditolak saklar alasan", r.status_code == 403, r.status_code)
 
+        # ============ UJI 14: nomor HP kosong disimpan null ==============
+        # Indeks unik parsial (nomor_hp > "") tidak menjaga baris null, jadi
+        # beberapa pendaftar tanpa HP pada kegiatan yang sama harus aman.
+        await c.post("/api/auth/logout")
+        await c.post("/api/auth/login",
+                     json={"identifier": "adminuji", "password": "rahasia123"})
+        r = await c.post("/api/staff/pendaftaran", json={
+            "nama": "Kerja Bakti", "tanggal": "2026-12-21", "lokasi": "Balai",
+            "kegiatan_umum": True, "hp_wajib": False,
+        })
+        cek("buat kegiatan tanpa HP wajib", r.status_code == 200, r.text[:300])
+        tanpa_hp = r.json()
+        for nm in ("Warga A", "Warga B", "Warga C", "Warga D"):
+            r = await c.post(f"/api/publik/daftar/{tanpa_hp['token']}",
+                             json={"nama": nm, "kehadiran": "hadir"})
+            cek(f"daftar tanpa HP: {nm}", r.status_code == 200, r.text[:200])
+        rows = await server.db.pendaftaran_konfirmasi.find(
+            {"kegiatan_id": tanpa_hp["id"]}).to_list(50)
+        cek("empat baris tersimpan", len(rows) == 4, len(rows))
+        cek("nomor_hp tersimpan null (bukan penanda)",
+            all(r.get("nomor_hp") is None for r in rows),
+            [r.get("nomor_hp") for r in rows])
+
+        # Nomor HP yang diisi belakangan tetap tersimpan saat memperbarui.
+        r = await c.post(f"/api/publik/daftar/{tanpa_hp['token']}", json={
+            "nama": "Warga A", "nomor_hp": "081500000099", "kehadiran": "hadir"})
+        cek("perbarui dengan nomor HP", r.status_code == 200, r.text[:200])
+        row = await server.db.pendaftaran_konfirmasi.find_one(
+            {"kegiatan_id": tanpa_hp["id"], "nama": "Warga A"})
+        cek("nomor HP baru tersimpan", (row or {}).get("nomor_hp") == "6281500000099",
+            (row or {}).get("nomor_hp"))
+        n = await server.db.pendaftaran_konfirmasi.count_documents(
+            {"kegiatan_id": tanpa_hp["id"]})
+        cek("tidak menambah baris", n == 4, n)
+
+        # ============ UJI 15: indeks idempoten ===========================
+        # pastikan_indeks() harus aman dipanggil berulang dan tidak melempar.
+        try:
+            await server.pastikan_indeks()
+            await server.pastikan_indeks()
+            cek("pastikan_indeks idempoten (dipanggil 2x)", True)
+        except Exception as exc:  # pragma: no cover
+            cek("pastikan_indeks idempoten (dipanggil 2x)", False, exc)
+
+        # _pendaftaran_nomor_simpan: kosong -> None, terisi -> apa adanya.
+        cek("nomor kosong disimpan None",
+            server._pendaftaran_nomor_simpan(None) is None)
+        cek("nomor kosong string disimpan None",
+            server._pendaftaran_nomor_simpan("") is None)
+        cek("nomor terisi disimpan apa adanya",
+            server._pendaftaran_nomor_simpan("628123") == "628123")
+
     print()
     if GAGAL:
         print(f"GAGAL: {len(GAGAL)} pemeriksaan -> {GAGAL}")
