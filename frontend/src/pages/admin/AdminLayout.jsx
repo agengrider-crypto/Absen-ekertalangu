@@ -17,6 +17,8 @@ import ProfileMenu from "@/components/ProfileMenu";
 import { ADMIN_SIDEBAR } from "@/constants/testIds";
 import NotificationBell from "@/components/NotificationBell";
 import PageTrail from "@/components/PageTrail";
+import TipsBar from "@/components/TipsBar";
+import InstallAppButton from "@/components/InstallAppButton";
 import UpdateModal from "@/components/UpdateModal";
 import DemoBanner from "@/components/DemoBanner";
 import BantuanView from "@/components/BantuanView";
@@ -203,6 +205,7 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu }) {
   return (
     <nav
       aria-label="Navigasi utama"
+      data-ek-bottomnav
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(20,32,26,0.06)] backdrop-blur lg:hidden"
     >
       <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
@@ -371,6 +374,7 @@ export default function AdminLayout({ user, role = "admin" }) {
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              <InstallAppButton />
               <NotificationBell onNavigate={(target) => {
                 const map = {
                   kegiatan: "kegiatan", pengumuman: "pengumuman",
@@ -480,6 +484,14 @@ export default function AdminLayout({ user, role = "admin" }) {
         menuOpen={drawer}
         onNavigate={go}
         onOpenMenu={() => setDrawer(true)}
+      />
+      <TipsBar
+        peran={role}
+        konteks={{
+          profilLengkap: user?.profile_complete !== false,
+          pernahJadiPenjaga: true,
+          adaTutorialVideo: true,
+        }}
       />
     </div>
   );

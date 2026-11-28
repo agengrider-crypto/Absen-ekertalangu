@@ -3,12 +3,14 @@
 // Murni UI — tidak memanggil API apa pun.
 import {
   X, Info, Play, CalendarDays,
-  ShieldCheck, Users, Smartphone, HeartHandshake, Layers, BookOpen,
+  ShieldCheck, Users, Smartphone, HeartHandshake, Layers, BookOpen, Lightbulb,
 } from "lucide-react";
+import { useState } from "react";
 import { ABOUT } from "@/constants/testIds";
 import { APP_INFO } from "@/lib/appInfo";
 import { K1Mark } from "@/components/Logo";
 import Modal from "@/components/Modal";
+import { bacaTipsTampil, simpanTipsTampil } from "@/components/TipsBar";
 
 const TOUR_STORAGE_KEY = "ekertalangu.tourSeen";
 
@@ -43,6 +45,11 @@ function InfoRow({ icon: Icon, label, value }) {
 }
 
 export default function AboutApp({ onClose, onStartTour }) {
+  const [tipsTampil, setTipsTampil] = useState(() => bacaTipsTampil());
+  const ubahTips = (v) => {
+    setTipsTampil(v);
+    simpanTipsTampil(v);
+  };
   const content = (
     <Modal
       onClose={onClose}
@@ -129,6 +136,35 @@ export default function AboutApp({ onClose, onStartTour }) {
               <p className="mt-0.5 text-xs leading-relaxed text-[#5F6B63]">{APP_INFO.developerNote}</p>
               <div className="mt-3 border-t border-[#F0EEE6] pt-3 text-[11px] leading-relaxed text-[#5F6B63]">
                 {APP_INFO.copyright}
+              </div>
+            </div>
+
+            {/* Saklar tips jalur menu (hanya berpengaruh di HP). */}
+            <div className="rounded-2xl border border-[#E7E3D8] bg-white p-4" data-testid="about-tips-section">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#14201A]">
+                    <Lightbulb size={15} /> Tampilkan tips
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#5F6B63]">
+                    Tips jalur menu bergantian di bawah menu HP.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={tipsTampil}
+                  aria-label="Tampilkan tips"
+                  data-testid="about-tips-switch"
+                  onClick={() => ubahTips(!tipsTampil)}
+                  className={`mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors motion-reduce:transition-none ${
+                    tipsTampil ? "bg-[#14633F]" : "bg-[#D9D4C5]"
+                  }`}
+                >
+                  <span className={`h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${
+                    tipsTampil ? "translate-x-5" : "translate-x-0"
+                  }`} />
+                </button>
               </div>
             </div>
 

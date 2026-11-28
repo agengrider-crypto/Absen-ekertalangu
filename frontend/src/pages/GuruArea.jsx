@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import ProfileMenu from "@/components/ProfileMenu";
 import NotificationBell from "@/components/NotificationBell";
+import TipsBar from "@/components/TipsBar";
+import InstallAppButton from "@/components/InstallAppButton";
 import BantuanView from "@/components/BantuanView";
 import DemoBanner from "@/components/DemoBanner";
 import ProgramPembelajaran from "@/pages/admin/ProgramPembelajaran";
@@ -101,6 +103,7 @@ export default function GuruArea({ user }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <InstallAppButton />
             <NotificationBell onNavigate={(target) => { if (target === "izin") go("beranda"); }} />
             <ProfileMenu role="guru" />
           </div>
@@ -163,7 +166,7 @@ export default function GuruArea({ user }) {
       </div>
 
       {/* Menu bawah HP */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav data-ek-bottomnav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto grid max-w-lg items-end" style={{ gridTemplateColumns: `repeat(${BOTTOM.length}, minmax(0, 1fr))` }}>
           {BOTTOM.map((t) => {
             const Icon = t.icon;
@@ -191,6 +194,15 @@ export default function GuruArea({ user }) {
           })}
         </div>
       </nav>
+
+      <TipsBar
+        peran="guru"
+        konteks={{
+          profilLengkap: user?.profile_complete !== false,
+          pernahJadiPenjaga: true,
+          adaTutorialVideo: false,
+        }}
+      />
 
       {/* Sheet "Lainnya" */}
       {more && (

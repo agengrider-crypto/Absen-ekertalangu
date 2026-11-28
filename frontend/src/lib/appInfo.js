@@ -19,6 +19,30 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-11-29-tips-pasang-aplikasi",
+    date: "2026-11-29",
+    jenis: "fitur",
+    tujuan: "/area/peserta",
+    title: "Tips dan pasang aplikasi",
+    keterangan:
+      "Tips jalur menu bergantian sesuai peran di bawah menu, dan ikon untuk memasang aplikasi di layar utama HP.",
+    items: [
+      "Tips jalur menu bergantian sesuai peran di bawah menu, dan ikon untuk memasang aplikasi di layar utama HP.",
+    ],
+  },
+  {
+    id: "2026-11-29-tampilan-peserta-laptop",
+    date: "2026-11-29",
+    jenis: "perbaikan",
+    tujuan: "/area/peserta",
+    title: "Tampilan peserta di laptop",
+    keterangan:
+      "Di laptop, area peserta kini memakai sidebar seperti admin. Di HP tetap sama. Bar bawah penjaga absen kini selalu terlihat.",
+    items: [
+      "Di laptop, area peserta kini memakai sidebar seperti admin. Di HP tetap sama. Bar bawah penjaga absen kini selalu terlihat.",
+    ],
+  },
+  {
     id: "2026-11-26-rekap-pendaftaran-lengkap",
     date: "2026-11-26",
     jenis: "perbaikan",

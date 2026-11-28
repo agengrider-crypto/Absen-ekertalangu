@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { resizeImageFile } from "@/lib/image";
 import ContactButtons from "@/components/ContactButtons";
 import AboutApp from "@/components/AboutApp";
+import { bacaTipsTampil, simpanTipsTampil } from "@/components/TipsBar";
 import { MARITAL_OPTIONS } from "@/pages/admin/adminUtils";
 
 function Field({ label, required, children }) {
@@ -33,6 +34,7 @@ export default function ProfilTab({ user }) {
   });
   const [saving, setSaving] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const [tipsTampil, setTipsTampil] = useState(() => bacaTipsTampil());
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
@@ -148,6 +150,38 @@ export default function ProfilTab({ user }) {
         <span className="flex items-center gap-2 font-bold text-[#14201A]"><Info size={16} /> Tentang Aplikasi</span>
         <span className="mt-1 block text-sm text-[#5F6B63]">Versi, pengembang, update terbaru, dan tour panduan.</span>
       </button>
+
+      {/* Saklar tips jalur menu (hanya berpengaruh di HP). */}
+      <div className="rounded-2xl border border-[#E7E3D8] bg-white p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#14201A]">Tampilkan tips</p>
+            <p className="mt-0.5 text-xs text-[#5F6B63]">
+              Tips jalur menu bergantian di bawah menu HP.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={tipsTampil}
+            aria-label="Tampilkan tips"
+            data-testid="profil-tips-switch"
+            onClick={() => {
+              const baru = !tipsTampil;
+              setTipsTampil(baru);
+              simpanTipsTampil(baru);
+              window.dispatchEvent(new Event("tips-tampil-berubah"));
+            }}
+            className={`mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors motion-reduce:transition-none ${
+              tipsTampil ? "bg-[#14633F]" : "bg-[#D9D4C5]"
+            }`}
+          >
+            <span className={`h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${
+              tipsTampil ? "translate-x-5" : "translate-x-0"
+            }`} />
+          </button>
+        </div>
+      </div>
 
       {showAbout && <AboutApp onClose={() => setShowAbout(false)} />}
     </div>

@@ -10,6 +10,8 @@ import NotificationBell from "@/components/NotificationBell";
 import PageTrail from "@/components/PageTrail";
 import ProfileMenu from "@/components/ProfileMenu";
 import { SidebarShell } from "@/components/SidebarShell";
+import TipsBar from "@/components/TipsBar";
+import InstallAppButton from "@/components/InstallAppButton";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import UndanganSaya from "./peserta/UndanganSaya";
 import { K1Mark } from "@/components/Logo";
@@ -154,7 +156,7 @@ export default function PesertaArea({ user }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(5.5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
+    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(7.5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
       {/* ===== Kerangka layar lebar (lg ke atas): sidebar + header + isi lebar ===== */}
       {layarLebar && (
       <>
@@ -208,6 +210,7 @@ export default function PesertaArea({ user }) {
             <span className="font-heading font-bold text-sm">E-KERTALANGU</span>
           </div>
           <div className="flex items-center gap-1">
+            <InstallAppButton />
             <button data-testid="peserta-bantuan" onClick={() => setTab("bantuan")}
               className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${tab === "bantuan" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63] hover:bg-[#E3F3EA] hover:text-[#0E4E31]"}`}
               title="Bantuan">
@@ -287,7 +290,7 @@ export default function PesertaArea({ user }) {
       </main>
 
       {/* Bottom navigation — 5 tab, Scan bulat menonjol di tengah */}
-      <nav className={`fixed bottom-0 inset-x-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] ${penjagaSubLayar ? "hidden" : ""}`}>
+      <nav data-ek-bottomnav className={`fixed bottom-0 inset-x-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] ${penjagaSubLayar ? "hidden" : ""}`}>
         <div className="max-w-lg mx-auto grid items-end" style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
           {TABS.map((t) => {
             const Icon = t.icon;
@@ -328,6 +331,18 @@ export default function PesertaArea({ user }) {
           })}
         </div>
       </nav>
+
+      {/* Tips jalur menu — hanya HP, tidak di layar Absensi penjaga. */}
+      {!penjagaSubLayar && (
+        <TipsBar
+          peran="peserta"
+          konteks={{
+            profilLengkap: (user?.profile_complete !== false),
+            pernahJadiPenjaga: penjaga,
+            adaTutorialVideo: false,
+          }}
+        />
+      )}
       </div>
       )}{/* /kerangka HP */}
 
