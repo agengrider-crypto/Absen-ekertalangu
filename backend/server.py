@@ -1951,6 +1951,9 @@ async def _peserta_acak(k: dict, sumber: str) -> list:
         docs = await db.users.find(peserta_query_for(k),
                                    {"name": 1, "gender": 1, "kategori": 1, "marital": 1,
                                     "status": 1}).to_list(5000)
+        # Hormati daftar peserta kegiatan (mis. kegiatan dari pendaftaran hanya
+        # berisi pendaftar yang Ikut). Tanpa ini regu/undian memakai semua peserta.
+        docs = [u for u in docs if match_gender_filter(k, u)]
     out = []
     for u in docs:
         if (u.get("status") or "") in ("nonaktif", "pindah"):
@@ -2538,6 +2541,8 @@ def serialize_kegiatan(k: dict, counts: Optional[dict] = None,
         "guru_id": k.get("guru_id"),
         "jenjang": k.get("jenjang"),
         "phase": kegiatan_phase(k),
+        # Kegiatan yang dibuat dari pendaftaran: sumber & jumlah pendaftar Ikut.
+        "dari_pendaftaran": k.get("dari_pendaftaran"),
         "created_at": k.get("created_at"),
     }
     if counts is not None:
@@ -2666,7 +2671,7 @@ def assert_gender_eligible(k: dict, u: dict) -> None:
         labels = kegiatan_filter_labels(k) or ["khusus kelompok tertentu"]
         raise HTTPException(
             status_code=400,
-            detail=f"Kegiatan ini {' · '.join(labels).lower()}. "
+            detail=f"Tidak terdaftar di kegiatan ini ({' · '.join(labels).lower()}). "
                    f"{u.get('name') or 'Peserta'} tidak termasuk daftar peserta kegiatan ini.")
 
 
@@ -3627,6 +3632,47 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
     }
 
 
+@api_router.post("/admin/kegiatan/{kegiatan_id}/tambah-peserta")
+async def tambah_peserta_kegiatan(kegiatan_id: str, body: dict,
+                                  staff: dict = Depends(require_staff)):
+    """Tambahkan peserta yang lupa mendaftar ke kegiatan dari pendaftaran.
+
+    Hanya berlaku untuk kegiatan yang dibuat dari pendaftaran. Peserta yang
+    ditambahkan masuk ke `participant_ids` sehingga ikut dihitung di absen,
+    rekap, regu/undian, dan alpha otomatis.
+    """
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    if not k.get("dari_pendaftaran"):
+        raise HTTPException(
+            status_code=400,
+            detail="Fitur ini hanya untuk kegiatan yang dibuat dari pendaftaran.")
+    user_id = str(body.get("user_id") or "").strip()
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="Peserta tidak ditemukan.")
+    u = await db.users.find_one(
+        {"_id": ObjectId(user_id), "roles": "peserta", "is_system": {"$ne": True}},
+        {"name": 1, "status": 1})
+    if not u:
+        raise HTTPException(status_code=400, detail="Peserta tidak ditemukan.")
+    if (u.get("status") or "") in ("nonaktif", "pindah"):
+        raise HTTPException(status_code=400, detail="Peserta nonaktif tidak bisa ditambahkan.")
+
+    pids = list(k.get("participant_ids") or [])
+    if user_id in pids:
+        return {"ok": True, "sudah_ada": True, "nama": u.get("name"),
+                "jumlah": len(pids)}
+    pids.append(user_id)
+    await db.kegiatans.update_one({"_id": kegiatan_id},
+                                  {"$set": {"participant_ids": pids}})
+    await log_activity(staff, "kegiatan_tambah_peserta",
+                       f"Menambah {u.get('name')} ke kegiatan '{k.get('name')}' "
+                       f"(dari pendaftaran)", kegiatan_id)
+    _rekap_cache_buang(kegiatan_id)
+    return {"ok": True, "sudah_ada": False, "nama": u.get("name"), "jumlah": len(pids)}
+
+
 @api_router.get("/admin/kegiatan/{kegiatan_id}/ringkasan")
 async def ringkasan_kegiatan(kegiatan_id: str, request: Request,
                              admin: dict = Depends(require_admin)):
@@ -4549,8 +4595,8 @@ async def ensure_self_attendance_allowed(k: dict, user: dict) -> None:
         labels = kegiatan_filter_labels(k) or ["khusus kelompok tertentu"]
         raise HTTPException(
             status_code=403,
-            detail=f"Mohon maaf, kegiatan ini {' · '.join(labels).lower()} "
-                   "sehingga absen Anda tidak dapat diproses.")
+            detail=f"Mohon maaf, Anda tidak terdaftar di kegiatan ini "
+                   f"({' · '.join(labels).lower()}) sehingga absen Anda tidak dapat diproses.")
     if (k.get("audience") or "reguler") == "reguler" and (user.get("status") or "active") != "active":
         raise HTTPException(
             status_code=403,
@@ -5574,7 +5620,7 @@ async def scan_personal_qr(kegiatan_id: str, body: ScanPersonalInput, staff: dic
     if not match_gender_filter(k, u):
         labels = kegiatan_filter_labels(k) or ["khusus kelompok tertentu"]
         tolak("TIDAK_TERDAFTAR",
-              f"Tidak termasuk peserta kegiatan ini ({' · '.join(labels).lower()})",
+              f"Tidak terdaftar di kegiatan ini ({' · '.join(labels).lower()})",
               u.get("name"))
     existing = await db.absensis.find_one({"kegiatan_id": kegiatan_id, "user_id": user_id})
     if existing and existing.get("status") == "hadir":
@@ -5601,6 +5647,11 @@ async def scan_personal_qr(kegiatan_id: str, body: ScanPersonalInput, staff: dic
 async def _my_attendance_ratio(user_id: str) -> dict:
     today = now_wita().strftime("%Y-%m-%d")
     kids = await db.kegiatans.find({"date": {"$lte": today}}).to_list(10000)
+    # Penyebut = hanya kegiatan yang benar-benar memuat peserta ini (mis.
+    # kegiatan dari pendaftaran hanya berisi pendaftar yang Ikut).
+    user = await db.users.find_one({"_id": ObjectId(user_id)}) if ObjectId.is_valid(user_id) else None
+    if user:
+        kids = [k for k in kids if match_gender_filter(k, user)]
     kid_set = [k["_id"] for k in kids]
     total = len(kid_set)
     hadir = 0
@@ -11052,6 +11103,13 @@ async def pendaftaran_buat_kegiatan(kegiatan_id: str, request: Request,
         if ada:
             return {"kegiatan_id": ada["_id"], "nama": ada.get("name"),
                     "dibuat": False, "peserta": 0, "tamu": 0}
+    # Pengaman tambahan: cari kegiatan lain yang menunjuk pendaftaran ini.
+    lain = await db.kegiatans.find_one({"dari_pendaftaran": kegiatan_id})
+    if lain:
+        await db.pendaftaran_kegiatan.update_one(
+            {"_id": kegiatan_id}, {"$set": {"kegiatan_id": lain["_id"]}})
+        return {"kegiatan_id": lain["_id"], "nama": lain.get("name"),
+                "dibuat": False, "peserta": 0, "tamu": 0}
 
     rows = await _pendaftaran_rows(kegiatan_id)
     ikut = [r for r in rows if r.get("kehadiran") == "hadir"]
@@ -11061,17 +11119,6 @@ async def pendaftaran_buat_kegiatan(kegiatan_id: str, request: Request,
 
     jam = p.get("jam") or {}
     kid = str(uuid.uuid4())
-    doc = {
-        "_id": kid, "name": p.get("nama"), "type": "rutin",
-        "date": p.get("tanggal"),
-        "start_time": jam.get("mulai") or "08:00",
-        "end_time": jam.get("selesai") or "10:00",
-        "location": p.get("lokasi"), "audience": "publik",
-        "gender_filter": "semua", "status": "open",
-        "created_at": now_wita().isoformat(),
-        "dari_pendaftaran": kegiatan_id,
-    }
-    await db.kegiatans.insert_one(doc)
 
     # Peserta yang nomor HP-nya cocok dipasangkan; sisanya dicatat sebagai tamu.
     # Kegiatan umum: semua yang ikut dicatat sebagai tamu (tanpa pencocokan).
@@ -11094,15 +11141,26 @@ async def pendaftaran_buat_kegiatan(kegiatan_id: str, request: Request,
         else:
             tamu.append(r.get("nama") or "Tamu")
 
+    # Daftar peserta kegiatan = HANYA pendaftar yang memilih Ikut. Tanpa ini,
+    # kegiatan ber-audience "publik" akan memakai SEMUA peserta aktif sebagai
+    # daftar absen (penyebab "56 peserta belum diabsen").
+    peserta_ids = list(dict.fromkeys(peserta_ids))
+    doc = {
+        "_id": kid, "name": p.get("nama"), "type": "rutin",
+        "date": p.get("tanggal"),
+        "start_time": jam.get("mulai") or "08:00",
+        "end_time": jam.get("selesai") or "10:00",
+        "location": p.get("lokasi"), "audience": "publik",
+        "gender_filter": "semua", "status": "open",
+        "participant_ids": peserta_ids,
+        "created_at": now_wita().isoformat(),
+        "dari_pendaftaran": kegiatan_id,
+    }
+    await db.kegiatans.insert_one(doc)
+
     sekarang = now_wita().isoformat()
-    for pid in peserta_ids:
-        await db.absensis.update_one(
-            {"kegiatan_id": kid, "user_id": pid},
-            {"$set": {"kegiatan_id": kid, "user_id": pid, "status": "hadir",
-                      "arrival_time": sekarang,
-                      "marked_by": f"Dari pendaftaran: {staff.get('name')}",
-                      "marked_by_id": str(staff["_id"]), "updated_at": sekarang}},
-            upsert=True)
+    # Konfirmasi "Ikut" adalah niat hadir, BUKAN kehadiran. Peserta tetap harus
+    # diabsen (manual/scan) sehingga "belum diabsen" mencerminkan keadaan nyata.
     for nama in tamu:
         await db.guest_absens.insert_one({
             "_id": str(uuid.uuid4()), "kegiatan_id": kid, "name": nama,

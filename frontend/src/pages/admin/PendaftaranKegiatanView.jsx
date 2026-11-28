@@ -450,6 +450,7 @@ export default function PendaftaranKegiatanView({ mode = "aktif", onGotoKegiatan
           onStatus={ubahStatus}
           onUbahJadwal={(item) => setJadwalItem(item)}
           onBuatKegiatan={(item) => buatKegiatan(item)}
+          onBukaKegiatan={(id) => onGotoKegiatan?.(id)}
           onReload={async () => {
             await muat();
             if (detail?.item?.id) await bukaDetail(detail.item);

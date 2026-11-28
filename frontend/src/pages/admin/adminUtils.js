@@ -204,6 +204,7 @@ export const ACTION_LABELS = {
   buat_kelompok: "Buat Kelompok",
   hapus_kelompok: "Hapus Kelompok",
   buat_kegiatan: "Buat Kegiatan",
+  kegiatan_tambah_peserta: "Tambah Peserta ke Kegiatan",
   ubah_kegiatan: "Ubah Kegiatan",
   hapus_kegiatan: "Hapus Kegiatan",
   selesaikan_kegiatan: "Selesaikan Kegiatan",

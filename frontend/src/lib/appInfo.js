@@ -19,6 +19,18 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-11-29-kegiatan-dari-pendaftaran",
+    date: "2026-11-29",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Kegiatan dari pendaftaran hanya berisi yang ikut",
+    keterangan:
+      "Kegiatan yang dibuat dari pendaftaran kini hanya memuat pendaftar yang memilih ikut, sehingga absen dan rekap tidak lagi menampilkan semua peserta.",
+    items: [
+      "Kegiatan yang dibuat dari pendaftaran kini hanya memuat pendaftar yang memilih ikut, sehingga absen dan rekap tidak lagi menampilkan semua peserta.",
+    ],
+  },
+  {
     id: "2026-11-29-tips-pasang-aplikasi",
     date: "2026-11-29",
     jenis: "fitur",

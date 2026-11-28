@@ -219,6 +219,7 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
       <div className="mt-4 space-y-4">
         {tab === "manual" && (
           <AbsenManual kegiatanId={kegiatanId} rows={data.rows || []} closed={k.status !== "open"} alphaAllowed={alphaAllowed}
+            kegiatan={k}
             onReload={() => { load(true); if (onChanged) onChanged(); }} />
         )}
         {tab === "tamu" && (
@@ -391,7 +392,12 @@ const REASON_OPTIONS = [
   "Lainnya",
 ];
 
-function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload }) {
+function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiatan }) {
+  const [tambahOpen, setTambahOpen] = useState(false);
+  const [tambahQ, setTambahQ] = useState("");
+  const [tambahHasil, setTambahHasil] = useState([]);
+  const [tambahBusy, setTambahBusy] = useState(false);
+  const [tambahCari, setTambahCari] = useState(false);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(null);
   const [busyAll, setBusyAll] = useState(false);
@@ -463,7 +469,6 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload }) {
   };
 
   const hadirSemua = async () => {
-    if (!window.confirm("Tandai HADIR untuk semua peserta yang belum diabsen?")) return;
     setBusyAll(true);
     try {
       const { data: res } = await api.post(`/admin/kegiatan/${kegiatanId}/hadir-semua`);
@@ -474,6 +479,36 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload }) {
     } finally { setBusyAll(false); }
   };
 
+  // Tambah peserta yang lupa mendaftar (khusus kegiatan dari pendaftaran).
+  const cariTambah = async (teks) => {
+    setTambahQ(teks);
+    if (teks.trim().length < 2) { setTambahHasil([]); return; }
+    setTambahCari(true);
+    try {
+      const { data: res } = await api.get("/publik/peserta/cari", { params: { q: teks.trim() } });
+      setTambahHasil(res.items || []);
+    } catch {
+      setTambahHasil([]);
+    } finally { setTambahCari(false); }
+  };
+
+  const simpanTambah = async (p) => {
+    setTambahBusy(true);
+    try {
+      const { data: res } = await api.post(`/admin/kegiatan/${kegiatanId}/tambah-peserta`,
+        { user_id: p.id });
+      toast.success(res.sudah_ada
+        ? `${res.nama} sudah ada di kegiatan ini.`
+        : `${res.nama} ditambahkan ke kegiatan.`);
+      setTambahOpen(false);
+      setTambahQ("");
+      setTambahHasil([]);
+      onReload();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally { setTambahBusy(false); }
+  };
+
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     const base = t ? rows.filter((r) => (r.name || "").toLowerCase().includes(t)) : rows;
@@ -482,9 +517,28 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload }) {
 
   const belumDiabsen = list.filter((r) => !r.attended_other && !r.status).length;
 
+  // Info spanduk "Dari pendaftaran" (judul + jumlah pendaftar Ikut).
+  const dariPendaftaran = kegiatan?.dari_pendaftaran
+    ? { judul: kegiatan.name, jumlah: (kegiatan.participant_ids || []).length }
+    : null;
+
   return (
     <div className="space-y-3">
       <OfflineBanner online={online} pending={pending} syncing={syncing} onSync={flush} />
+      {dariPendaftaran && (
+        <div className="rounded-2xl border border-[#E7E3D8] bg-[#E3F3EA] px-4 py-3 text-sm text-[#0E4E31] flex flex-wrap items-center gap-2"
+          data-testid="detail-dari-pendaftaran">
+          <ClipboardList size={16} className="shrink-0" />
+          <span className="min-w-0 flex-1">
+            Dari pendaftaran: <b>{dariPendaftaran.judul}</b> · {dariPendaftaran.jumlah} peserta
+          </span>
+          <button type="button" data-testid="detail-tambah-peserta"
+            onClick={() => { setTambahOpen(true); setTambahQ(""); setTambahHasil([]); }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#14633F] bg-white px-3 text-xs font-semibold text-[#0E4E31] hover:bg-[#F6F4EE]">
+            <UserPlus size={14} /> Tambah peserta
+          </button>
+        </div>
+      )}
       {closed && (
         <div className="rounded-2xl border-2 border-[#EAD596] bg-[#FBF1D6] p-4 text-sm text-[#6B4500] flex gap-2.5">
           <AlertTriangle size={18} className="shrink-0 mt-0.5" />
@@ -621,6 +675,53 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload }) {
       >
         <RefreshCw size={16} /> Muat Ulang Data
       </button>
+
+      {tambahOpen && (
+        <Modal
+          onClose={() => setTambahOpen(false)}
+          title="Tambah peserta"
+          subtitle="Peserta yang lupa mendaftar"
+          testid="tambah-peserta-modal"
+          maxWidth={520}
+          footer={(
+            <button type="button" onClick={() => setTambahOpen(false)}
+              className="h-11 w-full rounded-xl bg-[#F0EEE6] text-sm font-semibold text-[#5F6B63] hover:bg-[#E7E3D8]">
+              Batal
+            </button>
+          )}
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-[#5F6B63]">
+              Cari nama peserta (minimal 2 huruf), lalu pilih untuk menambahkannya ke kegiatan ini.
+            </p>
+            <div className="relative">
+              <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
+              <input
+                data-testid="tambah-peserta-cari"
+                value={tambahQ}
+                onChange={(e) => cariTambah(e.target.value)}
+                placeholder="Cari nama peserta..."
+                className="w-full h-11 pl-11 pr-4 rounded-xl border border-[#8A948D] outline-none focus:border-[#14633F] bg-white"
+              />
+            </div>
+            {tambahCari && <p className="text-xs text-[#5F6B63]">Mencari…</p>}
+            {!tambahCari && tambahQ.trim().length >= 2 && tambahHasil.length === 0 && (
+              <p className="text-xs text-[#5F6B63]">Nama tidak ditemukan.</p>
+            )}
+            <div className="divide-y divide-[#E7E3D8] rounded-xl border border-[#E7E3D8] overflow-hidden">
+              {tambahHasil.map((p) => (
+                <button key={p.id} type="button" disabled={tambahBusy}
+                  data-testid={`tambah-peserta-hasil-${p.id}`}
+                  onClick={() => simpanTambah(p)}
+                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm text-[#14201A] hover:bg-[#F6F4EE] disabled:opacity-60">
+                  <span className="min-w-0 truncate">{p.nama}</span>
+                  <UserPlus size={15} className="shrink-0 text-[#14633F]" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {reasonFor && (
         <Modal

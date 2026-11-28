@@ -18,6 +18,7 @@ import {
 
 export default function PendaftaranDetailModal({
   data, sibuk, onClose, onCopy, onShare, onStatus, onReload, onUbahJadwal, onBuatKegiatan,
+  onBukaKegiatan,
 }) {
   const { user } = useAuth();
   const isAdmin = (user?.roles || []).includes("admin");
@@ -88,10 +89,11 @@ export default function PendaftaranDetailModal({
             <Copy size={16} /> Salin link
           </button>
           {item.kegiatan_id ? (
-            <a href={`/absensi/${item.kegiatan_id}`} data-testid="pendaftaran-buka-kegiatan"
+            <button type="button" data-testid="pendaftaran-buka-kegiatan"
+              onClick={() => onBukaKegiatan?.(item.kegiatan_id)}
               className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#14633F] bg-white px-3 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
               <CalendarDays size={16} /> Buka kegiatan
-            </a>
+            </button>
           ) : (
             <button type="button" data-testid="pendaftaran-buat-kegiatan"
               onClick={() => onBuatKegiatan?.(item)} disabled={sibuk}
