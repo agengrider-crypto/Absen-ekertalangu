@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import {
   ClipboardList, Loader2, CalendarDays, Clock, MapPin, Users, ScanLine,
@@ -212,8 +213,28 @@ function PenjagaKegiatan({ kegiatanId, layar, onBack, onPindahLayar }) {
   const [kesanOpen, setKesanOpen] = useState(false);
   const [recent, setRecent] = useState([]);
   const [flash, setFlash] = useState(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const lock = useRef(false);
   const flashTimer = useRef(null);
+
+  // Sembunyikan bar bawah sementara saat kolom isian difokuskan (papan ketik HP).
+  // Dipasang di level dokumen agar `autoFocus` dan fokus programatik ikut terdeteksi.
+  useEffect(() => {
+    const onFocusIn = (e) => {
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) setKeyboardOpen(true);
+    };
+    const onFocusOut = (e) => {
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) setKeyboardOpen(false);
+    };
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
 
   const load = useCallback(() => {
     api.get(`/delegate/kegiatan/${kegiatanId}`)
@@ -432,7 +453,7 @@ function PenjagaKegiatan({ kegiatanId, layar, onBack, onPindahLayar }) {
   ];
 
   return (
-    <div className="space-y-3 pb-24 lg:pb-0" data-testid="penjaga-absensi-layar">
+    <div className="space-y-3 pb-[calc(6.5rem_+_env(safe-area-inset-bottom))] lg:pb-0" data-testid="penjaga-absensi-layar">
       <div className="flex items-center gap-2">
         <TombolKembali onBack={onBack} />
         {/* Desktop: tombol kecil di baris judul (bar bawah disembunyikan). */}
@@ -481,6 +502,8 @@ function PenjagaKegiatan({ kegiatanId, layar, onBack, onPindahLayar }) {
                 autoFocus
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
+                onFocus={() => setKeyboardOpen(true)}
+                onBlur={() => setKeyboardOpen(false)}
                 placeholder="Cari nama peserta..."
                 className="w-full h-11 pl-11 pr-4 rounded-xl border border-[#8A948D] bg-white text-sm outline-none focus:border-[#14633F]"
               />
@@ -505,7 +528,7 @@ function PenjagaKegiatan({ kegiatanId, layar, onBack, onPindahLayar }) {
             </div>
           )}
           <div className="bg-white rounded-2xl border border-[#E7E3D8] overflow-hidden" data-testid="penjaga-manual-panel">
-            <ul className="divide-y divide-[#E7E3D8] max-h-[62vh] overflow-y-auto">
+            <ul className="divide-y divide-[#E7E3D8]">
               {rows.length === 0 ? (
                 <li className="px-4 py-8 text-center text-sm text-[#5F6B63]">Tidak ada peserta yang cocok.</li>
               ) : rows.map((p) => (
@@ -561,6 +584,8 @@ function PenjagaKegiatan({ kegiatanId, layar, onBack, onPindahLayar }) {
               data-testid="penjaga-tamu-input"
               value={tamu}
               onChange={(e) => { setTamu(e.target.value); setTamuErr(""); }}
+              onFocus={() => setKeyboardOpen(true)}
+              onBlur={() => setKeyboardOpen(false)}
               placeholder="Nama tamu"
               className={`h-11 flex-1 rounded-xl border px-3.5 text-sm outline-none focus:border-[#14633F] ${tamuErr ? "border-[#A32A2A]" : "border-[#8A948D]"}`}
             />
@@ -680,44 +705,52 @@ function PenjagaKegiatan({ kegiatanId, layar, onBack, onPindahLayar }) {
         </div>
       )}
 
-      {/* Bar navigasi bawah — hanya di HP, hanya di layar Absensi. */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
-        data-testid="penjaga-bar-bawah">
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-end">
-          <button type="button" data-testid="penjaga-bar-cari"
-            onClick={() => { setTab("manual"); setCariOpen(true); }}
-            className={`flex flex-col items-center justify-center gap-0.5 py-2.5 ${cariOpen ? "text-[#0E4E31]" : "text-[#5F6B63]"}`}>
-            <Search size={21} />
-            <span className="text-[11px] font-medium">Pencarian</span>
-          </button>
-          <button type="button" data-testid="penjaga-bar-filter"
-            onClick={() => { setTab("manual"); setFilter((f) => (f === "semua" ? "belum" : "semua")); }}
-            className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 ${filter !== "semua" ? "text-[#0E4E31]" : "text-[#5F6B63]"}`}>
-            <SlidersHorizontal size={21} />
-            <span className="text-[11px] font-medium">Filter</span>
-            {filter !== "semua" && <span className="absolute right-4 top-2 h-1.5 w-1.5 rounded-full bg-[#14633F]" />}
-          </button>
-          <button type="button" data-testid="penjaga-bar-scan"
-            onClick={() => onPindahLayar("scan")}
-            aria-label="Scan QR"
-            className="flex flex-col items-center justify-end gap-0.5 pb-1.5">
-            <span className="-mt-6 flex h-[54px] w-[54px] items-center justify-center rounded-full border-4 border-white bg-[#14633F] text-white shadow-[0_8px_20px_-6px_rgba(11,107,82,0.6)] transition-transform active:scale-95">
-              <ScanLine size={24} strokeWidth={2.2} />
-            </span>
-            <span className="text-[11px] font-medium text-[#5F6B63]">Scan</span>
-          </button>
-          <button type="button" data-testid="penjaga-bar-bagikan" onClick={bukaBagikan}
-            className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[#5F6B63]">
-            <Share2 size={21} />
-            <span className="text-[11px] font-medium">Bagikan</span>
-          </button>
-          <button type="button" data-testid="penjaga-bar-aksi" onClick={() => setAksiOpen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[#5F6B63]">
-            <MoreHorizontal size={21} />
-            <span className="text-[11px] font-medium">Aksi</span>
-          </button>
-        </div>
-      </nav>
+      {/* Bar navigasi bawah — hanya di HP, hanya di layar Absensi.
+          Dirender lewat portal ke document.body agar `position: fixed` tidak
+          terikat ke wadah ber-transform (animasi `main > *` di index.css). */}
+      {typeof document !== "undefined" && createPortal(
+        <nav
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+          style={keyboardOpen ? { display: "none" } : undefined}
+          data-testid="penjaga-bar-bawah"
+        >
+          <div className="mx-auto grid max-w-lg grid-cols-5 items-end">
+            <button type="button" data-testid="penjaga-bar-cari"
+              onClick={() => { setTab("manual"); setCariOpen(true); }}
+              className={`flex flex-col items-center justify-center gap-0.5 py-2.5 ${cariOpen ? "text-[#0E4E31]" : "text-[#5F6B63]"}`}>
+              <Search size={21} />
+              <span className="text-[11px] font-medium">Pencarian</span>
+            </button>
+            <button type="button" data-testid="penjaga-bar-filter"
+              onClick={() => { setTab("manual"); setFilter((f) => (f === "semua" ? "belum" : "semua")); }}
+              className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 ${filter !== "semua" ? "text-[#0E4E31]" : "text-[#5F6B63]"}`}>
+              <SlidersHorizontal size={21} />
+              <span className="text-[11px] font-medium">Filter</span>
+              {filter !== "semua" && <span className="absolute right-4 top-2 h-1.5 w-1.5 rounded-full bg-[#14633F]" />}
+            </button>
+            <button type="button" data-testid="penjaga-bar-scan"
+              onClick={() => onPindahLayar("scan")}
+              aria-label="Scan QR"
+              className="flex flex-col items-center justify-end gap-0.5 pb-1.5">
+              <span className="-mt-6 flex h-[54px] w-[54px] items-center justify-center rounded-full border-4 border-white bg-[#14633F] text-white shadow-[0_8px_20px_-6px_rgba(11,107,82,0.6)] transition-transform active:scale-95">
+                <ScanLine size={24} strokeWidth={2.2} />
+              </span>
+              <span className="text-[11px] font-medium text-[#5F6B63]">Scan</span>
+            </button>
+            <button type="button" data-testid="penjaga-bar-bagikan" onClick={bukaBagikan}
+              className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[#5F6B63]">
+              <Share2 size={21} />
+              <span className="text-[11px] font-medium">Bagikan</span>
+            </button>
+            <button type="button" data-testid="penjaga-bar-aksi" onClick={() => setAksiOpen(true)}
+              className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[#5F6B63]">
+              <MoreHorizontal size={21} />
+              <span className="text-[11px] font-medium">Aksi</span>
+            </button>
+          </div>
+        </nav>,
+        document.body,
+      )}
 
       {/* Filter pills mengambang di atas bar bawah saat tab bukan Manual. */}
       {filter !== "semua" && tab !== "manual" && (
