@@ -1814,9 +1814,9 @@ CADANGAN_KELOMPOK = ("peserta", "kegiatan", "absensi", "pendaftaran")
 CADANGAN_BARIS_MAKS = 4000             # per berkas, agar aman di bawah 4,5 MB
 
 
-def _cadangan_peserta() -> list:
+async def _cadangan_peserta() -> list:
     rows = []
-    for u in db.users.find({"roles": "peserta"}).sort("name", 1):
+    async for u in db.users.find({"roles": "peserta"}).sort("name", 1):
         rows.append({
             "nama": u.get("name"), "username": u.get("username"),
             "email": u.get("email"), "telepon": u.get("phone"),
@@ -1830,9 +1830,9 @@ def _cadangan_peserta() -> list:
     return rows
 
 
-def _cadangan_kegiatan() -> list:
+async def _cadangan_kegiatan() -> list:
     rows = []
-    for k in db.kegiatans.find({}).sort("date", 1):
+    async for k in db.kegiatans.find({}).sort("date", 1):
         rows.append({
             "tanggal": k.get("date"), "nama": k.get("name"), "jenis": k.get("type"),
             "mulai": k.get("start_time"), "selesai": k.get("end_time"),
@@ -1842,9 +1842,9 @@ def _cadangan_kegiatan() -> list:
     return rows
 
 
-def _cadangan_absensi() -> list:
+async def _cadangan_absensi() -> list:
     rows = []
-    for a in db.absensis.find({}).sort("updated_at", 1):
+    async for a in db.absensis.find({}).sort("updated_at", 1):
         rows.append({
             "kegiatan_id": a.get("kegiatan_id"), "peserta_id": a.get("user_id"),
             "status": a.get("status"), "waktu_hadir": a.get("arrival_time"),
@@ -1853,9 +1853,10 @@ def _cadangan_absensi() -> list:
     return rows
 
 
-def _cadangan_pendaftaran() -> list:
+async def _cadangan_pendaftaran() -> list:
+    """Semua jawaban pendaftaran (Ikut/Tidak ikut + alasan)."""
     rows = []
-    for r in db.pendaftaran_konfirmasi.find({}).sort("dibuat_pada", 1):
+    async for r in db.pendaftaran_konfirmasi.find({}).sort("dibuat_pada", 1):
         rows.append({
             "kegiatan_id": r.get("kegiatan_id"), "nama": r.get("nama"),
             "nomor_hp": r.get("nomor_hp"), "jawaban": r.get("kehadiran"),
@@ -1865,9 +1866,31 @@ def _cadangan_pendaftaran() -> list:
     return rows
 
 
+async def _cadangan_pendaftaran_kegiatan() -> list:
+    """Daftar kegiatan pendaftaran (induk dari jawaban di atas)."""
+    rows = []
+    async for p in db.pendaftaran_kegiatan.find({}).sort("tanggal", 1):
+        rows.append({
+            "id": p.get("_id"), "nama": p.get("nama"), "tanggal": p.get("tanggal"),
+            "lokasi": p.get("lokasi"), "penyelenggara": p.get("penyelenggara"),
+            "status": p.get("status"),
+            "wajib_konfirmasi": bool(p.get("wajib_konfirmasi", True)),
+            "kegiatan_umum": bool(p.get("kegiatan_umum", False)),
+            "hp_wajib": bool(p.get("hp_wajib", True)),
+            "rekap_publik": bool(p.get("rekap_publik", False)),
+            "rekap_alasan_publik": bool(p.get("rekap_alasan_publik", False)),
+            "kegiatan_id": p.get("kegiatan_id"),
+            "dibuat": p.get("dibuat_pada"),
+        })
+    return rows
+
 @api_router.get("/admin/cadangan/info")
 async def cadangan_info(admin: dict = Depends(require_admin)):
-    """Ringkasan jumlah baris per kelompok + waktu cadangan terakhir."""
+    """Ringkasan jumlah baris per kelompok + waktu cadangan terakhir.
+
+    Angka "pendaftaran" = jumlah jawaban pendaftaran, sama dengan jumlah baris
+    pada lembar pertama berkas cadangan Pendaftaran.
+    """
     doc = await db.app_settings.find_one({"_id": "cadangan_terakhir"}) or {}
     return {
         "jumlah": {
@@ -1876,6 +1899,7 @@ async def cadangan_info(admin: dict = Depends(require_admin)):
             "absensi": await db.absensis.count_documents({}),
             "pendaftaran": await db.pendaftaran_konfirmasi.count_documents({}),
         },
+        "jumlah_kegiatan_pendaftaran": await db.pendaftaran_kegiatan.count_documents({}),
         "terakhir": doc.get("at"),
         "terakhir_oleh": doc.get("oleh"),
     }
@@ -1894,23 +1918,46 @@ async def cadangan_unduh(body: CadanganInput, admin: dict = Depends(require_admi
         "peserta": _cadangan_peserta, "kegiatan": _cadangan_kegiatan,
         "absensi": _cadangan_absensi, "pendaftaran": _cadangan_pendaftaran,
     }[kelompok]
-    rows = await asyncio.to_thread(pengambil)
 
-    from openpyxl import Workbook
-    wb = Workbook()
-    ws = wb.active
-    ws.title = kelompok.capitalize()
-    if rows:
-        ws.append(list(rows[0].keys()))
-        for r in rows:
-            ws.append([r.get(k) for k in rows[0].keys()])
-    else:
-        ws.append(["Keterangan"])
-        ws.append(["Belum ada data"])
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    ukuran = buf.getbuffer().nbytes
+    # Kegagalan ekspor tidak boleh menjadi 500 mentah: catat lengkap di log
+    # server, lalu balas pesan yang bisa dibaca pengguna.
+    try:
+        rows = await pengambil()
+        lembar = [(kelompok.capitalize(), rows)]
+        if kelompok == "pendaftaran":
+            # Sertakan juga daftar kegiatan pendaftaran (induk jawaban di atas).
+            lembar.append(("Kegiatan Pendaftaran", await _cadangan_pendaftaran_kegiatan()))
+    except Exception:
+        logger.exception("Gagal menyiapkan cadangan %s", kelompok)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Gagal menyiapkan cadangan {kelompok.capitalize()}. "
+                   "Coba lagi sebentar lagi atau hubungi pengembang.")
+
+    try:
+        from openpyxl import Workbook
+        wb = Workbook()
+        wb.remove(wb.active)
+        for judul, isi in lembar:
+            ws = wb.create_sheet(title=judul[:31])
+            if isi:
+                kolom = list(isi[0].keys())
+                ws.append(kolom)
+                for r in isi:
+                    ws.append([r.get(k) for k in kolom])
+            else:
+                ws.append(["Keterangan"])
+                ws.append(["Belum ada data"])
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        ukuran = buf.getbuffer().nbytes
+    except Exception:
+        logger.exception("Gagal membuat berkas cadangan %s", kelompok)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Gagal menyiapkan cadangan {kelompok.capitalize()}. "
+                   "Coba lagi sebentar lagi atau hubungi pengembang.")
 
     sekarang = now_wita().isoformat()
     await db.app_settings.update_one(
