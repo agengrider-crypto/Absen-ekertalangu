@@ -6,7 +6,7 @@ import {
   Users, PhoneOff, ClipboardList, MoreHorizontal, Pencil,
   Share2, RotateCcw, Layers, FileBarChart2, CheckCheck, ChevronLeft, ChevronRight,
   Maximize2, Minimize2, MonitorSmartphone, X, Link2, ClipboardCheck, Check, Shuffle,
-  ShieldCheck, UserCheck,
+  ShieldCheck, UserCheck, CircleCheck, CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ACTIVITIES } from "@/constants/testIds";
@@ -132,7 +132,7 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
           onClick={() => setShowActions(true)}
           className="h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]"
         >
-          <MoreHorizontal size={17} /> Aksi Kegiatan
+          <MoreHorizontal size={17} /> Aksi kegiatan
         </button>
       </div>
       {scanOpen && (
@@ -248,31 +248,31 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
       {showActions && (
         <ActionModal
           testid="kegiatan-detail-actions"
-          title="Aksi Kegiatan"
+          title="Aksi kegiatan"
           subtitle={k.name}
           onClose={() => setShowActions(false)}
           actions={[
             {
               key: "status",
               testid: "detail-opsi-status",
-              label: k.status === "open" ? "Tandai Selesai" : "Buka Kembali",
+              label: k.status === "open" ? "Tandai selesai" : "Buka kembali",
               desc: k.status === "open" ? "Tutup absensi kegiatan ini" : "Aktifkan kembali absensi",
-              icon: k.status === "open" ? CheckCircle2 : RotateCcw,
+              icon: k.status === "open" ? CircleCheck : RotateCcw,
               onClick: () => onToggleStatus && onToggleStatus(k),
             },
-            ...((k.session_total || 1) > 1 ? [{
-              key: "gabungan", testid: "detail-opsi-gabungan", label: "Rekap Kehadiran per Sesi",
-              desc: "Gabungkan kehadiran semua sesi (pagi/sore/malam)", icon: Layers,
-              onClick: () => onRekapGabungan && onRekapGabungan(k),
-            }] : []),
             {
-              key: "salin", testid: "detail-opsi-salin", label: "Salin ke Tanggal Lain",
+              key: "pos", testid: "detail-opsi-pos", label: "Mode pos scan",
+              desc: "Pakai perangkat ini sebagai pos pemindaian", icon: MonitorSmartphone,
+              onClick: () => setPosOpen(true),
+            },
+            {
+              key: "salin", testid: "detail-opsi-salin", label: "Salin ke tanggal lain",
               desc: (k.session_total || 1) > 1 ? "Salin pola semua sesi hari ini ke tanggal lain" : "Salin jadwal ini ke tanggal lain",
-              icon: Copy,
+              icon: CalendarPlus,
               onClick: () => onSalinJadwal && onSalinJadwal(k),
             },
             {
-              key: "edit", testid: "detail-opsi-edit", label: "Edit Kegiatan",
+              key: "edit", testid: "detail-opsi-edit", label: "Edit kegiatan",
               desc: "Ubah nama, jadwal, pengajar", icon: Pencil,
               onClick: () => onEdit && onEdit(k),
             },
@@ -282,12 +282,12 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
               onClick: () => { setShowActions(false); setDelegasiOpen(true); },
             },
             {
-              key: "acak", testid: "detail-opsi-acak", label: "Acak regu & nomor undian",
+              key: "acak", testid: "detail-opsi-acak", label: "Acak regu dan nomor undian",
               desc: "Bagi peserta ke regu dan beri nomor undian", icon: Shuffle,
               onClick: () => { setShowActions(false); setAcakOpen(true); },
             },
             {
-              key: "delete", testid: "detail-opsi-delete", label: "Hapus Kegiatan",
+              key: "delete", testid: "detail-opsi-delete", label: "Hapus kegiatan",
               desc: "Tindakan ini tidak bisa dibatalkan", icon: Trash2, hapus: true,
               onClick: () => onDelete && onDelete(k),
             },

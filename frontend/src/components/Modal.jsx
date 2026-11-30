@@ -28,6 +28,8 @@ export default function Modal({
   className = "",
   maxHeight = "90vh",
   mobileInset = false,
+  size = null,
+  centerOnMobile = false,
 }) {
   const panelRef = useRef(null);
   const restoreRef = useRef(null);
@@ -78,10 +80,16 @@ export default function Modal({
 
   if (!open) return null;
 
+  // Opsi ukuran bernama (tanpa mengubah perilaku jendela yang sudah ada).
+  const UKURAN = { kecil: 380, sedang: 480, besar: 720 };
+  const lebar = size && UKURAN[size] ? UKURAN[size] : maxWidth;
+  // Posisi: kartu tengah di HP (bukan bottom sheet) bila diminta.
+  const tengahHp = centerOnMobile || mobileInset;
+
   const content = (
     <div
       className={`fixed inset-0 flex justify-center ${
-        mobileInset ? "items-center p-4" : "items-end sm:items-center sm:p-4"
+        tengahHp ? "items-center p-4" : "items-end sm:items-center sm:p-4"
       }`}
       style={{ zIndex }}
       data-testid={`${testid}-overlay`}
@@ -102,15 +110,15 @@ export default function Modal({
         tabIndex={-1}
         data-testid={testid}
         className={`relative flex w-full flex-col overflow-hidden bg-white shadow-[0_24px_64px_-16px_rgba(17,17,17,0.35)] outline-none ${
-          mobileInset ? "rounded-[24px]" : "rounded-t-[24px] sm:rounded-[24px]"
+          tengahHp ? "rounded-[24px]" : "rounded-t-[24px] sm:rounded-[24px]"
         } ${className}`}
         style={{
-          maxWidth: `min(${maxWidth}px, 100%)`,
+          maxWidth: `min(${lebar}px, 100%)`,
           maxHeight,
           paddingBottom: "env(safe-area-inset-bottom)",
         }}
       >
-        {!mobileInset && (
+        {!tengahHp && (
           <div className="mx-auto mt-2 h-1.5 w-11 shrink-0 rounded-full bg-[#E7E3D8] sm:hidden" aria-hidden="true" />
         )}
 
