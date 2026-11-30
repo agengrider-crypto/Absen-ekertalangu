@@ -5309,7 +5309,8 @@ async def create_delegation(kegiatan_id: str, body: DelegationInput, staff: dict
            "created_at": now, "revoked_at": None, "revoked_reason": None}
     await db.delegations.insert_one(doc)
     await log_activity(staff, "delegasi_absen",
-                       f"Delegasi absen '{k.get('name')}' kepada {g.get('name')} — alasan: {reason or '(tanpa catatan)'}",
+                       f"Menugaskan petugas presensi '{k.get('name')}' kepada {g.get('name')}"
+                       + (f" — catatan: {reason}" if reason else ""),
                        body.grantee_id)
     return serialize_delegation(doc)
 
@@ -5318,6 +5319,32 @@ async def create_delegation(kegiatan_id: str, body: DelegationInput, staff: dict
 async def list_delegations(kegiatan_id: str, staff: dict = Depends(require_staff)):
     items = await db.delegations.find({"kegiatan_id": kegiatan_id}).sort("created_at", -1).to_list(500)
     return [serialize_delegation(d) for d in items]
+
+
+@api_router.get("/staff/kegiatan/{kegiatan_id}/petugas-cari")
+async def cari_calon_petugas(kegiatan_id: str, q: str = "",
+                             staff: dict = Depends(require_staff)):
+    """Cari calon petugas presensi (semua peran) untuk satu kegiatan.
+
+    Hanya mengembalikan id dan nama (whitelist). Minimal 2 huruf, maksimal 8
+    hasil. Petugas yang sudah aktif pada kegiatan ini dikecualikan.
+    """
+    teks = _bersih_teks(q, 60)
+    if len(teks) < 2:
+        return JSONResponse(content={"items": []},
+                            headers={"Cache-Control": "no-store"})
+    pola = re.escape(teks).replace(r"\ ", r"\s+")
+    aktif = {d.get("grantee_id") async for d in db.delegations.find(
+        {"kegiatan_id": kegiatan_id, "active": True}, {"grantee_id": 1})}
+    rows = await db.users.find(
+        {"name": {"$regex": pola, "$options": "i"},
+         "is_system": {"$ne": True},
+         "status": {"$nin": ["nonaktif", "pindah"]}},
+        {"name": 1}).sort("name", 1).to_list(40)
+    items = [{"id": str(r["_id"]), "nama": r.get("name")}
+             for r in rows if str(r["_id"]) not in aktif][:8]
+    return JSONResponse(content={"items": items},
+                        headers={"Cache-Control": "no-store"})
 
 
 @api_router.post("/staff/delegation/{deleg_id}/revoke")
@@ -5329,7 +5356,8 @@ async def revoke_delegation(deleg_id: str, staff: dict = Depends(require_staff))
         "active": False, "revoked_at": now_wita().isoformat(),
         "revoked_reason": f"Dicabut oleh {staff.get('name')}"}})
     await log_activity(staff, "cabut_delegasi",
-                       f"Mencabut delegasi absen '{d.get('kegiatan_name')}' dari {d.get('grantee_name')}",
+                       f"Mencabut tugas petugas presensi '{d.get('kegiatan_name')}' "
+                       f"dari {d.get('grantee_name')}",
                        d.get("grantee_id"))
     d = await db.delegations.find_one({"_id": deleg_id})
     return serialize_delegation(d)
@@ -7742,7 +7770,7 @@ NOTIF_SOURCE_LABEL = {
     "undangan": "Undangan penting",
     "izin": "Izin guru",
     "kehadiran": "Kehadiran",
-    "penjaga": "Penjaga absen",
+    "penjaga": "Petugas presensi",
 }
 
 # Notifikasi kehadiran peserta: satu baris per peserta per kegiatan.

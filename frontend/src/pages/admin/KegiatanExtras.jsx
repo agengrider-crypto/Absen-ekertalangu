@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Loader2, Copy, Send, Users, ShieldCheck, Trash2,
-  CheckCircle2, ScanLine, AlertTriangle,
+  CheckCircle2, ScanLine, AlertTriangle, UserCheck, Search, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -122,142 +122,179 @@ export function ReminderModal({ kegiatan, onClose }) {
   );
 }
 
-/* ------------------------- Delegasi Absensi ------------------------- */
+/* ------------------------- Petugas presensi ------------------------- */
 export function DelegasiModal({ kegiatan, onClose }) {
-  const [peserta, setPeserta] = useState(null);
   const [delegs, setDelegs] = useState([]);
-  const [granteeId, setGranteeId] = useState("");
-  const [reason, setReason] = useState("");
   const [q, setQ] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [hasil, setHasil] = useState([]);
+  const [mencari, setMencari] = useState(false);
+  const [sibuk, setSibuk] = useState(false);
+  const seqRef = useRef(0);
+  const timerRef = useRef(null);
 
   const load = async () => {
     try {
-      const [rekap, dl] = await Promise.all([
-        api.get(`/admin/kegiatan/${kegiatan.id}/rekap`),
-        api.get(`/staff/kegiatan/${kegiatan.id}/delegations`),
-      ]);
-      setPeserta(rekap.data.rows || []);
-      setDelegs(dl.data || []);
+      const { data } = await api.get(`/staff/kegiatan/${kegiatan.id}/delegations`);
+      setDelegs(data || []);
     } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
   };
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [kegiatan.id]);
 
-  const submit = async () => {
-    if (!granteeId) { toast.error("Pilih penerima delegasi"); return; }
-    setSaving(true);
+  // Pencarian di server dengan jeda 300 ms; permintaan lama dibatalkan.
+  useEffect(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    const teks = q.trim();
+    if (teks.length < 2) { setHasil([]); setMencari(false); return undefined; }
+    setMencari(true);
+    timerRef.current = setTimeout(async () => {
+      const seq = ++seqRef.current;
+      try {
+        const { data } = await api.get(`/staff/kegiatan/${kegiatan.id}/petugas-cari`,
+          { params: { q: teks } });
+        if (seq !== seqRef.current) return;   // jawaban usang, abaikan
+        setHasil(data.items || []);
+      } catch {
+        if (seq === seqRef.current) setHasil([]);
+      } finally {
+        if (seq === seqRef.current) setMencari(false);
+      }
+    }, 300);
+    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
+  }, [q, kegiatan.id]);
+
+  const tugaskan = async (p) => {
+    if (sibuk) return;                        // cegah klik ganda
+    setSibuk(true);
     try {
-      await api.post(`/staff/kegiatan/${kegiatan.id}/delegate`, { grantee_id: granteeId, reason: reason.trim() });
-      toast.success("Delegasi diberikan");
-      setGranteeId(""); setReason(""); setQ("");
-      load();
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
-    setSaving(false);
+      await api.post(`/staff/kegiatan/${kegiatan.id}/delegate`, { grantee_id: p.id });
+      toast.success(`${p.nama} ditugaskan absen`);
+      setQ(""); setHasil([]);
+      await load();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally { setSibuk(false); }
   };
 
-  const revoke = async (id) => {
+  const cabut = async (d) => {
+    if (sibuk) return;
+    setSibuk(true);
     try {
-      await api.post(`/staff/delegation/${id}/revoke`);
-      toast.success("Delegasi dicabut");
-      load();
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
+      await api.post(`/staff/delegation/${d.id}/revoke`);
+      toast.success(`${d.grantee_name} dicabut tugas absen`);
+      await load();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally { setSibuk(false); }
   };
 
-  const filtered = (peserta || []).filter((p) => p.name?.toLowerCase().includes(q.toLowerCase()));
-  const active = delegs.filter((d) => d.active);
-  const history = delegs.filter((d) => !d.active);
+  const aktif = delegs.filter((d) => d.active);
+  const teks = q.trim();
 
   return (
-    <ModalShell title="Delegasi Penjaga Absensi" onClose={onClose} testid="modal-delegasi" wide>
+    <Modal
+      onClose={onClose}
+      testid="modal-delegasi"
+      maxWidth={640}
+      bodyClassName="p-5"
+      header={(
+        <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <UserCheck size={20} className="shrink-0 text-[#0E4E31]" aria-hidden="true" />
+            <h2 id="modal-delegasi-title" className="font-heading text-base font-bold leading-tight text-[#14201A]">
+              Petugas presensi
+            </h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#5F6B63] hover:bg-[#F0EEE6]">
+            <X size={20} />
+          </button>
+        </div>
+      )}
+    >
       <div className="space-y-5">
         <div className="bg-[#E3F3EA] border border-[#E3EEFB] rounded-xl p-3 text-sm text-[#1D4F91]">
-          Serahkan hak pengisian absen ke orang terpilih saat Anda tidak di lokasi. Hak berlaku sementara & <b>otomatis dicabut saat kegiatan ditutup/selesai</b>. Semua tercatat di Log audit.
+          Pilih pengguna dari peran apa pun untuk mengisi absen saat Anda tidak di lokasi.
+          Tugas berlaku sementara dan otomatis berakhir saat kegiatan selesai.
         </div>
 
         {kegiatan.status !== "open" ? (
-          <div className="text-sm text-[#A32A2A] bg-[#FBE5E3] rounded-xl p-3">Kegiatan sudah ditutup — delegasi baru dinonaktifkan.</div>
+          <div className="text-sm text-[#A32A2A] bg-[#FBE5E3] rounded-xl p-3">
+            Kegiatan sudah ditutup — penugasan baru dinonaktifkan.
+          </div>
         ) : (
-          <div className="border border-[#E7E3D8] rounded-2xl p-4 space-y-3">
-            <div className="font-semibold text-[#14201A] text-sm flex items-center gap-2"><Users size={16} className="text-[#0E4E31]" /> Beri delegasi baru</div>
-            <input
-              data-testid="delegasi-search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Cari nama peserta…"
-              className="w-full h-11 px-3.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F]"
-            />
-            {peserta === null ? (
-              <div className="py-6 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={22} /></div>
-            ) : (
-              <div className="max-h-40 overflow-y-auto border border-[#E7E3D8] rounded-xl divide-y divide-[#F0EEE6]">
-                {filtered.map((p) => (
-                  <button
-                    key={p.user_id}
-                    data-testid={`delegasi-pick-${p.user_id}`}
-                    onClick={() => setGranteeId(p.user_id)}
-                    className={`w-full text-left px-3 py-2.5 text-sm flex items-center justify-between ${granteeId === p.user_id ? "bg-[#E3F3EA] text-[#0E4E31] font-semibold" : "hover:bg-[#F6F4EE] text-[#14201A]"}`}
-                  >
-                    {p.name}
-                    {granteeId === p.user_id && <CheckCircle2 size={16} className="text-[#0E4E31]" />}
-                  </button>
-                ))}
-                {filtered.length === 0 && <div className="px-3 py-4 text-sm text-[#5F6B63] text-center">Tidak ada hasil.</div>}
-              </div>
-            )}
-            <div>
-              <label className="text-sm font-semibold text-[#14201A]">Catatan alasan (opsional)</label>
-              <textarea
-                data-testid="delegasi-reason"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                rows={2}
-                placeholder="Mis. Pengurus sedang tidak di lokasi kegiatan."
-                className="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] resize-none"
+          <div className="space-y-2">
+            <div className="relative">
+              <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
+              <input
+                data-testid="delegasi-search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Cari nama pengguna..."
+                className="w-full h-11 pl-11 pr-4 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F]"
               />
             </div>
-            <button
-              data-testid="delegasi-submit"
-              onClick={submit}
-              disabled={saving}
-              className="w-full h-11 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31] disabled:opacity-60 inline-flex items-center justify-center gap-2"
-            >
-              {saving ? <Loader2 className="animate-spin" size={18} /> : <ShieldCheck size={18} />} Berikan Delegasi
-            </button>
+            <p className="text-xs text-[#5F6B63]">Ketik minimal 2 huruf</p>
+
+            {teks.length >= 2 && (
+              <div className="rounded-xl border border-[#E7E3D8] divide-y divide-[#F0EEE6] overflow-hidden"
+                data-testid="delegasi-hasil">
+                {mencari && (
+                  <div className="px-3 py-3 text-sm text-[#5F6B63]">Mencari…</div>
+                )}
+                {!mencari && hasil.length === 0 && (
+                  <div className="px-3 py-3 text-sm text-[#5F6B63]">Nama tidak ditemukan</div>
+                )}
+                {!mencari && hasil.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    data-testid={`delegasi-pick-${p.id}`}
+                    disabled={sibuk}
+                    onClick={() => tugaskan(p)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm text-[#14201A] hover:bg-[#F6F4EE] disabled:opacity-60"
+                  >
+                    <span className="min-w-0 truncate">{p.nama}</span>
+                    <UserCheck size={15} className="shrink-0 text-[#14633F]" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        {active.length > 0 && (
-          <div>
-            <div className="font-semibold text-[#14201A] text-sm mb-2">Delegasi aktif</div>
+        <div>
+          <div className="font-semibold text-[#14201A] text-sm mb-2">Petugas aktif</div>
+          {aktif.length === 0 ? (
+            <p className="text-sm text-[#5F6B63]" data-testid="delegasi-kosong">Belum ada petugas</p>
+          ) : (
             <div className="space-y-2">
-              {active.map((d) => (
-                <div key={d.id} className="border border-[#E7E3D8] bg-[#E3F3EA] rounded-xl p-3 flex items-start justify-between gap-3">
-                  <div className="min-w-0 text-sm">
-                    <div className="font-semibold text-[#0E4E31]">{d.grantee_name}</div>
-                    <div className="text-[#5F6B63]">Alasan: {d.reason}</div>
-                    <div className="text-xs text-[#5F6B63] mt-0.5">Oleh {d.granted_by} · {d.created_at?.slice(0, 16).replace("T", " ")}</div>
+              {aktif.map((d) => (
+                <div key={d.id}
+                  className="border border-[#E7E3D8] bg-[#E3F3EA] rounded-xl px-3 py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <UserCheck size={16} className="shrink-0 text-[#0E4E31]" aria-hidden="true" />
+                    <span className="min-w-0 truncate text-sm font-semibold text-[#0E4E31]">
+                      {d.grantee_name}
+                    </span>
                   </div>
-                  <button data-testid={`delegasi-revoke-${d.id}`} onClick={() => revoke(d.id)} className="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#A32A2A] text-[#A32A2A] font-semibold text-xs hover:bg-[#FBE5E3]"><Trash2 size={14} /> Cabut</button>
+                  <button
+                    type="button"
+                    data-testid={`delegasi-revoke-${d.id}`}
+                    onClick={() => cabut(d)}
+                    disabled={sibuk}
+                    aria-label={`Cabut tugas ${d.grantee_name}`}
+                    title={`Cabut tugas ${d.grantee_name}`}
+                    className="shrink-0 flex h-9 w-9 items-center justify-center rounded-lg text-[#A32A2A] hover:bg-[#FBE5E3] disabled:opacity-60"
+                  >
+                    <Trash2 size={16} />
+                  </button>
                 </div>
               ))}
             </div>
-          </div>
-        )}
-
-        {history.length > 0 && (
-          <div>
-            <div className="font-semibold text-[#14201A] text-sm mb-2">Riwayat (audit)</div>
-            <div className="space-y-1.5">
-              {history.map((d) => (
-                <div key={d.id} className="border border-[#E7E3D8] rounded-lg p-2.5 text-xs text-[#5F6B63]">
-                  <span className="font-medium text-[#14201A]">{d.grantee_name}</span> — {d.reason}. Diberi oleh {d.granted_by}. Dicabut: {d.revoked_reason || "-"}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-    </ModalShell>
+    </Modal>
   );
 }
 

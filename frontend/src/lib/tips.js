@@ -38,7 +38,7 @@ const PESERTA = [
 ];
 
 const PENGURUS = [
-  { teks: "Tunjuk penjaga absen: Daftar Kegiatan, buka kegiatan, lalu Penjaga absen." },
+  { teks: "Tunjuk petugas presensi: Daftar Kegiatan, buka kegiatan, lalu Petugas presensi." },
   { teks: "Setujui data peserta baru di menu Pendataan." },
   { teks: "Rekap Bulanan: ketuk nama untuk melihat riwayat kehadirannya." },
   { teks: "Rekap Harian menampilkan kehadiran per hari." },

@@ -6,7 +6,7 @@ import {
   Users, PhoneOff, ClipboardList, MoreHorizontal, Pencil,
   Share2, RotateCcw, Layers, FileBarChart2, CheckCheck, ChevronLeft, ChevronRight,
   Maximize2, Minimize2, MonitorSmartphone, X, Link2, ClipboardCheck, Check, Shuffle,
-  ShieldCheck,
+  ShieldCheck, UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ACTIVITIES } from "@/constants/testIds";
@@ -277,8 +277,8 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
               onClick: () => onEdit && onEdit(k),
             },
             {
-              key: "penjaga", testid: "detail-opsi-penjaga", label: "Penjaga absen",
-              desc: "Tunjuk peserta yang mengisi absen saat Anda tidak di lokasi", icon: ShieldCheck,
+              key: "penjaga", testid: "detail-opsi-penjaga", label: "Petugas presensi",
+              desc: "Tunjuk peserta yang mengisi absen saat Anda tidak di lokasi", icon: UserCheck,
               onClick: () => { setShowActions(false); setDelegasiOpen(true); },
             },
             {

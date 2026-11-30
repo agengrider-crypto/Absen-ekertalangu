@@ -3,7 +3,7 @@ import {
   CalendarDays, List, Grid3x3, ChevronLeft, ChevronRight, Loader2, X,
   CheckCircle2, Trash2, Search, Copy, Download,
   Clock, MapPin, Lock, ChevronDown, AlertTriangle,
-  KeyRound, RefreshCw, Send, Layers, Play, SlidersHorizontal, Plus, ShieldCheck,
+  KeyRound, RefreshCw, Send, Layers, Play, SlidersHorizontal, Plus, UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -684,10 +684,10 @@ function KegiatanCard({ k, selected, onSelect, onOpen }) {
           {(k.penjaga || []).length > 0 && (
             <span
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E3EEFB] px-2 py-0.5 text-[11px] font-semibold text-[#1D4F91]"
-              title={`Penjaga absen: ${(k.penjaga || []).join(", ")}`}
+              title={`Petugas presensi: ${(k.penjaga || []).join(", ")}`}
               data-testid={`kegiatan-penjaga-${k.id}`}
             >
-              <ShieldCheck size={11} /> Penjaga {(k.penjaga || []).length}
+              <UserCheck size={11} /> Petugas {(k.penjaga || []).length}
             </span>
           )}
         </div>
