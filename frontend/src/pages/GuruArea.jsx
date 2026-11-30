@@ -90,7 +90,7 @@ export default function GuruArea({ user }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(5.5rem_+_env(safe-area-inset-bottom))] lg:pb-0" data-testid="guru-area">
+    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(8rem_+_env(safe-area-inset-bottom))] lg:pb-0" data-testid="guru-area">
       <header className="sticky top-0 z-30 border-b border-[#E7E3D8] bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
@@ -195,6 +195,7 @@ export default function GuruArea({ user }) {
         </div>
       </nav>
 
+      {/* Tips dirender ke dalam blok bar navigasi (baris terakhir). */}
       <TipsBar
         peran="guru"
         konteks={{

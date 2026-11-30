@@ -105,11 +105,18 @@ export default function PesertaArea({ user }) {
     setTab(key);
   };
 
-  // Menu sidebar desktop: satu sumber dengan bar bawah HP.
-  const SIDEBAR_MENU = useMemo(
-    () => TABS.map((t) => ({ key: t.key, label: t.label, icon: t.icon })),
-    [TABS],
-  );
+  // Menu sidebar desktop: satu sumber dengan bar bawah HP, dikelompokkan
+  // menjadi kategori (Utama / Absensi / Lainnya). Kategori tanpa menu hilang.
+  const SIDEBAR_MENU = useMemo(() => {
+    const byKey = Object.fromEntries(TABS.map((t) => [t.key, t]));
+    const ambil = (keys) => keys.filter((k) => byKey[k]).map((k) => byKey[k]);
+    const grup = [
+      { group: "utama", label: "Utama", kategori: true, items: ambil(["beranda", "kegiatan"]) },
+      { group: "absensi", label: "Absensi", kategori: true, items: ambil(["scan", "penjaga"]) },
+      { group: "lainnya", label: "Lainnya", kategori: true, items: ambil(["curhat", "profil"]) },
+    ];
+    return grup.filter((g) => g.items.length > 0);
+  }, [TABS]);
   const [collapsed, setCollapsed] = useState(false);
   const layarLebar = useMediaQuery("(min-width: 1024px)");
 
@@ -156,7 +163,7 @@ export default function PesertaArea({ user }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(7.5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
+    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(9.5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
       {/* ===== Kerangka layar lebar (lg ke atas): sidebar + header + isi lebar ===== */}
       {layarLebar && (
       <>
@@ -165,6 +172,8 @@ export default function PesertaArea({ user }) {
           active={tab} onNav={gotoTab} onLogout={doLogout} menu={SIDEBAR_MENU}
           collapsed={collapsed} onToggleCollapse={() => setCollapsed((v) => !v)}
           panelLabel="Area Peserta"
+          collapseTestId="peserta-sidebar-collapse-button"
+          logoutTestId="peserta-sidebar-logout"
         />
       </aside>
 
@@ -179,12 +188,6 @@ export default function PesertaArea({ user }) {
                 <LifeBuoy size={18} />
               </button>
               <NotificationBell onNavigate={(target) => gotoTab(target === "kegiatan" ? "kegiatan" : "beranda")} />
-              {multiRole && (
-                <button data-testid="peserta-switch-role-lg" onClick={() => setSwitcher(true)}
-                  className="h-9 w-9 flex items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#E3F3EA] hover:text-[#0E4E31] transition-colors" title="Ganti Peran">
-                  <ArrowLeftRight size={18} />
-                </button>
-              )}
               <ProfileMenu role="peserta" />
             </div>
           </div>
@@ -289,7 +292,8 @@ export default function PesertaArea({ user }) {
         {isiHalaman}
       </main>
 
-      {/* Bottom navigation — 5 tab, Scan bulat menonjol di tengah */}
+      {/* Bottom navigation — 5 tab, Scan bulat menonjol di tengah.
+          TipsBar dirender ke dalam elemen ini (baris terakhir blok). */}
       <nav data-ek-bottomnav className={`fixed bottom-0 inset-x-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] ${penjagaSubLayar ? "hidden" : ""}`}>
         <div className="max-w-lg mx-auto grid items-end" style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
           {TABS.map((t) => {
@@ -332,7 +336,8 @@ export default function PesertaArea({ user }) {
         </div>
       </nav>
 
-      {/* Tips jalur menu — hanya HP, tidak di layar Absensi penjaga. */}
+      {/* Tips jalur menu — dirender ke dalam blok bar navigasi di atas.
+          Tidak tampil di layar Absensi penjaga. */}
       {!penjagaSubLayar && (
         <TipsBar
           peran="peserta"

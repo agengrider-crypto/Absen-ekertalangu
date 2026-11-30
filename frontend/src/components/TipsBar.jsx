@@ -42,35 +42,38 @@ export default function TipsBar({ peran = "peserta", konteks = {} }) {
   const [tampil, setTampil] = useState(() => bacaTipsTampil());
   const [indeks, setIndeks] = useState(() => indeksAwal(daftar.length));
   const [pudar, setPudar] = useState(false);
-  const [jarakBawah, setJarakBawah] = useState(null);
+  const [wadah, setWadah] = useState(null);
+  const [layarHp, setLayarHp] = useState(true);
   const timerRef = useRef(null);
   const pudarRef = useRef(null);
 
-  // Tempel tepat di atas bar navigasi bawah. Tinggi bar berbeda per peran
-  // (5 atau 6 tab) dan tombol Scan menonjol ke atas, jadi diukur langsung.
+  // Tips adalah BAGIAN DARI blok bar navigasi: dirender ke dalam elemen
+  // `[data-ek-bottomnav]` sebagai baris terakhir, sehingga urutannya menjadi
+  // baris ikon → baris tips → padding area aman. Tidak perlu posisi fixed
+  // sendiri dan tidak bisa tertutup bar.
   useEffect(() => {
-    const ukur = () => {
-      const nav = document.querySelector("[data-ek-bottomnav]");
-      if (!nav) { setJarakBawah(null); return; }
-      let atas = nav.getBoundingClientRect().top;
-      nav.querySelectorAll("*").forEach((el) => {
-        const t = el.getBoundingClientRect().top;
-        if (t > 0 && t < atas) atas = t;
-      });
-      setJarakBawah(Math.max(0, window.innerHeight - atas + 6));
-    };
-    ukur();
-    const amati = typeof ResizeObserver !== "undefined" ? new ResizeObserver(ukur) : null;
-    const nav = document.querySelector("[data-ek-bottomnav]");
-    if (amati && nav) amati.observe(nav);
-    window.addEventListener("resize", ukur);
-    const jeda = setTimeout(ukur, 300);
-    return () => {
-      if (amati) amati.disconnect();
-      window.removeEventListener("resize", ukur);
-      clearTimeout(jeda);
-    };
+    const cari = () => setWadah(document.querySelector("[data-ek-bottomnav]"));
+    cari();
+    const jeda = setTimeout(cari, 200);
+    return () => clearTimeout(jeda);
   }, [peran]);
+
+  // Bar navigasi bawah hanya ada di HP (lg:hidden). Di layar lebar tips tidak
+  // dirender sama sekali, bukan sekadar disembunyikan.
+  useEffect(() => {
+    let mq;
+    const periksa = () => setLayarHp(window.innerWidth < 1024);
+    periksa();
+    try {
+      mq = window.matchMedia("(min-width: 1024px)");
+      mq.addEventListener("change", periksa);
+    } catch { /* abaikan */ }
+    window.addEventListener("resize", periksa);
+    return () => {
+      try { if (mq) mq.removeEventListener("change", periksa); } catch { /* abaikan */ }
+      window.removeEventListener("resize", periksa);
+    };
+  }, []);
 
   // Ikuti perubahan saklar dari halaman lain (Profil / Tentang Aplikasi).
   useEffect(() => {
@@ -122,41 +125,27 @@ export default function TipsBar({ peran = "peserta", konteks = {} }) {
     };
   }, [tampil, daftar.length]);
 
-  if (!tampil || daftar.length === 0) return null;
+  if (!tampil || daftar.length === 0 || !wadah || !layarHp) return null;
 
   const teks = daftar[indeks % daftar.length];
 
-  // Portal ke body: `main > *` punya transform (animasi riseIn) sehingga
-  // position: fixed akan menempel ke wadah konten, bukan ke layar.
   return createPortal(
     <div
-      className="pointer-events-none fixed inset-x-0 z-30 px-4 lg:hidden"
-      style={{ bottom: jarakBawah === null ? "calc(4.25rem + env(safe-area-inset-bottom))" : `${jarakBawah}px` }}
+      className="border-t border-[#E7E3D8] px-4 py-1.5"
       data-testid="tips-bar"
       aria-live="polite"
     >
-      <div className="mx-auto max-w-lg">
-        <p
-          className={`text-center text-[11px] leading-snug text-[#5F6B63] transition-opacity ${
-            pudar ? "opacity-0" : "opacity-100"
-          } motion-reduce:transition-none`}
-          style={{ transitionDuration: `${PUDAR_MS}ms` }}
-          data-testid="tips-teks"
-        >
-          Tip: {teks}
-        </p>
-        {daftar.length > 1 && (
-          <div className="mt-1 flex justify-center gap-1" aria-hidden="true">
-            {daftar.map((_, i) => (
-              <span
-                key={i}
-                className={`h-1 w-1 rounded-full ${i === indeks % daftar.length ? "bg-[#14633F]" : "bg-[#D9D4C5]"}`}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+      {/* Tinggi minimum 2 baris supaya blok tidak melompat saat tips berganti. */}
+      <p
+        className={`mx-auto flex min-h-[2.8em] max-w-lg items-center justify-center text-center text-[12px] leading-[1.4] text-[#4A554E] transition-opacity ${
+          pudar ? "opacity-0" : "opacity-100"
+        } motion-reduce:transition-none`}
+        style={{ transitionDuration: `${PUDAR_MS}ms` }}
+        data-testid="tips-teks"
+      >
+        <span>Tip: {teks}</span>
+      </p>
     </div>,
-    document.body,
+    wadah,
   );
 }

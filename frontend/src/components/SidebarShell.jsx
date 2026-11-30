@@ -111,9 +111,18 @@ export function SidebarShell({
           return (
             <div key={m.group} className={mobile ? "pt-5" : "pt-2.5"}>
               {!collapsed && (
-                <div className={`pb-1 text-[11px] font-semibold uppercase tracking-wide text-[#5F6B63] ${mobile ? "px-1" : "px-3"}`}>
-                  {m.label}
-                </div>
+                m.kategori ? (
+                  <div className={`pb-1 text-[12.5px] font-medium text-[#5F6B63] ${mobile ? "px-1" : "px-3"}`}>
+                    {m.label}
+                  </div>
+                ) : (
+                  <div className={`pb-1 text-[11px] font-semibold uppercase tracking-wide text-[#5F6B63] ${mobile ? "px-1" : "px-3"}`}>
+                    {m.label}
+                  </div>
+                )
+              )}
+              {collapsed && m.kategori && (
+                <div className="mx-2 mb-1.5 border-t border-[#E7E3D8]" aria-hidden="true" />
               )}
               <div className={mobile ? "grid grid-cols-4 gap-x-1 gap-y-2" : "space-y-0.5"}>
                 {m.items.map((i) => (

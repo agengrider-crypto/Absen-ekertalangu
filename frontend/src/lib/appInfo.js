@@ -19,6 +19,18 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-11-29-tips-dan-sidebar-peserta",
+    date: "2026-11-29",
+    jenis: "perbaikan",
+    tujuan: "/area/peserta",
+    title: "Tips lebih mudah dibaca dan sidebar peserta lebih rapi",
+    keterangan:
+      "Tips kini berada di bawah bar navigasi dengan huruf lebih besar. Sidebar peserta dikelompokkan menjadi Utama, Absensi, dan Lainnya.",
+    items: [
+      "Tips kini berada di bawah bar navigasi dengan huruf lebih besar. Sidebar peserta dikelompokkan menjadi Utama, Absensi, dan Lainnya.",
+    ],
+  },
+  {
     id: "2026-11-29-kegiatan-dari-pendaftaran",
     date: "2026-11-29",
     jenis: "perbaikan",
