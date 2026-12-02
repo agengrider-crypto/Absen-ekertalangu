@@ -283,13 +283,6 @@ export default function AdminLayout({ user, role = "admin" }) {
     setDrawer(false);
   };
 
-  /** Buka detail kegiatan (dipakai dari Pendaftaran Kegiatan). */
-  const bukaKegiatan = (id) => {
-    if (!id) return;
-    setKegiatanIdToOpen(id);
-    go("kegiatan");
-  };
-
   /** Rute halaman (mis. "/area/admin/kalender") → kunci menu. */  const goRute = (rute) => {
     const key = String(rute || "").replace(/^\/area\/(admin|pengurus)\/?/, "").replace(/\/+$/, "");
     go(key || "dashboard");
@@ -455,13 +448,13 @@ export default function AdminLayout({ user, role = "admin" }) {
           {active === "pengumuman" && <PengumumanView />}
           {active === "pengaduan" && <RuangTeduhView />}
           {active === "pendaftaran-aktif" && (
-            <PendaftaranKegiatanView mode="aktif" onGotoKegiatan={bukaKegiatan} />
+            <PendaftaranKegiatanView mode="aktif" />
           )}
           {active === "pendaftaran-rekap" && (
-            <PendaftaranKegiatanView mode="aktif" onGotoKegiatan={bukaKegiatan} />
+            <PendaftaranKegiatanView mode="aktif" />
           )}
           {active === "pendaftaran-arsip" && (
-            <PendaftaranKegiatanView mode="arsip" onGotoKegiatan={bukaKegiatan} />
+            <PendaftaranKegiatanView mode="arsip" />
           )}
           {active === "laporan-peserta" && <LaporanPesertaView />}
           {active === "rekap-bulanan" && (

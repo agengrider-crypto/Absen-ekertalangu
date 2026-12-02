@@ -224,6 +224,8 @@ export const ACTION_LABELS = {
   hapus_tautan_rekap: "Hapus Tautan Rekap",
   pendaftaran_rekap_publik: "Atur Rekap Publik Pendaftaran",
   pendaftaran_rekap_alasan: "Atur Alasan di Rekap Publik",
+  pendaftaran_acak_grup: "Mengacak grup pendaftaran",
+  pendaftaran_acak_grup_ulang: "Mengacak ulang grup pendaftaran",
   atur_tautan_harian: "Atur Tautan Rekap Harian",
   hapus_tautan_harian: "Hapus Tautan Rekap Harian",
 };

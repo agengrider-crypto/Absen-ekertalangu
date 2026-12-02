@@ -4,6 +4,33 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 2 Desember 2026 (Pendaftaran: jenis kelamin + acak grup)
+
+- **Jalur "Buka kegiatan / Buat kegiatan berabsen" dihapus dari UI** (tombol di detail
+  pendaftaran, dialog "Tutup pendaftaran dan buat kegiatan berabsen", dan dialog "Bagi regu
+  sekarang"). Endpoint `POST /staff/pendaftaran/{id}/buat-kegiatan` dan data kegiatan yang
+  sudah dibuat **tidak diubah** — hanya jalurnya disembunyikan.
+- **Formulir pendaftaran publik** kini wajib memilih **Jenis kelamin** (Putra/Putri).
+  Peserta lama yang dipilih lewat pencarian nama memakai `gender` dari profil; bila profil
+  kosong, isian formulir dipakai. Jenis kelamin hanya disimpan di `pendaftaran_konfirmasi`
+  dan **tidak pernah** tampil di halaman publik, rekap publik, atau pesan WhatsApp.
+- **Rekap** menampilkan jumlah **Putra** dan **Putri** (hanya pendaftar Ikut).
+- **Detail pendaftaran** kini bertab **Rekap / Daftar / Grup** di bawah kotak info. Footer
+  tetap: Bagikan ke WhatsApp, Salin link, ⋮.
+- **Tab Grup**: hanya pendaftar Ikut; anggota per grup 2–8 (default 4); "Pisahkan putra dan
+  putri" default hidup. Pengacakan di **server** memakai Fisher-Yates dengan
+  `secrets.randbelow` (acak kriptografis), putra dengan putra dan putri dengan putri, jumlah
+  merata (selisih maksimal 1), hasil disimpan di dokumen kegiatan pendaftaran. Bila ada
+  pendaftar tanpa jenis kelamin, pengacakan ditolak dengan jumlah yang belum lengkap.
+  "Acak ulang" memakai dialog Ya/Batal. Bagikan grup ke WhatsApp **hanya nama**.
+- **Log Aktivitas**: `pendaftaran_acak_grup` ("Mengacak grup pendaftaran") dan
+  `pendaftaran_acak_grup_ulang` ("Mengacak ulang grup pendaftaran").
+- Endpoint baru: `POST /api/staff/pendaftaran/{id}/grup`.
+- Diuji: 7 pendaftar campuran (4 putra, 3 putri) → 2 grup putra + 2 grup putri dengan
+  selisih maksimal 1; acak ulang dengan ukuran 2 menghasilkan 2/2/2/1.
+
+---
+
 ## Pembaruan 2 Desember 2026 (Revisi tampilan HP)
 
 - **Bar melayang (HP)** kini selebar isi halaman (margin 16px, sejajar kartu), ikon

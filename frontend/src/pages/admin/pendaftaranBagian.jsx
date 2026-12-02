@@ -232,3 +232,16 @@ export function waHref(teks) {
   return `https://wa.me/?text=${encodeURIComponent(teks)}`;
 }
 
+/** Teks grup untuk WhatsApp: HANYA nama — tanpa nomor HP dan jenis kelamin. */
+export function teksGrupWhatsApp(item) {
+  const baris = [`*Grup: ${item?.nama || "Kegiatan"}*`];
+  if (item?.tanggal) baris.push(tanggalIndonesia(item.tanggal));
+  baris.push("");
+  (item?.grup || []).forEach((g) => {
+    baris.push(`*Grup ${g.nomor}*`);
+    (g.anggota || []).forEach((a, i) => baris.push(`${i + 1}. ${a.nama}`));
+    baris.push("");
+  });
+  return baris.join("\n").trim();
+}
+

@@ -19,6 +19,22 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-02-pendaftaran-jenis-kelamin-grup",
+    date: "2026-12-02",
+    jenis: "fitur",
+    tujuan: "/area/admin/pendaftaran-aktif",
+    title: "Pendaftaran: jenis kelamin dan acak grup",
+    keterangan:
+      "Formulir pendaftaran kini meminta jenis kelamin. Detail pendaftaran punya tab Rekap, Daftar, dan Grup; grup diacak di server dengan putra dan putri terpisah serta jumlah merata.",
+    items: [
+      "Formulir pendaftaran meminta jenis kelamin (diambil dari profil bila sudah ada).",
+      "Rekap menampilkan jumlah putra dan putri.",
+      "Tab Grup: anggota 2–8 orang, acak di server, putra dan putri terpisah.",
+      "Bagikan grup ke WhatsApp hanya berisi nama.",
+      "Jalur 'Buat kegiatan berabsen' dihapus dari tampilan.",
+    ],
+  },
+  {
     id: "2026-12-02-rapi-hp",
     date: "2026-12-02",
     jenis: "perbaikan",

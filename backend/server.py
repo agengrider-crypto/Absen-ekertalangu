@@ -10735,7 +10735,8 @@ async def _pendaftaran_hitung(kegiatan_ids: list) -> dict:
     di data absensi. Total = ikut + tidak_ikut.
     """
     ids = [i for i in dict.fromkeys(kegiatan_ids or []) if i]
-    hasil = {i: {"ikut": 0, "tidak_ikut": 0} for i in ids}
+    hasil = {i: {"ikut": 0, "tidak_ikut": 0, "putra": 0, "putri": 0,
+                 "tanpa_jk": 0} for i in ids}
     if not ids:
         return hasil
     async for r in db.pendaftaran_konfirmasi.find({"kegiatan_id": {"$in": ids}}):
@@ -10744,6 +10745,13 @@ async def _pendaftaran_hitung(kegiatan_ids: list) -> dict:
             continue
         if r.get("kehadiran") == "hadir":
             row["ikut"] += 1
+            jk = r.get("jenis_kelamin")
+            if jk == "L":
+                row["putra"] += 1
+            elif jk == "P":
+                row["putri"] += 1
+            else:
+                row["tanpa_jk"] += 1
         elif r.get("kehadiran") == "tidak_hadir":
             row["tidak_ikut"] += 1
     for row in hasil.values():
@@ -10790,7 +10798,15 @@ def _pendaftaran_serialize(k: dict, counts: Optional[dict] = None,
         "total": c.get("total", 0),
         "ikut": c.get("ikut", 0),
         "tidak_ikut": c.get("tidak_ikut", 0),
+        "putra": c.get("putra", 0),
+        "putri": c.get("putri", 0),
+        "tanpa_jk": c.get("tanpa_jk", 0),
         "persentase_ikut": c.get("persentase_ikut", 0),
+        # Pengelompokan (grup) — hanya nama, tanpa HP/jenis kelamin di publik.
+        "grup": k.get("grup") or [],
+        "grup_ukuran": k.get("grup_ukuran") or 4,
+        "grup_dibuat_pada": k.get("grup_dibuat_pada"),
+        "grup_jenis_kelamin": bool(k.get("grup_jenis_kelamin", True)),
         "dibuat_pada": k.get("dibuat_pada"),
         "diarsipkan_pada": k.get("diarsipkan_pada"),
     }
@@ -10810,6 +10826,7 @@ async def _pendaftaran_rows(kegiatan_id: str) -> list:
             "id": r["_id"],
             "nama": r.get("nama"),
             "nomor_hp": nomor,
+            "jenis_kelamin": r.get("jenis_kelamin"),
             "kehadiran": r.get("kehadiran"),
             "alasan": r.get("alasan"),
             "alasan_lain": r.get("alasan_lain"),
@@ -11253,6 +11270,97 @@ async def pendaftaran_buat_kegiatan(kegiatan_id: str, request: Request,
             "peserta": len(peserta_ids), "tamu": len(tamu)}
 
 
+@api_router.post("/staff/pendaftaran/{kegiatan_id}/grup")
+async def pendaftaran_acak_grup(kegiatan_id: str, body: dict, request: Request,
+                                staff: dict = Depends(require_staff)):
+    """Acak grup pendaftar (putra/putri terpisah, jumlah merata).
+
+    Hanya pendaftar berstatus Ikut. Pengacakan dilakukan di server memakai
+    Fisher-Yates dengan sumber acak kriptografis. Hasil disimpan di dokumen
+    kegiatan pendaftaran (bukan di data peserta).
+    """
+    k = await db.pendaftaran_kegiatan.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan pendaftaran tidak ditemukan")
+
+    try:
+        ukuran = int(body.get("ukuran") or k.get("grup_ukuran") or 4)
+    except Exception:
+        ukuran = 4
+    if not (2 <= ukuran <= 8):
+        raise HTTPException(status_code=400, detail="Anggota per grup 2 sampai 8 orang.")
+    pisah_jk = bool(body.get("pisah_jenis_kelamin", k.get("grup_jenis_kelamin", True)))
+
+    rows = await db.pendaftaran_konfirmasi.find(
+        {"kegiatan_id": kegiatan_id, "kehadiran": "hadir"},
+        {"nama": 1, "jenis_kelamin": 1}).to_list(20000)
+    if not rows:
+        raise HTTPException(status_code=400, detail="Belum ada pendaftar yang ikut.")
+
+    tanpa_jk = [r for r in rows if r.get("jenis_kelamin") not in GENDER_OPTIONS]
+    if pisah_jk and tanpa_jk:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{len(tanpa_jk)} pendaftar belum mengisi jenis kelamin. "
+                   "Lengkapi dulu sebelum mengacak grup.")
+
+    def acak(daftar):
+        """Fisher-Yates dengan sumber acak kriptografis."""
+        hasil = list(daftar)
+        for i in range(len(hasil) - 1, 0, -1):
+            j = secrets.randbelow(i + 1)
+            hasil[i], hasil[j] = hasil[j], hasil[i]
+        return hasil
+
+    def bagi(daftar, nomor_awal):
+        """Bagi rata: selisih jumlah anggota antar grup maksimal 1."""
+        if not daftar:
+            return []
+        jumlah_grup = max(1, -(-len(daftar) // ukuran))  # ceil
+        dasar, sisa = divmod(len(daftar), jumlah_grup)
+        grup, pos = [], 0
+        for i in range(jumlah_grup):
+            ambil = dasar + (1 if i < sisa else 0)
+            grup.append(daftar[pos:pos + ambil])
+            pos += ambil
+        return grup
+
+    grup_hasil = []
+    nomor = 1
+    if pisah_jk:
+        putra = acak([r for r in rows if r.get("jenis_kelamin") == "L"])
+        putri = acak([r for r in rows if r.get("jenis_kelamin") == "P"])
+        for bagian in (putra, putri):
+            for anggota in bagi(bagian, nomor):
+                grup_hasil.append({
+                    "nomor": nomor,
+                    "jenis_kelamin": "L" if bagian is putra else "P",
+                    "anggota": [{"id": r["_id"], "nama": r.get("nama")} for r in anggota],
+                })
+                nomor += 1
+    else:
+        for anggota in bagi(acak(rows), nomor):
+            grup_hasil.append({
+                "nomor": nomor, "jenis_kelamin": None,
+                "anggota": [{"id": r["_id"], "nama": r.get("nama")} for r in anggota],
+            })
+            nomor += 1
+
+    sekarang = now_wita().isoformat()
+    await db.pendaftaran_kegiatan.update_one(
+        {"_id": kegiatan_id},
+        {"$set": {"grup": grup_hasil, "grup_ukuran": ukuran,
+                  "grup_jenis_kelamin": pisah_jk, "grup_dibuat_pada": sekarang}})
+    await log_activity(
+        staff, "pendaftaran_acak_grup" if not k.get("grup") else "pendaftaran_acak_grup_ulang",
+        f"{'Mengacak ulang' if k.get('grup') else 'Mengacak'} grup pendaftaran "
+        f"'{k.get('nama')}' ({len(grup_hasil)} grup, {len(rows)} peserta)", kegiatan_id)
+    k.update({"grup": grup_hasil, "grup_ukuran": ukuran,
+              "grup_jenis_kelamin": pisah_jk, "grup_dibuat_pada": sekarang})
+    counts = await _pendaftaran_hitung([kegiatan_id])
+    return _pendaftaran_serialize(k, counts.get(kegiatan_id), resolve_base_url(request))
+
+
 @api_router.post("/staff/pendaftaran/{kegiatan_id}/tautan")
 async def pendaftaran_tautan_baru(kegiatan_id: str, request: Request,
                                   staff: dict = Depends(require_staff)):
@@ -11321,6 +11429,7 @@ async def publik_pendaftaran_info(token: str):
         "pendaftaran_tutup": jadwal["tutup"],
         "jadwal_status": jadwal_status,
         "alasan": list(PENDAFTARAN_ALASAN),
+        "jenis_kelamin_wajib": True,
     }, headers={"X-Robots-Tag": "noindex, nofollow",
                 "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
 
@@ -11385,6 +11494,13 @@ async def _pendaftaran_simpan(token: str, body: dict, request: Request):
 
     keterangan = _bersih_teks(body.get("keterangan"), 200) or None
 
+    # Jenis kelamin: wajib di formulir, hanya disimpan di data pendaftar.
+    jenis_kelamin = str(body.get("jenis_kelamin") or "").strip().upper() or None
+    if jenis_kelamin and jenis_kelamin not in GENDER_OPTIONS:
+        raise HTTPException(status_code=400, detail="Jenis kelamin tidak valid.")
+    if not jenis_kelamin:
+        raise HTTPException(status_code=400, detail="Pilih jenis kelamin dulu.")
+
     # Peserta lama yang dipilih lewat pencarian nama (id saja, tanpa ubah data).
     peserta_id = None
     status_akun = "calon"
@@ -11394,11 +11510,15 @@ async def _pendaftaran_simpan(token: str, body: dict, request: Request):
             raise HTTPException(status_code=400, detail="Peserta tidak ditemukan.")
         p = await db.users.find_one(
             {"_id": ObjectId(pilih_id), "roles": "peserta", "status": "active",
-             "is_system": {"$ne": True}}, {"name": 1})
+             "is_system": {"$ne": True}}, {"name": 1, "gender": 1})
         if not p:
             raise HTTPException(status_code=400, detail="Peserta tidak ditemukan.")
         peserta_id, status_akun = pilih_id, "aktif"
         nama = p.get("name") or nama
+        # Profil peserta menjadi acuan bila ada; isian formulir tetap dipakai
+        # bila profil kosong.
+        if p.get("gender") in GENDER_OPTIONS:
+            jenis_kelamin = p["gender"]
     elif bool(k.get("kegiatan_umum", False)):
         # Kegiatan umum tanpa pilih nama: pendaftar luar, tidak dicocokkan.
         peserta_id, status_akun = None, "calon"
@@ -11437,6 +11557,7 @@ async def _pendaftaran_simpan(token: str, body: dict, request: Request):
     data = {
         "nama": nama, "kehadiran": kehadiran,
         "alasan": alasan, "alasan_lain": alasan_lain, "keterangan": keterangan,
+        "jenis_kelamin": jenis_kelamin,
         "peserta_id": peserta_id, "status_akun": status_akun,
         "diperbarui_pada": sekarang,
     }

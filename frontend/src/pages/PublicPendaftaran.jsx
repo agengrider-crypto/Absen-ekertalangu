@@ -31,7 +31,7 @@ export default function PublicPendaftaran() {
   const [pesan, setPesan] = useState("");
   const [ubah, setUbah] = useState(false);
   const [form, setForm] = useState({
-    nama: "", nomor_hp: "", kehadiran: "", alasan: "", alasan_lain: "", keterangan: "",
+    nama: "", nomor_hp: "", jenis_kelamin: "", kehadiran: "", alasan: "", alasan_lain: "", keterangan: "",
   });
   const [pilih, setPilih] = useState(null);
 
@@ -106,6 +106,7 @@ export default function PublicPendaftaran() {
       return;
     }
     if (!form.kehadiran) { setPesan("Pilih jawaban dulu."); return; }
+    if (!form.jenis_kelamin) { setPesan("Pilih jenis kelamin dulu."); return; }
     const wajib = info?.wajib_konfirmasi !== false;
     if (form.kehadiran === "tidak_hadir" && wajib && !form.alasan) {
       setPesan("Pilih alasan tidak ikut.");
@@ -122,6 +123,7 @@ export default function PublicPendaftaran() {
         nama: pilih ? pilih.nama : form.nama.trim(),
         peserta_id: pilih?.id || null,
         nomor_hp: form.nomor_hp.trim(),
+        jenis_kelamin: form.jenis_kelamin || null,
         kehadiran: form.kehadiran,
         alasan: form.kehadiran === "tidak_hadir" ? (form.alasan || null) : null,
         alasan_lain: form.kehadiran === "tidak_hadir" && form.alasan === "Lainnya"
@@ -284,6 +286,35 @@ export default function PublicPendaftaran() {
               data-testid={PENDAFTARAN.publicPhone} inputMode="tel" maxLength={20}
               placeholder="Contoh: 081234567890" className={inputCls} />
           </label>
+
+          <div>
+            <span className="mb-1.5 block text-sm font-semibold text-[#14201A]">
+              Jenis kelamin *
+            </span>
+            {pilih && (
+              <p className="mb-1.5 text-xs text-[#5F6B63]">
+                Diambil dari profil peserta. Bila profil belum diisi, pilih di bawah.
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { key: "L", label: "Putra" },
+                { key: "P", label: "Putri" },
+              ].map((jk) => (
+                <button key={jk.key} type="button"
+                  data-testid={`${PENDAFTARAN.publicView}-jk-${jk.key}`}
+                  onClick={() => set("jenis_kelamin", jk.key)}
+                  aria-pressed={form.jenis_kelamin === jk.key}
+                  className={`inline-flex min-h-12 items-center justify-center rounded-xl border-2 px-3 text-sm font-semibold ${
+                    form.jenis_kelamin === jk.key
+                      ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]"
+                      : "border-[#E7E3D8] bg-white text-[#5F6B63]"
+                  }`}>
+                  {jk.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div>
             <span className="mb-1.5 block text-sm font-semibold text-[#14201A]">Jawaban</span>

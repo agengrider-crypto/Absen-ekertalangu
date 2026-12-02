@@ -1,9 +1,9 @@
-// Detail satu kegiatan pendaftaran: angka, chip alasan, tab peserta, aksi.
+// Detail satu kegiatan pendaftaran: angka, chip alasan, tab Rekap/Daftar/Grup, aksi.
 // Ekspor Excel/PDF dihapus; rekap dibagikan lewat WhatsApp.
 import { useMemo, useState } from "react";
 import {
   Loader2, Copy, Archive, Trash2, RefreshCw, MoreVertical, CalendarClock,
-  Link2, MapPin, CalendarDays, Share2,
+  Link2, MapPin, CalendarDays, Share2, Shuffle, Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -13,12 +13,17 @@ import { useAuth } from "@/context/AuthContext";
 import Modal from "@/components/Modal";
 import {
   AlasanRingkas, DaftarPeserta, JenisBadge, RekapIkutTidakIkut, StatusKegiatanBadge,
-  TombolMaps,
+  TombolMaps, teksGrupWhatsApp, waHref,
 } from "./pendaftaranBagian";
 
+const TAB = [
+  { key: "rekap", label: "Rekap" },
+  { key: "daftar", label: "Daftar" },
+  { key: "grup", label: "Grup" },
+];
+
 export default function PendaftaranDetailModal({
-  data, sibuk, onClose, onCopy, onShare, onStatus, onReload, onUbahJadwal, onBuatKegiatan,
-  onBukaKegiatan,
+  data, sibuk, onClose, onCopy, onShare, onStatus, onReload, onUbahJadwal,
 }) {
   const { user } = useAuth();
   const isAdmin = (user?.roles || []).includes("admin");
@@ -28,7 +33,12 @@ export default function PendaftaranDetailModal({
   const [konfirmasiTautan, setKonfirmasiTautan] = useState(false);
   const [menu, setMenu] = useState(false);
   const [membuatUlang, setMembuatUlang] = useState(false);
+  const [tab, setTab] = useState("rekap");
   const [filter, setFilter] = useState("semua");
+  const [ukuran, setUkuran] = useState(null);
+  const [pisahJk, setPisahJk] = useState(null);
+  const [tanyaAcak, setTanyaAcak] = useState(false);
+  const [mengacak, setMengacak] = useState(false);
 
   const peserta = useMemo(() => item?.peserta || [], [item]);
   const tampil = useMemo(() => {
@@ -41,6 +51,12 @@ export default function PendaftaranDetailModal({
     () => Object.values(item?.alasan_ringkas || {}).some((n) => n > 0),
     [item],
   );
+
+  const grup = item?.grup || [];
+  const ukuranGrup = ukuran ?? item?.grup_ukuran ?? 4;
+  const pisahGrup = pisahJk ?? item?.grup_jenis_kelamin ?? true;
+  const tanpaJk = item?.tanpa_jk ?? 0;
+  const bisaAcak = (item?.ikut ?? 0) > 0 && (!pisahGrup || tanpaJk === 0);
 
   const buatUlangTautan = async () => {
     setMembuatUlang(true);
@@ -69,6 +85,21 @@ export default function PendaftaranDetailModal({
     }
   };
 
+  const acakGrup = async () => {
+    setMengacak(true);
+    try {
+      await api.post(`/staff/pendaftaran/${item.id}/grup`,
+        { ukuran: ukuranGrup, pisah_jenis_kelamin: pisahGrup });
+      toast.success(grup.length ? "Grup diacak ulang." : "Grup berhasil dibuat.");
+      setTanyaAcak(false);
+      await onReload?.();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally {
+      setMengacak(false);
+    }
+  };
+
   return (
     <Modal
       open
@@ -88,19 +119,6 @@ export default function PendaftaranDetailModal({
             className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E7E3D8] bg-white px-3 text-sm font-semibold text-[#14201A] hover:border-[#14633F] disabled:opacity-50">
             <Copy size={16} /> Salin link
           </button>
-          {item.kegiatan_id ? (
-            <button type="button" data-testid="pendaftaran-buka-kegiatan"
-              onClick={() => onBukaKegiatan?.(item.kegiatan_id)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#14633F] bg-white px-3 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
-              <CalendarDays size={16} /> Buka kegiatan
-            </button>
-          ) : (
-            <button type="button" data-testid="pendaftaran-buat-kegiatan"
-              onClick={() => onBuatKegiatan?.(item)} disabled={sibuk}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#14633F] bg-white px-3 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] disabled:opacity-60">
-              <CalendarDays size={16} /> Buat kegiatan berabsen
-            </button>
-          )}
           <div className="relative ml-auto">
             <button type="button" onClick={() => setMenu((v) => !v)}
               aria-label="Aksi lainnya" aria-expanded={menu}
@@ -189,38 +207,174 @@ export default function PendaftaranDetailModal({
             ))}
           </div>
 
-          {item.wajib_konfirmasi !== false && alasanAda && (
-            <div>
-              <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-[#5F6B63]">
-                Alasan tidak ikut
-              </p>
-              <AlasanRingkas ringkas={item.alasan_ringkas} />
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { key: "semua", label: `Semua ${peserta.length}` },
-              { key: "ikut", label: `Ikut ${item.ikut}` },
-              { key: "tidak", label: `Tidak ikut ${item.tidak_ikut}` },
-            ].map((f) => (
-              <button key={f.key} type="button" onClick={() => setFilter(f.key)}
-                aria-pressed={filter === f.key}
-                className={`min-h-9 rounded-full border px-3 text-xs font-semibold ${
-                  filter === f.key
-                    ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]"
-                    : "border-[#E7E3D8] bg-white text-[#5F6B63]"
+          {/* Tab Rekap / Daftar / Grup */}
+          <div role="tablist" aria-label="Tampilan detail pendaftaran"
+            className="flex gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1">
+            {TAB.map((t) => (
+              <button key={t.key} type="button" role="tab"
+                data-testid={`pendaftaran-tab-${t.key}`}
+                aria-selected={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={`min-h-10 flex-1 rounded-lg text-sm font-semibold ${
+                  tab === t.key ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"
                 }`}>
-                {f.label}
+                {t.label}
               </button>
             ))}
           </div>
 
-          {filter === "semua" ? (
-            <RekapIkutTidakIkut rows={peserta} />
-          ) : (
-            <DaftarPeserta rows={tampil} />
+          {tab === "rekap" && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl border border-[#E7E3D8] bg-white p-3">
+                  <p className="text-xs font-semibold text-[#5F6B63]">Putra</p>
+                  <p className="mt-1 text-lg font-bold text-[#14201A]">{item.putra ?? 0}</p>
+                </div>
+                <div className="rounded-xl border border-[#E7E3D8] bg-white p-3">
+                  <p className="text-xs font-semibold text-[#5F6B63]">Putri</p>
+                  <p className="mt-1 text-lg font-bold text-[#14201A]">{item.putri ?? 0}</p>
+                </div>
+              </div>
+              {item.wajib_konfirmasi !== false && alasanAda && (
+                <div>
+                  <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-[#5F6B63]">
+                    Alasan tidak ikut
+                  </p>
+                  <AlasanRingkas ringkas={item.alasan_ringkas} />
+                </div>
+              )}
+              <RekapIkutTidakIkut rows={peserta} />
+            </div>
           )}
+
+          {tab === "daftar" && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { key: "semua", label: `Semua ${peserta.length}` },
+                  { key: "ikut", label: `Ikut ${item.ikut}` },
+                  { key: "tidak", label: `Tidak ikut ${item.tidak_ikut}` },
+                ].map((f) => (
+                  <button key={f.key} type="button" onClick={() => setFilter(f.key)}
+                    aria-pressed={filter === f.key}
+                    className={`min-h-9 rounded-full border px-3 text-xs font-semibold ${
+                      filter === f.key
+                        ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]"
+                        : "border-[#E7E3D8] bg-white text-[#5F6B63]"
+                    }`}>
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <DaftarPeserta rows={tampil} />
+            </div>
+          )}
+
+          {tab === "grup" && (
+            <div className="space-y-3">
+              <div className="space-y-2 rounded-xl border border-[#E7E3D8] bg-white p-3">
+                <label className="flex items-center justify-between gap-2 text-sm font-semibold text-[#14201A]">
+                  Anggota per grup
+                  <select value={ukuranGrup}
+                    data-testid="pendaftaran-grup-ukuran"
+                    onChange={(e) => setUkuran(Number(e.target.value))}
+                    className="h-10 rounded-lg border border-[#8A948D] bg-white px-2 text-sm">
+                    {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+                      <option key={n} value={n}>{n} orang</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-center justify-between gap-2 text-sm font-semibold text-[#14201A]">
+                  Pisahkan putra dan putri
+                  <input type="checkbox" checked={pisahGrup}
+                    data-testid="pendaftaran-grup-pisah"
+                    onChange={(e) => setPisahJk(e.target.checked)}
+                    className="h-5 w-5 accent-[#14633F]" />
+                </label>
+                {!bisaAcak && (
+                  <p className="rounded-lg bg-[#FBF1D6] px-2.5 py-2 text-xs text-[#6B4500]">
+                    {item.ikut === 0
+                      ? "Belum ada pendaftar yang ikut."
+                      : `${tanpaJk} pendaftar belum mengisi jenis kelamin. Lengkapi dulu, atau matikan pemisahan putra/putri.`}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" data-testid="pendaftaran-grup-acak"
+                    disabled={!bisaAcak || mengacak}
+                    onClick={() => setTanyaAcak(true)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white hover:bg-[#0E4E31] disabled:opacity-50">
+                    <Shuffle size={16} /> {grup.length ? "Acak ulang" : "Acak grup"}
+                  </button>
+                  {grup.length > 0 && (
+                    <a href={waHref(teksGrupWhatsApp(item))} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E7E3D8] bg-white px-3 text-sm font-semibold text-[#14201A] hover:border-[#14633F]">
+                      <Share2 size={16} /> Bagikan grup
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {grup.length === 0 ? (
+                <p className="rounded-xl border border-[#E7E3D8] bg-white p-6 text-center text-sm text-[#5F6B63]">
+                  Grup belum dibuat.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {grup.map((g) => (
+                    <section key={g.nomor}
+                      className="rounded-xl border border-[#E7E3D8] bg-white">
+                      <h3 className="flex items-center gap-1.5 border-b border-[#E7E3D8] px-3 py-2 text-sm font-bold text-[#14201A]">
+                        <Users size={15} /> Grup {g.nomor}
+                        {g.jenis_kelamin && (
+                          <span className="text-xs font-semibold text-[#5F6B63]">
+                            · {g.jenis_kelamin === "L" ? "Putra" : "Putri"}
+                          </span>
+                        )}
+                        <span className="ml-auto text-xs font-semibold text-[#5F6B63]">
+                          {g.anggota.length} orang
+                        </span>
+                      </h3>
+                      <ol className="divide-y divide-[#E7E3D8]">
+                        {g.anggota.map((a, i) => (
+                          <li key={a.id || `${g.nomor}-${i}`} className="flex gap-2 px-3 py-2">
+                            <span className="w-5 shrink-0 text-right text-sm text-[#5F6B63]">{i + 1}.</span>
+                            <span className="min-w-0 break-words text-sm text-[#14201A]">{a.nama}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tanyaAcak && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-4">
+            <p className="text-base font-semibold text-[#14201A]">
+              {grup.length ? "Acak ulang grup?" : "Acak grup sekarang?"}
+            </p>
+            <p className="mt-1 text-sm text-[#5F6B63]">
+              {grup.length
+                ? "Susunan grup lama akan diganti. Pendaftar baru setelah pengacakan tidak otomatis masuk grup."
+                : `${item?.ikut ?? 0} pendaftar yang ikut akan dibagi ke grup berisi ${ukuranGrup} orang.`}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setTanyaAcak(false)}
+                className="min-h-11 rounded-xl border border-[#E7E3D8] bg-white px-4 text-sm font-semibold text-[#14201A]">
+                Batal
+              </button>
+              <button type="button" data-testid="pendaftaran-grup-acak-ya"
+                onClick={acakGrup} disabled={mengacak}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white disabled:opacity-60">
+                {mengacak && <Loader2 size={15} className="animate-spin motion-reduce:animate-none" />}
+                Ya
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
