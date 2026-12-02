@@ -2022,6 +2022,216 @@ async def acak_hasil(kegiatan_id: str, staff: dict = Depends(require_staff)):
             "dikunci": bool(doc.get("dikunci")), "dibuat": doc.get("dibuat")}
 
 
+# ---------------------------------------------------------------------------
+# REGU & NOMOR UNDIAN PER KEGIATAN (fitur tambahan)
+# Penempatan otomatis saat peserta menjadi Hadir: regu terkecil dengan jenis
+# kelamin sama (tidak mengacak ulang yang sudah ada) + nomor undian acak yang
+# belum terpakai. Peserta tanpa jenis kelamin dikecualikan sampai diisi.
+# ---------------------------------------------------------------------------
+async def _regu_undian_doc(kegiatan_id: str) -> dict:
+    return await db.kegiatan_acak.find_one({"_id": kegiatan_id}) or {}
+
+
+def _gender_peserta(u: dict) -> Optional[str]:
+    g = _derive_gender(u)
+    return g if g in GENDER_OPTIONS else None
+
+
+async def _tempatkan_regu(k: dict, user: dict) -> None:
+    """Tempatkan peserta hadir ke regu terkecil dengan jenis kelamin sama."""
+    if not k.get("fitur_regu"):
+        return
+    uid = str(user["_id"])
+    gender = _gender_peserta(user)
+    if not gender:
+        return  # "Belum diisi" — dikecualikan sampai diisi
+    pisah = bool(k.get("fitur_regu_pisah_jk", True))
+    jumlah = max(2, min(12, int(k.get("fitur_regu_jumlah") or 4)))
+    doc = await _regu_undian_doc(k["_id"])
+    regu = list(doc.get("regu") or [])
+    if not regu:
+        regu = [{"nama": f"Regu {i}", "jenis_kelamin": None, "anggota": []}
+                for i in range(1, jumlah + 1)]
+    # Sudah ada di salah satu regu → jangan pindahkan.
+    for g in regu:
+        if any(str(a.get("id")) == uid for a in (g.get("anggota") or [])):
+            return
+    kandidat = [g for g in regu
+                if not pisah or not g.get("jenis_kelamin") or g.get("jenis_kelamin") == gender]
+    if not kandidat:
+        kandidat = regu
+    target = min(kandidat, key=lambda g: len(g.get("anggota") or []))
+    if pisah and not target.get("jenis_kelamin"):
+        target["jenis_kelamin"] = gender
+    target.setdefault("anggota", []).append(
+        {"id": uid, "nama": user.get("name"), "jenis_kelamin": gender})
+    await db.kegiatan_acak.update_one(
+        {"_id": k["_id"]},
+        {"$set": {"regu": regu, "dibuat": now_wita().isoformat()}},
+        upsert=True)
+
+
+async def _tempatkan_undian(k: dict, user: dict) -> None:
+    """Beri nomor undian acak yang belum terpakai untuk peserta hadir."""
+    if not k.get("fitur_undian"):
+        return
+    uid = str(user["_id"])
+    gender = _gender_peserta(user)
+    if not gender:
+        return
+    doc = await _regu_undian_doc(k["_id"])
+    undian = list(doc.get("undian") or [])
+    if any(str(u.get("id")) == uid for u in undian):
+        return
+    terpakai = {int(u.get("nomor")) for u in undian if u.get("nomor") is not None}
+    batas = max(20, len(undian) * 10 + 10)
+    kandidat = [n for n in range(1, batas + 1) if n not in terpakai]
+    nomor = secrets.choice(kandidat) if kandidat else batas + 1
+    undian.append({"nomor": nomor, "id": uid, "nama": user.get("name"),
+                   "jenis_kelamin": gender})
+    undian.sort(key=lambda r: r.get("nomor") or 0)
+    await db.kegiatan_acak.update_one(
+        {"_id": k["_id"]},
+        {"$set": {"undian": undian, "dibuat": now_wita().isoformat()}},
+        upsert=True)
+
+
+async def tempatkan_peserta_hadir(k: dict, user: dict) -> None:
+    """Penempatan otomatis regu & nomor undian saat peserta menjadi Hadir."""
+    try:
+        await _tempatkan_regu(k, user)
+        await _tempatkan_undian(k, user)
+    except Exception as exc:  # pragma: no cover — jangan gagalkan absensi
+        logger.warning("Penempatan regu/undian gagal (%s): %s", k.get("_id"), exc)
+
+
+@api_router.get("/staff/kegiatan/{kegiatan_id}/regu-undian")
+async def regu_undian_hasil(kegiatan_id: str, staff: dict = Depends(require_staff)):
+    """Tab Regu & Nomor undian: hasil tersimpan + peserta tanpa jenis kelamin."""
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    doc = await _regu_undian_doc(kegiatan_id)
+    hadir_ids = [a["user_id"] async for a in db.absensis.find(
+        {"kegiatan_id": kegiatan_id, "status": "hadir"}, {"user_id": 1})]
+    tanpa_jk = 0
+    if hadir_ids:
+        docs = await db.users.find(
+            {"_id": {"$in": [ObjectId(i) for i in hadir_ids if ObjectId.is_valid(i)]}},
+            {"name": 1, "gender": 1}).to_list(5000)
+        tanpa_jk = sum(1 for u in docs if not _gender_peserta(u))
+    return {
+        "fitur_regu": bool(k.get("fitur_regu")),
+        "fitur_regu_jumlah": int(k.get("fitur_regu_jumlah") or 4),
+        "fitur_regu_pisah_jk": bool(k.get("fitur_regu_pisah_jk", True)),
+        "fitur_undian": bool(k.get("fitur_undian")),
+        "fitur_undian_pisah_jk": bool(k.get("fitur_undian_pisah_jk", True)),
+        "regu": doc.get("regu") or [],
+        "undian": doc.get("undian") or [],
+        "tanpa_jenis_kelamin": tanpa_jk,
+        "dibuat": doc.get("dibuat"),
+    }
+
+
+@api_router.post("/staff/kegiatan/{kegiatan_id}/regu-undian/acak-ulang")
+async def regu_undian_acak_ulang(kegiatan_id: str, body: dict,
+                                 staff: dict = Depends(require_staff)):
+    """Acak ulang regu dan/atau nomor undian (dialog Ya/Batal di UI)."""
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    target = str(body.get("target") or "keduanya")
+    if target not in ("regu", "undian", "keduanya"):
+        raise HTTPException(status_code=400, detail="Pilihan acak tidak valid.")
+    peserta = await _peserta_acak(k, "hadir")
+    if not peserta:
+        raise HTTPException(status_code=400, detail="Belum ada yang hadir.")
+    tanpa_jk = [p for p in peserta if p.get("gender") not in ("Laki-laki", "Perempuan")]
+    pisah = bool(k.get("fitur_regu_pisah_jk", True))
+    if target in ("regu", "keduanya") and pisah and tanpa_jk:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{len(tanpa_jk)} peserta belum mengisi jenis kelamin. "
+                   "Lengkapi dulu sebelum mengacak regu.")
+
+    def acak(daftar):
+        hasil = list(daftar)
+        for i in range(len(hasil) - 1, 0, -1):
+            j = secrets.randbelow(i + 1)
+            hasil[i], hasil[j] = hasil[j], hasil[i]
+        return hasil
+
+    def bagi(daftar, jumlah):
+        if not daftar:
+            return []
+        jumlah = max(1, min(jumlah, len(daftar)))
+        dasar, sisa = divmod(len(daftar), jumlah)
+        out, pos = [], 0
+        for i in range(jumlah):
+            ambil = dasar + (1 if i < sisa else 0)
+            out.append(daftar[pos:pos + ambil])
+            pos += ambil
+        return out
+
+    upd = {}
+    if target in ("regu", "keduanya"):
+        jumlah = max(2, min(12, int(k.get("fitur_regu_jumlah") or 4)))
+        regu = []
+        nomor = 1
+        if pisah:
+            for jk, label in (("Laki-laki", "L"), ("Perempuan", "P")):
+                bagian = acak([p for p in peserta if p.get("gender") == jk])
+                for anggota in bagi(bagian, jumlah):
+                    regu.append({"nama": f"Regu {nomor}", "jenis_kelamin": label,
+                                 "anggota": [{"id": p["id"], "nama": p["nama"],
+                                              "jenis_kelamin": label} for p in anggota]})
+                    nomor += 1
+        else:
+            for anggota in bagi(acak(peserta), jumlah):
+                regu.append({"nama": f"Regu {nomor}", "jenis_kelamin": None,
+                             "anggota": [{"id": p["id"], "nama": p["nama"],
+                                          "jenis_kelamin": None} for p in anggota]})
+                nomor += 1
+        upd["regu"] = regu
+    if target in ("undian", "keduanya"):
+        nomor_acak = secrets.SystemRandom().sample(
+            range(1, len(peserta) * 10 + 1), len(peserta))
+        undian = [{"nomor": n, "id": p["id"], "nama": p["nama"],
+                   "jenis_kelamin": p.get("gender")}
+                  for n, p in zip(nomor_acak, peserta)]
+        undian.sort(key=lambda r: r["nomor"])
+        upd["undian"] = undian
+    upd["dibuat"] = now_wita().isoformat()
+    await db.kegiatan_acak.update_one({"_id": kegiatan_id}, {"$set": upd}, upsert=True)
+    await log_activity(
+        staff, "acak_regu_undian_ulang",
+        f"Mengacak ulang {'regu' if target == 'regu' else 'nomor undian' if target == 'undian' else 'regu dan nomor undian'}"
+        f" pada '{k.get('name')}'", kegiatan_id)
+    return {"ok": True, **upd}
+
+
+@api_router.post("/staff/kegiatan/{kegiatan_id}/regu-undian/jumlah-regu")
+async def regu_undian_jumlah(kegiatan_id: str, body: dict,
+                             staff: dict = Depends(require_staff)):
+    """Ubah jumlah regu (dialog Ya/Batal di UI) lalu susun ulang regu."""
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    try:
+        jumlah = int(body.get("jumlah"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Jumlah regu tidak valid.")
+    if not (2 <= jumlah <= 12):
+        raise HTTPException(status_code=400, detail="Jumlah regu 2 sampai 12.")
+    await db.kegiatans.update_one({"_id": kegiatan_id},
+                                  {"$set": {"fitur_regu_jumlah": jumlah}})
+    k["fitur_regu_jumlah"] = jumlah
+    await log_activity(staff, "ubah_jumlah_regu",
+                       f"Mengubah jumlah regu menjadi {jumlah} pada '{k.get('name')}'",
+                       kegiatan_id)
+    return {"ok": True, "fitur_regu_jumlah": jumlah}
+
+
 @api_router.post("/staff/kegiatan/{kegiatan_id}/acak-regu")
 async def acak_regu(kegiatan_id: str, body: AcakReguInput,
                     staff: dict = Depends(require_staff)):
@@ -3472,6 +3682,11 @@ async def mark_all_present(kegiatan_id: str, admin: dict = Depends(require_staff
         ], ordered=False)
         for uid in to_mark:
             await notif_kehadiran_dari_status(uid, "hadir", k)
+        # Penempatan otomatis regu & nomor undian untuk yang baru hadir.
+        by_id = {str(p["_id"]): p for p in peserta}
+        for uid in to_mark:
+            if uid in by_id:
+                await tempatkan_peserta_hadir(k, by_id[uid])
         _rekap_cache_buang(kegiatan_id)
     return {
         "applied": len(to_mark),
@@ -3520,6 +3735,8 @@ async def mark_absen(kegiatan_id: str, body: AbsenInput, admin: dict = Depends(r
     message = ("Absen berhasil, alhamdulillah jazakumullahu khoiro."
                if body.status == "hadir" else None)
     await notif_kehadiran_dari_status(body.user_id, body.status, k)
+    if body.status == "hadir":
+        await tempatkan_peserta_hadir(k, u)
     _rekap_cache_buang(kegiatan_id)
     return {"user_id": body.user_id, "status": body.status, "arrival_time": arrival,
             "message": message}
@@ -3555,6 +3772,7 @@ async def mark_hadir_semua(kegiatan_id: str, admin: dict = Depends(require_staff
                       "marked_by_id": str(admin["_id"]), "updated_at": timestamp}},
             upsert=True)
         await notif_kehadiran_dari_status(user_id, "hadir", k)
+        await tempatkan_peserta_hadir(k, participant)
         applied += 1
     _rekap_cache_buang(kegiatan_id)
     await log_activity(admin, "hadir_semua",
@@ -3620,6 +3838,8 @@ async def mark_absen_batch(kegiatan_id: str, body: AbsenBatchInput,
              "$unset": {"reason": "", "note": ""}},
             upsert=True)
         await notif_kehadiran_dari_status(item.user_id, item.status, k)
+        if item.status == "hadir":
+            await tempatkan_peserta_hadir(k, u)
         applied += 1
     _rekap_cache_buang(kegiatan_id)
     return {"applied": applied, "failed": failed,
@@ -4774,9 +4994,36 @@ async def public_absen_feedback(token: str, body: FeedbackInput):
 
 @api_router.get("/admin/kegiatan/{kegiatan_id}/feedback")
 async def admin_kegiatan_feedback(kegiatan_id: str, admin: dict = Depends(require_staff)):
+    """Daftar kesan & pesan. Nama pengirim TIDAK dikirim ke klien bila
+    kegiatan memakai opsi "Sembunyikan nama pengirim" — untuk peran apa pun.
+    Hanya Administrator yang bisa membuka nama lewat endpoint terpisah."""
+    k = await db.kegiatans.find_one({"_id": kegiatan_id}) or {}
+    sembunyi = bool(k.get("fitur_kesan_sembunyikan_nama"))
     items = await db.feedbacks.find({"kegiatan_id": kegiatan_id}).sort("created_at", -1).to_list(1000)
-    return [{"id": f["_id"], "name": f.get("name"), "message": f.get("message"),
-             "created_at": f.get("created_at")} for f in items]
+    out = []
+    for f in items:
+        anonim = sembunyi and bool(f.get("name"))
+        out.append({
+            "id": f["_id"],
+            "name": None if anonim else f.get("name"),
+            "anonim": anonim,
+            "message": f.get("message"),
+            "created_at": f.get("created_at"),
+        })
+    return out
+
+
+@api_router.post("/admin/kegiatan/{kegiatan_id}/feedback/{feedback_id}/pengirim")
+async def admin_lihat_pengirim(kegiatan_id: str, feedback_id: str,
+                               admin: dict = Depends(require_admin)):
+    """Buka nama pengirim pesan anonim. Khusus Administrator + dicatat di log."""
+    f = await db.feedbacks.find_one({"_id": feedback_id, "kegiatan_id": kegiatan_id})
+    if not f:
+        raise HTTPException(status_code=404, detail="Pesan tidak ditemukan")
+    k = await db.kegiatans.find_one({"_id": kegiatan_id}) or {}
+    await log_activity(admin, "lihat_pengirim_anonim",
+                       f"Melihat pengirim pesan anonim pada '{k.get('name')}'", feedback_id)
+    return {"id": feedback_id, "name": f.get("name")}
 
 
 def assert_kegiatan_open(k: dict) -> None:
@@ -5502,6 +5749,8 @@ async def delegate_mark_absen(kegiatan_id: str, body: AbsenInput, user: dict = D
                   "marked_by_id": str(user["_id"]), "updated_at": now_wita().isoformat()}},
         upsert=True)
     await notif_kehadiran_dari_status(body.user_id, body.status, k)
+    if body.status == "hadir":
+        await tempatkan_peserta_hadir(k, u)
     _rekap_cache_buang(kegiatan_id)
     label = {"hadir": "hadir", "izin": "izin", "sakit": "sakit", "alpha": "alpha"}.get(body.status, body.status)
     await log_activity(user, "penjaga_hadir" if body.status == "hadir" else "penjaga_izin",
@@ -5638,6 +5887,7 @@ async def delegate_scan_personal(kegiatan_id: str, body: ScanPersonalInput,
                   "marked_by_id": str(user["_id"]), "updated_at": arrival}},
         upsert=True)
     await notif_kehadiran_dari_status(target_id, "hadir", k)
+    await tempatkan_peserta_hadir(k, u)
     _rekap_cache_buang(kegiatan_id)
     await log_activity(user, "penjaga_scan",
                        f"Scan QR: {u.get('name')} hadir pada '{k.get('name')}'", target_id)
@@ -5748,6 +5998,7 @@ async def scan_personal_qr(kegiatan_id: str, body: ScanPersonalInput, staff: dic
                   "marked_by_id": str(staff["_id"]), "updated_at": arrival}},
         upsert=True)
     await notif_kehadiran_dari_status(user_id, "hadir", k)
+    await tempatkan_peserta_hadir(k, u)
     _rekap_cache_buang(kegiatan_id)
     return {"name": u.get("name"), "status": "hadir", "arrival_time": arrival, "already": False,
             "user_id": user_id, "kategori": golongan_peserta(u),

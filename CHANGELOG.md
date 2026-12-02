@@ -4,6 +4,36 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 2 Desember 2026 (Tab regu, nomor undian, tab HP tanpa geser, pesan anonim)
+
+- **Tab "Regu" dan "Nomor undian"** di Detail Kegiatan, hanya muncul bila fitur aktif pada
+  kegiatan itu (berlaku per kegiatan, bukan per sesi).
+- **Penempatan otomatis saat peserta menjadi Hadir**: masuk ke regu terkecil dengan jenis
+  kelamin sama (tidak mengacak ulang yang sudah ada) dan mendapat nomor undian acak yang
+  belum terpakai. Peserta tanpa jenis kelamin ditandai "Belum diisi" dan dikecualikan
+  sampai diisi. Tamu tidak ikut. Berlaku di absen manual, hadir-semua, sinkron offline,
+  penjaga absen, dan scan QR.
+- **"Acak ulang" dan "Ubah jumlah regu"** memakai dialog Ya/Batal + Log Aktivitas
+  (`acak_regu_undian_ulang`, `ubah_jumlah_regu`).
+- **Item "Acak regu dan nomor undian" dihapus** dari menu Aksi kegiatan (digantikan tab).
+  `AcakKegiatanModal` tidak lagi dipakai di halaman detail.
+- **Tab Detail Kegiatan di HP**: tab biasa (tidak melayang, tidak sticky), **tanpa geser
+  samping**, ikon di atas dengan label pendek (Absen, Tamu, Izin, Regu, Undian, Rekap,
+  Pesan), tinggi minimal 48px. Maksimal 5 tab satu baris, 6–7 tab dua baris. Laptop tetap
+  memakai nama lengkap.
+- **Kesan dan pesan anonim**: opsi "Sembunyikan nama pengirim". Nama tetap disimpan tetapi
+  **tidak dikirim ke klien untuk peran apa pun** (termasuk admin/pengurus). Hanya
+  Administrator yang punya tombol "Lihat pengirim" per pesan, dicatat di Log Aktivitas
+  (`lihat_pengirim_anonim`).
+- Endpoint baru: `GET /api/staff/kegiatan/{id}/regu-undian`,
+  `POST .../regu-undian/acak-ulang`, `POST .../regu-undian/jumlah-regu`,
+  `POST /api/admin/kegiatan/{id}/feedback/{fid}/pengirim`.
+- Diuji: penempatan otomatis (Putri → Regu 1, Putra → Regu 2), acak ulang nomor undian,
+  respons API pesan anonim tanpa nama (`name: null, anonim: true`), tombol "Lihat pengirim"
+  hanya untuk Administrator, tab HP 5 tab satu baris tanpa overflow, menu Aksi tanpa item acak.
+
+---
+
 ## Pembaruan 2 Desember 2026 (Wizard tambah/edit kegiatan + fitur tambahan)
 
 - **Wizard 4 langkah** (Dasar, Jadwal, Peserta, Tinjau) dengan header "Langkah n dari 4"

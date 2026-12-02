@@ -5,13 +5,14 @@ import {
   Copy, RefreshCw, Download, Send, Trash2, CheckCircle2, AlertTriangle,
   Users, PhoneOff, ClipboardList, MoreHorizontal, Pencil,
   Share2, RotateCcw, Layers, FileBarChart2, CheckCheck, ChevronLeft, ChevronRight,
-  Maximize2, Minimize2, MonitorSmartphone, X, Link2, ClipboardCheck, Check, Shuffle,
+  Maximize2, Minimize2, MonitorSmartphone, X, Link2, ClipboardCheck, Check, Shuffle, Hash,
   ShieldCheck, UserCheck, CircleCheck, CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ACTIVITIES } from "@/constants/testIds";
 import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
+import { useAuth } from "@/context/AuthContext";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import KegiatanRekapPanel from "./KegiatanRekapPanel";
 import ShareRekapDialog from "./ShareRekapDialog";
@@ -25,7 +26,6 @@ import {
   AUDIENCE_LABEL, GENDER_FILTER_LABEL, phaseOf, phaseMeta,
 } from "./kegiatanUtils";
 import { pesanPenolakanScan } from "./adminUtils";
-import AcakKegiatanModal from "./AcakKegiatanModal";
 import { DelegasiModal } from "./KegiatanExtras";
 
 /**
@@ -58,7 +58,6 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
                                         onRekapGabungan, onSalinJadwal }) {
   const [tab, setTab] = useState("manual");
   const [showActions, setShowActions] = useState(false);
-  const [acakOpen, setAcakOpen] = useState(false);
   const [delegasiOpen, setDelegasiOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [posOpen, setPosOpen] = useState(false);
@@ -94,12 +93,14 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
   ));
 
   const TABS = useMemo(() => ([
-    { key: "manual", label: "Absen Manual", icon: ListChecks },
-    ...(publik ? [{ key: "tamu", label: "Tamu", icon: UserPlus }] : []),
-    { key: "izin", label: "Izin", icon: ClipboardCheck },
-    { key: "rekap", label: "Rekap / Laporan", icon: FileBarChart2 },
-    { key: "pesan", label: "Pesan / Kesan", icon: MessageSquareText },
-  ]), [publik]);
+    { key: "manual", label: "Absen Manual", short: "Absen", icon: ListChecks },
+    ...(publik ? [{ key: "tamu", label: "Tamu", short: "Tamu", icon: UserPlus }] : []),
+    { key: "izin", label: "Izin", short: "Izin", icon: ClipboardCheck },
+    ...(k?.fitur_regu ? [{ key: "regu", label: "Regu", short: "Regu", icon: Users }] : []),
+    ...(k?.fitur_undian ? [{ key: "undian", label: "Nomor undian", short: "Undian", icon: Hash }] : []),
+    { key: "rekap", label: "Rekap / Laporan", short: "Rekap", icon: FileBarChart2 },
+    { key: "pesan", label: "Pesan / Kesan", short: "Pesan", icon: MessageSquareText },
+  ]), [publik, k?.fitur_regu, k?.fitur_undian]);
 
   if (!data) {
     return (
@@ -200,8 +201,13 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
         <span className="min-w-0 truncate font-medium text-[#5F6B63]" aria-current="page">{k.name}</span>
       </nav>
 
-      <div className="sticky top-0 z-20 mx-auto mt-3 w-fit max-w-full rounded-2xl border border-[#E7E3D8] bg-white/95 p-2 shadow-lg backdrop-blur lg:top-2">
-        <div className="flex gap-2 overflow-x-auto no-scrollbar" data-testid="kegiatan-detail-tabs">
+      {/* Tab Detail Kegiatan: di HP tidak melayang, tanpa geser samping.
+          Maksimal 5 tab satu baris, 6-7 tab dua baris; tinggi tab minimal 48px. */}
+      <div className="mt-3 rounded-2xl border border-[#E7E3D8] bg-white p-2 lg:sticky lg:top-2 lg:z-20 lg:mx-auto lg:w-fit lg:max-w-full lg:bg-white/95 lg:shadow-lg lg:backdrop-blur">
+        <div
+          className={`grid gap-1.5 ${TABS.length <= 5 ? "grid-cols-5" : "grid-cols-4"}`}
+          data-testid="kegiatan-detail-tabs"
+        >
           {TABS.map((t) => {
             const Icon = t.icon;
             const on = tab === t.key;
@@ -210,13 +216,17 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
                 key={t.key}
                 data-testid={`keg-tab-${t.key}`}
                 onClick={() => setTab(t.key)}
-                className={`shrink-0 h-11 px-3.5 rounded-xl font-semibold text-sm inline-flex items-center gap-2 border-2 transition-colors ${
+                aria-current={on ? "page" : undefined}
+                className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1 py-1.5 font-semibold transition-colors lg:min-h-11 lg:flex-row lg:gap-2 lg:px-3.5 lg:text-sm ${
                   on
                     ? "bg-[#E3F3EA] text-[#0E4E31] border-[#14633F]"
                     : "bg-[#F0EEE6] text-[#5F6B63] border-transparent hover:bg-[#E7E3D8] hover:text-[#14201A]"
                 }`}
               >
-                <Icon size={16} /> {t.label}
+                <Icon size={18} className="shrink-0 lg:hidden" aria-hidden="true" />
+                <Icon size={16} className="hidden shrink-0 lg:block" aria-hidden="true" />
+                <span className="text-[11px] leading-tight lg:hidden">{t.short || t.label}</span>
+                <span className="hidden lg:inline">{t.label}</span>
               </button>
             );
           })}
@@ -237,6 +247,8 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
         )}
         {tab === "publik" && <BarcodePublikPanel kegiatanId={kegiatanId} />}
         {tab === "izin" && <IzinPanel kegiatanId={kegiatanId} />}
+        {tab === "regu" && <ReguPanel kegiatanId={kegiatanId} jenis="regu" />}
+        {tab === "undian" && <ReguPanel kegiatanId={kegiatanId} jenis="undian" />}
         {tab === "rekap" && <KegiatanRekapPanel kegiatanId={kegiatanId} />}
         {tab === "tindak" && <TindakLanjut kegiatanId={kegiatanId} />}
         {tab === "pesan" && <PesanPanel kegiatanId={kegiatanId} />}
@@ -291,20 +303,12 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
               onClick: () => { setShowActions(false); setDelegasiOpen(true); },
             },
             {
-              key: "acak", testid: "detail-opsi-acak", label: "Acak regu dan nomor undian",
-              desc: "Bagi peserta ke regu dan beri nomor undian", icon: Shuffle,
-              onClick: () => { setShowActions(false); setAcakOpen(true); },
-            },
-            {
               key: "delete", testid: "detail-opsi-delete", label: "Hapus kegiatan",
               desc: "Tindakan ini tidak bisa dibatalkan", icon: Trash2, hapus: true,
               onClick: () => onDelete && onDelete(k),
             },
           ]}
         />
-      )}
-      {acakOpen && (
-        <AcakKegiatanModal kegiatan={k} onClose={() => setAcakOpen(false)} />
       )}
       {delegasiOpen && (
         <DelegasiModal kegiatan={k} onClose={() => { setDelegasiOpen(false); load(true); }} />
@@ -1534,14 +1538,216 @@ function TindakLanjut({ kegiatanId }) {
   );
 }
 
+/* ------------------------- Regu & Nomor undian ------------------------- */
+function ReguPanel({ kegiatanId, jenis = "regu" }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [tanya, setTanya] = useState(null); // "acak" | "jumlah"
+  const [jumlah, setJumlah] = useState(4);
+  const [sibuk, setSibuk] = useState(false);
+  const { user } = useAuth();
+  const isAdmin = (user?.roles || []).includes("admin");
+
+  const muat = useCallback(() => {
+    api.get(`/staff/kegiatan/${kegiatanId}/regu-undian`)
+      .then(({ data: d }) => { setData(d); setJumlah(d.fitur_regu_jumlah || 4); })
+      .catch((e) => { setErr(formatApiErrorDetail(e.response?.data?.detail)); setData(false); });
+  }, [kegiatanId]);
+
+  useEffect(() => { muat(); }, [muat]);
+
+  const acakUlang = async () => {
+    setSibuk(true);
+    try {
+      await api.post(`/staff/kegiatan/${kegiatanId}/regu-undian/acak-ulang`, { target: jenis });
+      toast.success(jenis === "regu" ? "Regu diacak ulang." : "Nomor undian diacak ulang.");
+      setTanya(null);
+      muat();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally { setSibuk(false); }
+  };
+
+  const ubahJumlah = async () => {
+    setSibuk(true);
+    try {
+      await api.post(`/staff/kegiatan/${kegiatanId}/regu-undian/jumlah-regu`, { jumlah });
+      toast.success(`Jumlah regu diubah menjadi ${jumlah}.`);
+      setTanya(null);
+      muat();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally { setSibuk(false); }
+  };
+
+  if (data === null) {
+    return <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={28} /></div>;
+  }
+  if (data === false) {
+    return <p className="rounded-2xl border border-[#FBE5E3] bg-white p-6 text-center text-sm text-[#A32A2A]">{err}</p>;
+  }
+
+  const tanpaJk = data.tanpa_jenis_kelamin || 0;
+  const daftar = jenis === "regu" ? (data.regu || []) : (data.undian || []);
+  const kosong = daftar.length === 0;
+
+  return (
+    <div className="space-y-3" data-testid={`detail-${jenis}-panel`}>
+      <div className="rounded-2xl border border-[#E7E3D8] bg-white p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 text-sm font-semibold text-[#14201A]">
+            {jenis === "regu"
+              ? `Pembagian regu (${data.fitur_regu_jumlah} regu)`
+              : "Nomor undian"}
+          </p>
+          {jenis === "regu" && (
+            <button type="button" data-testid="regu-ubah-jumlah"
+              onClick={() => setTanya("jumlah")}
+              className="min-h-10 rounded-xl border border-[#E7E3D8] bg-white px-3 text-xs font-semibold text-[#14201A] hover:border-[#14633F]">
+              Ubah jumlah regu
+            </button>
+          )}
+          <button type="button" data-testid={`${jenis}-acak-ulang`}
+            onClick={() => setTanya("acak")} disabled={sibuk}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#14633F] px-3 text-xs font-semibold text-white hover:bg-[#0E4E31] disabled:opacity-60">
+            <Shuffle size={14} /> Acak ulang
+          </button>
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-[#5F6B63]">
+          Peserta yang hadir otomatis ditempatkan. Peserta tanpa jenis kelamin
+          dikecualikan sampai datanya diisi. Tamu tidak ikut.
+        </p>
+        {tanpaJk > 0 && (
+          <p className="mt-2 rounded-lg bg-[#FBF1D6] px-2.5 py-2 text-xs text-[#6B4500]" data-testid={`${jenis}-tanpa-jk`}>
+            {tanpaJk} peserta hadir belum mengisi jenis kelamin ("Belum diisi").
+          </p>
+        )}
+      </div>
+
+      {kosong ? (
+        <p className="rounded-2xl border border-[#E7E3D8] bg-white p-8 text-center text-sm text-[#5F6B63]">
+          {jenis === "regu"
+            ? "Belum ada peserta yang ditempatkan ke regu."
+            : "Belum ada nomor undian."}
+        </p>
+      ) : jenis === "regu" ? (
+        <div className="space-y-2">
+          {daftar.map((g, gi) => (
+            <section key={g.nama || gi} className="rounded-2xl border border-[#E7E3D8] bg-white">
+              <h3 className="flex items-center gap-1.5 border-b border-[#E7E3D8] px-3 py-2 text-sm font-bold text-[#14201A]">
+                <Users size={15} /> {g.nama || `Regu ${gi + 1}`}
+                {g.jenis_kelamin && (
+                  <span className="text-xs font-semibold text-[#5F6B63]">
+                    · {g.jenis_kelamin === "L" ? "Putra" : "Putri"}
+                  </span>
+                )}
+                <span className="ml-auto text-xs font-semibold text-[#5F6B63]">
+                  {(g.anggota || []).length} orang
+                </span>
+              </h3>
+              {(g.anggota || []).length === 0 ? (
+                <p className="px-3 py-3 text-xs text-[#5F6B63]">Belum ada anggota.</p>
+              ) : (
+                <ol className="divide-y divide-[#E7E3D8]">
+                  {(g.anggota || []).map((a, i) => (
+                    <li key={a.id || `${gi}-${i}`} className="flex gap-2 px-3 py-2">
+                      <span className="w-5 shrink-0 text-right text-sm text-[#5F6B63]">{i + 1}.</span>
+                      <span className="min-w-0 break-words text-sm text-[#14201A]">{a.nama}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-[#E7E3D8] bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#E7E3D8] bg-[#F6F4EE] text-xs font-semibold text-[#5F6B63]">
+              <tr>
+                <th className="px-3 py-2.5">Nomor</th>
+                <th className="px-3 py-2.5">Nama</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F0EEE6]">
+              {daftar.map((u, i) => (
+                <tr key={u.id || i}>
+                  <td className="px-3 py-2.5 font-bold tabular-nums text-[#0E4E31]">{u.nomor}</td>
+                  <td className="px-3 py-2.5 text-[#14201A]">{u.nama}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tanya && (
+        <Modal
+          onClose={() => setTanya(null)}
+          title={tanya === "jumlah" ? "Ubah jumlah regu?" : "Acak ulang?"}
+          testid={`${jenis}-konfirmasi`}
+          maxWidth={420}
+          centerOnMobile
+          footer={(
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setTanya(null)}
+                className="h-11 flex-1 rounded-xl border-2 border-[#E7E3D8] font-semibold text-[#5F6B63] hover:bg-[#F6F4EE]">
+                Batal
+              </button>
+              <button type="button" data-testid={`${jenis}-konfirmasi-ya`}
+                onClick={tanya === "jumlah" ? ubahJumlah : acakUlang} disabled={sibuk}
+                className="h-11 flex-1 rounded-xl bg-[#14633F] font-semibold text-white hover:bg-[#0E4E31] disabled:opacity-60">
+                Ya
+              </button>
+            </div>
+          )}
+        >
+          {tanya === "jumlah" ? (
+            <label className="block text-sm font-semibold text-[#14201A]">
+              Jumlah regu (2–12)
+              <select value={jumlah} onChange={(e) => setJumlah(Number(e.target.value))}
+                data-testid="regu-jumlah-pilih"
+                className="mt-2 h-11 w-full rounded-xl border border-[#8A948D] bg-white px-3 text-sm">
+                {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
+                  <option key={n} value={n}>{n} regu</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="text-sm text-[#14201A]">
+              Susunan {jenis === "regu" ? "regu" : "nomor undian"} yang ada akan diganti.
+              Peserta yang sudah ditempatkan akan diacak ulang.
+            </p>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 /* ------------------------- Pesan / saran ------------------------- */
 function PesanPanel({ kegiatanId }) {
   const [items, setItems] = useState(null);
-  useEffect(() => {
+  const [terbuka, setTerbuka] = useState({});
+  const { user } = useAuth();
+  const isAdmin = (user?.roles || []).includes("admin");
+
+  const muat = useCallback(() => {
     api.get(`/admin/kegiatan/${kegiatanId}/feedback`)
       .then(({ data }) => setItems(data || []))
       .catch((e) => { toast.error(formatApiErrorDetail(e.response?.data?.detail)); setItems([]); });
   }, [kegiatanId]);
+
+  useEffect(() => { muat(); }, [muat]);
+
+  const lihatPengirim = async (f) => {
+    try {
+      const { data } = await api.post(`/admin/kegiatan/${kegiatanId}/feedback/${f.id}/pengirim`);
+      setTerbuka((p) => ({ ...p, [f.id]: data.name || "Tanpa nama" }));
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    }
+  };
 
   if (items === null) return <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={28} /></div>;
 
@@ -1555,10 +1761,27 @@ function PesanPanel({ kegiatanId }) {
       ) : (
         <div className="divide-y divide-[#E7E3D8] max-h-[60vh] overflow-y-auto">
           {items.map((f) => (
-            <div key={f.id} className="px-4 py-3">
+            <div key={f.id} className="px-4 py-3" data-testid={`pesan-${f.id}`}>
               <div className="flex items-center justify-between gap-2">
-                <div className="font-semibold text-[#14201A] text-sm">{f.name}</div>
-                <div className="text-xs text-[#5F6B63]">{f.created_at ? hhmm(f.created_at) : ""}</div>
+                <div className="min-w-0 text-sm font-semibold text-[#14201A]">
+                  {f.anonim ? (
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <span className="text-[#5F6B63]">Pengirim disembunyikan</span>
+                      {terbuka[f.id] ? (
+                        <span className="font-bold text-[#0E4E31]" data-testid={`pesan-pengirim-${f.id}`}>
+                          {terbuka[f.id]}
+                        </span>
+                      ) : isAdmin ? (
+                        <button type="button" data-testid={`pesan-lihat-pengirim-${f.id}`}
+                          onClick={() => lihatPengirim(f)}
+                          className="rounded-lg border border-[#E7E3D8] px-2 py-0.5 text-[11px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
+                          Lihat pengirim
+                        </button>
+                      ) : null}
+                    </span>
+                  ) : (f.name || "Tanpa nama")}
+                </div>
+                <div className="shrink-0 text-xs text-[#5F6B63]">{f.created_at ? hhmm(f.created_at) : ""}</div>
               </div>
               <p className="text-sm text-[#5F6B63] mt-0.5 whitespace-pre-wrap break-words">{f.message}</p>
             </div>

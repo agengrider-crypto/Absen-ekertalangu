@@ -19,6 +19,22 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-02-regu-undian-tab-pesan-anonim",
+    date: "2026-12-02",
+    jenis: "fitur",
+    tujuan: "/area/admin/kegiatan",
+    title: "Tab Regu, nomor undian, dan pesan anonim",
+    keterangan:
+      "Detail kegiatan punya tab Regu dan Nomor undian bila fiturnya aktif. Peserta yang hadir otomatis ditempatkan. Tab di HP tidak lagi bergeser samping, dan nama pengirim kesan & pesan bisa disembunyikan.",
+    items: [
+      "Tab Regu dan Nomor undian muncul hanya bila fiturnya aktif pada kegiatan itu.",
+      "Peserta yang hadir otomatis masuk regu terkecil dengan jenis kelamin sama dan dapat nomor undian yang belum terpakai.",
+      "Acak ulang dan ubah jumlah regu memakai dialog Ya/Batal serta tercatat di Log Aktivitas.",
+      "Tab Detail Kegiatan di HP tidak melayang dan tanpa geser samping; ikon di atas, label pendek.",
+      "Kesan & pesan: opsi sembunyikan nama pengirim. Hanya Administrator yang bisa membuka nama, dan tercatat di Log Aktivitas.",
+    ],
+  },
+  {
     id: "2026-12-02-wizard-kegiatan",
     date: "2026-12-02",
     jenis: "fitur",

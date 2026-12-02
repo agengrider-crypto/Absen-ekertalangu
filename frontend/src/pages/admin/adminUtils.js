@@ -226,6 +226,9 @@ export const ACTION_LABELS = {
   pendaftaran_rekap_alasan: "Atur Alasan di Rekap Publik",
   pendaftaran_acak_grup: "Mengacak grup pendaftaran",
   pendaftaran_acak_grup_ulang: "Mengacak ulang grup pendaftaran",
+  acak_regu_undian_ulang: "Mengacak ulang regu/nomor undian",
+  ubah_jumlah_regu: "Mengubah jumlah regu",
+  lihat_pengirim_anonim: "Melihat pengirim pesan anonim",
   atur_tautan_harian: "Atur Tautan Rekap Harian",
   hapus_tautan_harian: "Hapus Tautan Rekap Harian",
 };
