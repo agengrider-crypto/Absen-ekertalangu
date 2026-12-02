@@ -316,13 +316,13 @@ export default function KegiatanView({
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-2 text-[#0E4E31] font-bold text-lg">
-        <CalendarDays size={20} /> Kegiatan
+      {/* Judul "Kegiatan" tidak diulang di badan halaman — header sudah memuatnya. */}
+      <div className="mb-3 flex items-center justify-end">
         <button
           type="button"
           data-testid="kegiatan-add-button"
           onClick={openAddPage}
-          className="ml-auto hidden h-11 items-center gap-1.5 rounded-xl bg-[#0B6B52] px-4 text-sm font-semibold text-white hover:brightness-110 lg:inline-flex"
+          className="hidden h-11 items-center gap-1.5 rounded-xl bg-[#0B6B52] px-4 text-sm font-semibold text-white hover:brightness-110 lg:inline-flex"
         >
           <Plus size={17} /> Tambah Kegiatan
         </button>
@@ -391,21 +391,21 @@ export default function KegiatanView({
 
       {/* Filter status kegiatan dipindah ke FAB (bottom bar) */}
 
-      {/* Month nav + view toggle */}
-      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-        <div className="flex items-center gap-2">
-          <button data-testid="button-prev-month" onClick={() => shiftMonth(-1)} className="h-10 w-10 flex items-center justify-center rounded-xl border border-[#E7E3D8] bg-white hover:border-[#14633F]"><ChevronLeft size={18} /></button>
-          <div className="font-semibold text-[#14201A] min-w-[150px] text-center">{MONTH_SHORT[m - 1]} {y}</div>
-          <button data-testid="button-next-month" onClick={() => shiftMonth(1)} className="h-10 w-10 flex items-center justify-center rounded-xl border border-[#E7E3D8] bg-white hover:border-[#14633F]"><ChevronRight size={18} /></button>
+      {/* Navigasi bulan + pilihan tampilan dalam satu baris (HP & laptop). */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <button data-testid="button-prev-month" onClick={() => shiftMonth(-1)} aria-label="Bulan sebelumnya" className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-[#E7E3D8] bg-white hover:border-[#14633F]"><ChevronLeft size={18} /></button>
+          <div className="min-w-0 flex-1 truncate text-center font-semibold text-[#14201A] lg:min-w-[150px]">{MONTH_SHORT[m - 1]} {y}</div>
+          <button data-testid="button-next-month" onClick={() => shiftMonth(1)} aria-label="Bulan berikutnya" className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-[#E7E3D8] bg-white hover:border-[#14633F]"><ChevronRight size={18} /></button>
         </div>
-        <div className="hidden items-center gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1 lg:flex">
+        <div className="hidden shrink-0 items-center gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1 lg:flex">
           <button data-testid="view-list" onClick={() => setView("list")} className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-semibold ${view === "list" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><List size={16} /> Daftar</button>
           <button data-testid="view-calendar" onClick={() => setView("calendar")} className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-semibold ${view === "calendar" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><Grid3x3 size={16} /> Kalender</button>
         </div>
-        <div className="flex items-center gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1 lg:hidden">
-          <button data-testid="view-list-mobile" onClick={() => setView("list")} aria-label="Tampilan daftar" className={`inline-flex h-11 w-11 items-center justify-center rounded-lg ${view === "list" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><List size={18} /></button>
-          <button data-testid="view-calendar-mobile" onClick={() => setView("calendar")} aria-label="Tampilan kalender" className={`inline-flex h-11 w-11 items-center justify-center rounded-lg ${view === "calendar" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><Grid3x3 size={18} /></button>
-          <button data-testid={ACTIVITIES.helpButton} onClick={() => setShowHelp(true)} aria-label="Animasi panduan" className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#5F6B63]"><Play size={18} /></button>
+        <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-[#E7E3D8] bg-white p-1 lg:hidden">
+          <button data-testid="view-list-mobile" onClick={() => setView("list")} aria-label="Tampilan daftar" className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${view === "list" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><List size={18} /></button>
+          <button data-testid="view-calendar-mobile" onClick={() => setView("calendar")} aria-label="Tampilan kalender" className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${view === "calendar" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><Grid3x3 size={18} /></button>
+          <button data-testid={ACTIVITIES.helpButton} onClick={() => setShowHelp(true)} aria-label="Animasi panduan" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#5F6B63]"><Play size={18} /></button>
         </div>
       </div>
 

@@ -4,6 +4,50 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 2 Desember 2026 (Revisi tampilan HP)
+
+- **Bar melayang (HP)** kini selebar isi halaman (margin 16px, sejajar kartu), ikon
+  tersebar merata dengan slot berlebar sama, tinggi 52px, ikon 22px, area tekan 44px.
+  Pil berisi 1–2 slot dibatasi ±220px dan tetap di tengah. Slot halaman "‹ n/total ›"
+  mendapat ruang sendiri. Tetap melayang di atas BNB + tips dan hilang hanya saat
+  papan ketik terbuka. Padding bawah isi halaman ditambah setara tinggi bar.
+- **Modal Aksi (HP)** menjadi kartu kecil di tengah (maks 320px, margin ≥24px), header
+  ringkas ±48px, baris berbingkai tinggi 44px, ikon 20px, tanpa deskripsi. Tombol
+  "Tutup" besar dihapus — tutup lewat ikon X atau ketuk di luar kartu. Laptop tidak berubah.
+- **Header Daftar Kegiatan (HP)**: judul "Kegiatan" ganda di badan halaman dihapus;
+  navigasi bulan dan pilihan tampilan (daftar/kalender/panduan) menjadi satu baris.
+- **Absen Manual (HP)**: dua tombol "Hadirkan Semua Peserta" dan "Hadir Semua (n belum
+  diabsen)" digabung menjadi satu tombol "Hadirkan semua (n belum diabsen)" yang hanya
+  tampil aktif bila n > 0, dengan dialog Ya/Batal berisi jumlah peserta. Keduanya
+  memanggil endpoint yang sama (`/admin/kegiatan/{id}/hadir-semua`), jadi aman digabung.
+  Scroll di dalam daftar peserta dihapus — halaman yang menggulir.
+- **Catatan status kegiatan**: kegiatan "pengajian kelompok" 2 Des masuk grup
+  **Terlaksana** karena `phase` = `berlangsung` (tanggal = hari ini, status masih
+  `open`), sedangkan sesi Malam berlabel "Berlangsung" karena jamnya belum lewat.
+  Aturan status tidak diubah (menunggu persetujuan).
+
+---
+
+## Pembaruan 2 Desember 2026 (Bar tombol melayang, petugas presensi, cadangan)
+
+- **Bar tombol melayang di HP** (`components/BarAksiMelayang.jsx`): satu bar bulat panjang
+  menempel di atas blok bar navigasi bawah + baris tips, selalu terlihat (tanpa logika
+  sembunyi saat gulir), dan hanya disembunyikan saat papan ketik terbuka. Slot tombol:
+  `cari`, `filter`, `tambah`, `halaman`, `tengah`, `bagikan`, `aksi` — hanya yang diberikan
+  yang tampil. Murni UI: tidak mengubah data, API, atau hak akses.
+- **Pemasangan bar melayang**: Daftar Kegiatan dan Detail Kegiatan, lalu halaman admin dan
+  pengurus lainnya (Peserta, Kelompok, Hak Akses, Pengumuman, Rekap Harian, Rekap Bulanan,
+  Laporan Peserta, Musyawarah, Pantau Login, Pendaftaran Kegiatan, Ruang Teduh). FAB lama
+  tetap dipakai di layar lebar.
+- **Petugas presensi lebih sederhana**: cari nama minimal 2 huruf, klik nama untuk
+  menugaskan, dan ikon tong untuk mencabut penugasan. Menu **Aksi** kegiatan dan jendela
+  Petugas presensi dirapikan (`ActionModal`, `Modal`).
+- **Perbaikan unduh cadangan Pendaftaran**: berkas cadangan data Pendaftaran bisa diunduh
+  kembali dengan benar.
+- Diuji: `tests/petugas_presensi_check.py` dan `tests/cadangan_check.py`.
+
+---
+
 ## Pembaruan 21 November 2026 (Perbaikan fokus, 404/410, breadcrumb, akun contoh)
 
 Perbaikan: kolom isian dialog tidak lagi kehilangan fokus saat mengetik, error 404/410 pendaftaran dibersihkan, breadcrumb pendaftaran dirapikan, akun contoh bisa dihapus.

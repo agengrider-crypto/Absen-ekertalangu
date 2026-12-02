@@ -390,7 +390,7 @@ export default function AdminLayout({ user, role = "admin" }) {
 
         <main
           className="mx-auto max-w-6xl px-4 pt-6 sm:px-8 sm:pt-10 lg:py-10"
-          style={{ paddingBottom: "calc(64px + 56px + 32px + 32px + 56px + env(safe-area-inset-bottom))" }}
+          style={{ paddingBottom: "calc(64px + 56px + 32px + 32px + 56px + 52px + 12px + env(safe-area-inset-bottom))" }}
         >
           <DemoBanner />
           <ErrorBoundary resetKey={active}>

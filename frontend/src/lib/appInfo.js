@@ -19,6 +19,61 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-02-rapi-hp",
+    date: "2026-12-02",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Bar melayang, modal Aksi, dan Absen Manual lebih rapi di HP",
+    keterangan:
+      "Bar melayang kini selebar isi halaman dengan ikon tersebar merata. Modal Aksi menjadi kartu kecil di tengah tanpa tombol Tutup besar. Judul ganda di Daftar Kegiatan dihapus dan Absen Manual memakai satu tombol Hadirkan semua.",
+    items: [
+      "Bar melayang selebar isi halaman, ikon tersebar merata, tinggi 52px.",
+      "Modal Aksi berupa kartu kecil di tengah; tutup lewat ikon X atau ketuk di luar.",
+      "Judul ganda di Daftar Kegiatan dihapus; navigasi bulan dan pilihan tampilan satu baris.",
+      "Absen Manual memakai satu tombol Hadirkan semua dengan dialog Ya/Batal.",
+    ],
+  },
+  {
+    id: "2026-12-02-bar-aksi-melayang",
+    date: "2026-12-02",
+    jenis: "fitur",
+    tujuan: "/area/admin/kegiatan",
+    title: "Bar tombol melayang di HP",
+    keterangan:
+      "Halaman admin dan pengurus kini memakai satu bar tombol melayang di HP: cari, filter, tambah, halaman, bagikan, dan aksi. Bar selalu terlihat dan hanya disembunyikan saat papan ketik terbuka.",
+    items: [
+      "Satu bar tombol melayang di HP untuk halaman admin dan pengurus.",
+      "Slot tombol: cari, filter, tambah, halaman, bagikan, dan aksi.",
+      "Bar selalu terlihat dan hanya disembunyikan saat papan ketik terbuka.",
+    ],
+  },
+  {
+    id: "2026-12-02-petugas-presensi",
+    date: "2026-12-02",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Petugas presensi lebih mudah diatur",
+    keterangan:
+      "Cari nama minimal 2 huruf, klik nama untuk menugaskan, dan ikon tong untuk mencabut. Menu Aksi kegiatan dan jendela Petugas presensi ikut dirapikan.",
+    items: [
+      "Cari nama minimal 2 huruf, klik nama untuk menugaskan.",
+      "Ikon tong untuk mencabut penugasan.",
+      "Menu Aksi kegiatan dan jendela Petugas presensi dirapikan.",
+    ],
+  },
+  {
+    id: "2026-12-02-cadangan-pendaftaran",
+    date: "2026-12-02",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/cadangan",
+    title: "Unduh cadangan Pendaftaran diperbaiki",
+    keterangan:
+      "Berkas cadangan data Pendaftaran kini bisa diunduh kembali dengan benar.",
+    items: [
+      "Berkas cadangan data Pendaftaran kini bisa diunduh kembali dengan benar.",
+    ],
+  },
+  {
     id: "2026-11-29-tips-dan-sidebar-peserta",
     date: "2026-11-29",
     jenis: "perbaikan",

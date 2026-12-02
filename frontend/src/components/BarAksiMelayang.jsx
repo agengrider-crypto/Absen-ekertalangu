@@ -16,8 +16,10 @@ import {
 } from "lucide-react";
 import Modal from "@/components/Modal";
 
-/** Tinggi blok bar navigasi + tips (dipakai untuk padding bawah isi). */
-export const TINGGI_BAR_AKSI = "3.5rem";
+/** Tinggi pil bar aksi (52px) — dipakai untuk padding bawah isi halaman. */
+export const TINGGI_BAR_AKSI = "3.25rem";
+/** Jarak pil ke isi halaman di atasnya. */
+export const JARAK_BAR_AKSI = "0.75rem";
 
 /**
  * @param {object}   props
@@ -81,10 +83,13 @@ export default function BarAksiMelayang({
   const adaIsi = cari || filter || tambah || halaman || tengah || bagikan || aksi;
   if (!adaIsi) return null;
 
-  const tombolIkon = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5F6B63] transition-colors hover:bg-[#F0EEE6] active:bg-[#E7E3D8]";
+  // Setiap slot mendapat lebar sama rata (flex-1) agar ikon tersebar dari tepi
+  // ke tepi tanpa ruang kosong menumpuk. Slot halaman butuh ruang lebih.
+  const slot = "flex min-w-0 flex-1 items-center justify-center";
+  const tombolIkon = "flex h-11 w-11 items-center justify-center rounded-full text-[#5F6B63] transition-colors hover:bg-[#F0EEE6] active:bg-[#E7E3D8]";
 
   const isi = cariTerbuka && cari ? (
-    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+    <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1">
       <Search size={18} className="shrink-0 text-[#5F6B63]" aria-hidden="true" />
       <input
         ref={inputRef}
@@ -108,49 +113,55 @@ export default function BarAksiMelayang({
   ) : (
     <>
       {cari && (
-        <button
-          type="button"
-          data-testid={`${testid}-cari`}
-          onClick={() => setCariTerbuka(true)}
-          aria-label={cari.placeholder || "Cari"}
-          className={tombolIkon}
-        >
-          <Search size={19} />
-        </button>
+        <div className={slot}>
+          <button
+            type="button"
+            data-testid={`${testid}-cari`}
+            onClick={() => setCariTerbuka(true)}
+            aria-label={cari.placeholder || "Cari"}
+            className={tombolIkon}
+          >
+            <Search size={22} />
+          </button>
+        </div>
       )}
       {filter && (
-        <button
-          type="button"
-          data-testid={`${testid}-filter`}
-          onClick={filter.onBuka}
-          aria-label="Filter"
-          aria-pressed={Boolean(filter.aktif)}
-          className={`relative ${tombolIkon} ${filter.aktif ? "text-[#0E4E31]" : ""}`}
-        >
-          <SlidersHorizontal size={19} />
-          {filter.aktif && (
-            <span
-              data-testid={`${testid}-filter-dot`}
-              className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#14633F] ring-2 ring-white"
-              aria-hidden="true"
-            />
-          )}
-        </button>
+        <div className={slot}>
+          <button
+            type="button"
+            data-testid={`${testid}-filter`}
+            onClick={filter.onBuka}
+            aria-label="Filter"
+            aria-pressed={Boolean(filter.aktif)}
+            className={`relative ${tombolIkon} ${filter.aktif ? "text-[#0E4E31]" : ""}`}
+          >
+            <SlidersHorizontal size={22} />
+            {filter.aktif && (
+              <span
+                data-testid={`${testid}-filter-dot`}
+                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#14633F] ring-2 ring-white"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+        </div>
       )}
       {tambah && (
-        <button
-          type="button"
-          data-testid={`${testid}-tambah`}
-          onClick={tambah.onClick}
-          aria-label={tambah.label || "Tambah"}
-          title={tambah.label || "Tambah"}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0B6B52] text-white shadow-[0_6px_16px_-6px_rgba(11,107,82,0.6)] transition-transform active:scale-95"
-        >
-          <Plus size={22} strokeWidth={2.4} />
-        </button>
+        <div className={slot}>
+          <button
+            type="button"
+            data-testid={`${testid}-tambah`}
+            onClick={tambah.onClick}
+            aria-label={tambah.label || "Tambah"}
+            title={tambah.label || "Tambah"}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#0B6B52] text-white shadow-[0_6px_16px_-6px_rgba(11,107,82,0.6)] transition-transform active:scale-95"
+          >
+            <Plus size={22} strokeWidth={2.4} />
+          </button>
+        </div>
       )}
       {halaman && (
-        <div className="flex shrink-0 items-center gap-0.5" data-testid={`${testid}-halaman`}>
+        <div className="flex min-w-0 flex-[1.6] items-center justify-center gap-0.5" data-testid={`${testid}-halaman`}>
           <button
             type="button"
             data-testid={`${testid}-halaman-prev`}
@@ -159,9 +170,9 @@ export default function BarAksiMelayang({
             aria-label="Halaman sebelumnya"
             className={`${tombolIkon} disabled:opacity-30`}
           >
-            <ChevronLeft size={19} />
+            <ChevronLeft size={22} />
           </button>
-          <span className="min-w-9 text-center text-xs font-bold tabular-nums text-[#0E4E31]">
+          <span className="min-w-10 text-center text-xs font-bold tabular-nums text-[#0E4E31]">
             {halaman.page}/{halaman.pageCount}
           </span>
           <button
@@ -172,58 +183,72 @@ export default function BarAksiMelayang({
             aria-label="Halaman berikutnya"
             className={`${tombolIkon} disabled:opacity-30`}
           >
-            <ChevronRight size={19} />
+            <ChevronRight size={22} />
           </button>
         </div>
       )}
       {tengah && (
-        <button
-          type="button"
-          data-testid={`${testid}-tengah`}
-          onClick={tengah.onClick}
-          aria-label={tengah.label || "Aksi utama"}
-          title={tengah.label || "Aksi utama"}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#14633F] text-white shadow-[0_6px_16px_-6px_rgba(11,107,82,0.6)] transition-transform active:scale-95"
-        >
-          {tengah.icon ? <tengah.icon size={20} strokeWidth={2.2} /> : <Plus size={20} />}
-        </button>
+        <div className={slot}>
+          <button
+            type="button"
+            data-testid={`${testid}-tengah`}
+            onClick={tengah.onClick}
+            aria-label={tengah.label || "Aksi utama"}
+            title={tengah.label || "Aksi utama"}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#14633F] text-white shadow-[0_6px_16px_-6px_rgba(11,107,82,0.6)] transition-transform active:scale-95"
+          >
+            {tengah.icon ? <tengah.icon size={22} strokeWidth={2.2} /> : <Plus size={22} />}
+          </button>
+        </div>
       )}
       {bagikan && (
-        <button
-          type="button"
-          data-testid={`${testid}-bagikan`}
-          onClick={bagikan.onClick}
-          aria-label={bagikan.label || "Bagikan"}
-          className={tombolIkon}
-        >
-          <Share2 size={19} />
-        </button>
+        <div className={slot}>
+          <button
+            type="button"
+            data-testid={`${testid}-bagikan`}
+            onClick={bagikan.onClick}
+            aria-label={bagikan.label || "Bagikan"}
+            className={tombolIkon}
+          >
+            <Share2 size={22} />
+          </button>
+        </div>
       )}
       {aksi && (
-        <button
-          type="button"
-          data-testid={`${testid}-aksi`}
-          onClick={aksi.onClick}
-          aria-label={aksi.label || "Aksi lainnya"}
-          className={tombolIkon}
-        >
-          <MoreVertical size={19} />
-        </button>
+        <div className={slot}>
+          <button
+            type="button"
+            data-testid={`${testid}-aksi`}
+            onClick={aksi.onClick}
+            aria-label={aksi.label || "Aksi lainnya"}
+            className={tombolIkon}
+          >
+            <MoreVertical size={22} />
+          </button>
+        </div>
       )}
     </>
   );
 
+  // Pil berisi 1-2 slot tidak perlu melebar penuh: batasi ±220px dan tetap di tengah.
+  const jumlahSlot = [cari, filter, tambah, halaman, tengah, bagikan, aksi].filter(Boolean).length;
+  const pilSempit = jumlahSlot <= 2 && !cariTerbuka;
+
   const bar = (
     <div
       ref={barRef}
-      className="pointer-events-none fixed inset-x-0 z-30 px-2 lg:hidden"
+      className="pointer-events-none fixed inset-x-0 z-30 px-4 lg:hidden"
       style={{
         bottom: `calc(var(--ek-nav-total, 6.5rem) + 0.5rem + env(safe-area-inset-bottom))`,
         display: keyboard ? "none" : undefined,
       }}
       data-testid={testid}
     >
-      <div className="pointer-events-auto mx-auto flex max-w-lg items-center gap-0.5 rounded-3xl border border-[#E7E3D8] bg-white/95 px-1.5 py-1 shadow-[0_4px_16px_rgba(20,32,26,0.10)] backdrop-blur">
+      <div
+        className={`pointer-events-auto mx-auto flex h-[52px] items-center gap-0.5 rounded-full border border-[#E7E3D8] bg-white/95 px-1 shadow-[0_4px_16px_rgba(20,32,26,0.10)] backdrop-blur ${
+          pilSempit ? "max-w-[220px]" : "w-full max-w-lg"
+        }`}
+      >
         {isi}
       </div>
     </div>

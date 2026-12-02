@@ -30,6 +30,8 @@ export default function Modal({
   mobileInset = false,
   size = null,
   centerOnMobile = false,
+  overlayClassName = "",
+  compactHeader = false,
 }) {
   const panelRef = useRef(null);
   const restoreRef = useRef(null);
@@ -89,8 +91,8 @@ export default function Modal({
   const content = (
     <div
       className={`fixed inset-0 flex justify-center ${
-        tengahHp ? "items-center p-4" : "items-end sm:items-center sm:p-4"
-      }`}
+        tengahHp ? "items-center p-4 sm:p-6" : "items-end sm:items-center sm:p-4"
+      } ${overlayClassName}`}
       style={{ zIndex }}
       data-testid={`${testid}-overlay`}
     >
@@ -125,10 +127,10 @@ export default function Modal({
         {header ? (
           <div className="shrink-0 border-b border-[#E7E3D8] bg-white">{header}</div>
         ) : (title || !hideClose) && (
-          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[#E7E3D8] px-5 pb-3 pt-3">
+          <header className={`flex shrink-0 items-start justify-between gap-3 border-b border-[#E7E3D8] px-5 ${compactHeader ? "pb-1.5 pt-1.5" : "pb-3 pt-3"}`}>
             <div className="min-w-0">
               {title && (
-                <h2 id={`${testid}-title`} className="font-heading text-base font-bold leading-tight text-[#14201A]">
+                <h2 id={`${testid}-title`} className={`font-heading font-bold leading-tight text-[#14201A] ${compactHeader ? "text-sm" : "text-base"}`}>
                   {title}
                 </h2>
               )}
@@ -140,7 +142,7 @@ export default function Modal({
                 data-testid={closeTestId || `${testid}-close`}
                 onClick={close}
                 aria-label="Tutup"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#5F6B63] transition-colors hover:bg-[#F0EEE6]"
+                className={`flex shrink-0 items-center justify-center rounded-xl text-[#5F6B63] transition-colors hover:bg-[#F0EEE6] ${compactHeader ? "h-9 w-9" : "h-11 w-11"}`}
               >
                 <X size={20} />
               </button>

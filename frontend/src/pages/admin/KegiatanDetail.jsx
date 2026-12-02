@@ -459,6 +459,7 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(null);
   const [busyAll, setBusyAll] = useState(false);
+  const [konfirmasiHadir, setKonfirmasiHadir] = useState(false);
   const [reasonFor, setReasonFor] = useState(null); // { user_id, name }
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
@@ -614,15 +615,15 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
       <button
         type="button"
         data-testid={ACTIVITIES.markAllPresent}
-        onClick={hadirSemua}
+        onClick={() => setKonfirmasiHadir(true)}
         disabled={busyAll || belumDiabsen === 0}
-        className="min-h-11 w-full rounded-xl bg-[#14633F] px-4 font-bold text-white inline-flex items-center justify-center gap-2 hover:bg-[#14633F] disabled:opacity-60"
+        className="min-h-11 w-full rounded-xl bg-[#14633F] px-4 font-bold text-white inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60"
       >
         {busyAll ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle2 size={18} />}
-        Hadirkan Semua Peserta
+        Hadirkan semua ({belumDiabsen} belum diabsen)
       </button>
       <div className="bg-white rounded-2xl border border-[#E7E3D8] overflow-hidden" data-testid="detail-absen-manual">
-        <div className="p-3 bg-[#F6F4EE] border-b border-[#E7E3D8] space-y-2">
+        <div className="p-3 bg-[#F6F4EE] border-b border-[#E7E3D8]">
           <div className="relative hidden lg:block">
             <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
             <input
@@ -633,17 +634,8 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
               className="w-full h-11 pl-11 pr-4 rounded-xl border border-[#8A948D] outline-none focus:border-[#14633F] bg-white"
             />
           </div>
-          <button
-            data-testid="detail-hadir-semua"
-            onClick={hadirSemua}
-            disabled={busyAll || belumDiabsen === 0}
-            className="w-full h-11 rounded-xl bg-[#14633F] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {busyAll ? <Loader2 className="animate-spin" size={16} /> : <CheckCheck size={16} />}
-            Hadir Semua {belumDiabsen > 0 ? `(${belumDiabsen} belum diabsen)` : "(tidak ada yang tersisa)"}
-          </button>
         </div>
-        <div className="divide-y divide-[#E7E3D8] max-h-[60vh] overflow-y-auto">
+        <div className="divide-y divide-[#E7E3D8]">
           {list.length === 0 ? (
             <div className="p-8 text-center text-sm text-[#5F6B63]">Tidak ada peserta pada kegiatan ini.</div>
           ) : list.map((r) => (
@@ -741,6 +733,34 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
       >
         <RefreshCw size={16} /> Muat Ulang Data
       </button>
+
+      {konfirmasiHadir && (
+        <Modal
+          onClose={() => setKonfirmasiHadir(false)}
+          title="Hadirkan semua peserta?"
+          testid="hadir-semua-konfirmasi"
+          maxWidth={420}
+          centerOnMobile
+          footer={(
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setKonfirmasiHadir(false)}
+                className="h-11 flex-1 rounded-xl border-2 border-[#E7E3D8] font-semibold text-[#5F6B63] hover:bg-[#F6F4EE]">
+                Batal
+              </button>
+              <button type="button" data-testid="hadir-semua-konfirmasi-ya"
+                onClick={() => { setKonfirmasiHadir(false); hadirSemua(); }}
+                className="h-11 flex-1 rounded-xl bg-[#14633F] font-semibold text-white hover:bg-[#0E4E31]">
+                Ya, hadirkan
+              </button>
+            </div>
+          )}
+        >
+          <p className="text-sm text-[#14201A]">
+            {belumDiabsen} peserta yang belum diabsen akan ditandai <b>Hadir</b>. Status yang sudah
+            tercatat tidak diubah.
+          </p>
+        </Modal>
+      )}
 
       {tambahOpen && (
         <Modal

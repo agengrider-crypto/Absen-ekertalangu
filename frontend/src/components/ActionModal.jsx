@@ -19,21 +19,24 @@ export default function ActionModal({ title, subtitle, actions = [], onClose, te
       title={title}
       subtitle={subtitle}
       testid={testid}
-      size="kecil"
       centerOnMobile
+      compactHeader
+      maxWidth={320}
       bodyClassName="p-2.5"
-      footer={(
-        <button
-          data-testid={`${testid}-cancel`}
-          onClick={onClose}
-          className="h-11 w-full rounded-xl bg-[#F0EEE6] text-sm font-semibold text-[#5F6B63] hover:bg-[#E7E3D8]"
-        >
-          {hasDelete ? "Batalkan" : "Tutup"}
-        </button>
-      )}
+      footer={
+        hasDelete ? (
+          <button
+            data-testid={`${testid}-cancel`}
+            onClick={onClose}
+            className="h-11 w-full rounded-xl bg-[#F0EEE6] text-sm font-semibold text-[#5F6B63] hover:bg-[#E7E3D8]"
+          >
+            Batalkan
+          </button>
+        ) : null
+      }
     >
       {children}
-      <div className="space-y-1">
+      <div className="space-y-1.5">
         {actions.filter(Boolean).map((a) => {
           const Icon = a.icon;
           return (
@@ -45,7 +48,7 @@ export default function ActionModal({ title, subtitle, actions = [], onClose, te
                 const keepOpen = a.onClick?.();
                 if (keepOpen !== false) onClose?.();
               }}
-              className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-[46px] lg:py-1 ${
+              className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-[46px] lg:py-1 ${
                 a.hapus
                   ? "border-[#F3D6D3] hover:bg-[#FBE5E3]"
                   : "border-[#E7E3D8] hover:bg-[#F6F4EE]"
@@ -58,7 +61,8 @@ export default function ActionModal({ title, subtitle, actions = [], onClose, te
                   color: a.hapus ? "#A32A2A" : "#14201A",
                 }}
               >
-                {Icon && <Icon size={16} />}
+                {Icon && <Icon size={20} className="lg:hidden" />}
+                {Icon && <Icon size={16} className="hidden lg:block" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className={`flex items-center gap-1.5 text-sm font-semibold ${a.hapus ? "text-[#A32A2A]" : "text-[#14201A]"}`}>
