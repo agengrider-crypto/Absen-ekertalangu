@@ -19,6 +19,23 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-03-wizard-rapi-saran-nama",
+    date: "2026-12-03",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Wizard tambah kegiatan lebih rapi dan ada saran nama",
+    keterangan:
+      "Isian wizard kini satu kolom penuh dengan saran nama kegiatan, jadwal sesi yang ringkas, dan pengaturan lanjutan yang tidak memenuhi layar.",
+    items: [
+      "Nama kegiatan menampilkan saran dari jadwal sebelumnya.",
+      "Jenis, pengajar, materi, dan lokasi memakai lebar penuh.",
+      "Alamat Google Maps disembunyikan di balik tautan kecil.",
+      "Beberapa waktu dalam sehari memakai saklar dan daftar sesi ringkas.",
+      "Jadwal rutin bulanan pindah ke Pengaturan lanjutan.",
+      "Pengaturan lanjutan dan Fitur tambahan tertutup bila masih default.",
+    ],
+  },
+  {
     id: "2026-12-03-tinjau-tidak-menyimpan-otomatis",
     date: "2026-12-03",
     jenis: "perbaikan",

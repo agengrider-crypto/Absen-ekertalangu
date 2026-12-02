@@ -1,9 +1,9 @@
 // FASE 18 — Form Tambah/Edit Kegiatan: tampilan baru (modal berlapis, nyaman di HP & PC).
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
-  Plus, Loader2, Layers, Trash2, SlidersHorizontal, AlertTriangle,
+  Plus, Loader2, Layers, Trash2, SlidersHorizontal,
   CalendarDays, Info, Users, ListChecks, Save, ChevronDown,
-  Search,
+  Search, History, MapPin, Pencil, Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -116,7 +116,7 @@ function Chip({ on, children, ...rest }) {
     <button
       type="button"
       {...rest}
-      className={`h-11 rounded-xl border-2 font-semibold text-xs sm:text-sm transition-colors ${
+      className={`min-h-11 rounded-xl border-2 px-1.5 text-xs font-semibold transition-colors sm:text-sm ${
         on ? "bg-[#14633F] text-white border-transparent" : "bg-white text-[#5F6B63] border-[#E7E3D8] hover:border-[#14633F] hover:text-[#0E4E31]"
       }`}
     >
@@ -154,7 +154,27 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
     if (mf === "sudah_menikah" && gf === "P") return ["ibu"];
     return "semua";
   });
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  // Pengaturan lanjutan tertutup secara bawaan; otomatis terbuka bila kegiatan
+  // yang diedit sudah memakai nilai selain default.
+  const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(
+    initial?.id && (
+      (initial?.audience && initial.audience !== "reguler")
+      || (initial?.gender_filter && initial.gender_filter !== "semua")
+      || (initial?.marital_filter && initial.marital_filter !== "semua")
+      || (initial?.age_filter || []).length > 0
+      || initial?.pengajar_tidak_wajib
+    )
+  ));
+  // Alamat Google Maps disembunyikan di balik tautan kecil (otomatis terbuka
+  // bila kegiatan yang diedit sudah punya alamat).
+  const [mapsTerbuka, setMapsTerbuka] = useState(
+    () => Boolean(initial?.maps_query || initial?.location),
+  );
+  // Saran nama kegiatan (hanya saat Tambah).
+  const [saranAktif, setSaranAktif] = useState(false);
+  const [saranIndeks, setSaranIndeks] = useState(-1);
+  const [saranData, setSaranData] = useState([]);
+  const saranRef = useRef(null);
   // Fitur tambahan (saklar, default mati). Otomatis terbuka bila nilainya bukan default.
   const [fitur, setFitur] = useState({
     regu: Boolean(initial?.fitur_regu),
@@ -166,6 +186,14 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
   });
   const fiturNonDefault = fitur.regu || fitur.undian || fitur.kesan_sembunyikan_nama;
   const [fiturOpen, setFiturOpen] = useState(fiturNonDefault);
+  // Jumlah pengaturan lanjutan yang tidak memakai nilai bawaan.
+  const advancedCount = [
+    f.audience !== "reguler",
+    f.gender_filter !== "semua",
+    (f.age_filter || []).length > 0,
+    Boolean(f.pengajar_tidak_wajib),
+    Number(f.recurring_months) > 0,
+  ].filter(Boolean).length;
   const setFiturField = (key, value) => {
     setReviewConfirmed(false);
     setFitur((p) => ({ ...p, [key]: value }));
@@ -198,9 +226,70 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
   const [saving, setSaving] = useState(false);
   const [simpanTerkunci, setSimpanTerkunci] = useState(false);
   const kunciSimpanRef = useRef(null);
+  // Indeks sesi yang sedang diubah (baris ringkas → isian).
+  const [sesiEdit, setSesiEdit] = useState(-1);
   const [step, setStep] = useState(0);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const teacherSuggestions = useMemo(() => uniqueSuggestions(suggestions, ["teacher"]), [suggestions]);
+
+  // Saran nama: maksimal 5 nama terakhir tanpa duplikat (abaikan besar/kecil),
+  // terbaru di atas. Saat mengetik, daftar menyaring nama yang mengandung teks.
+  const saranNama = useMemo(() => {
+    if (editing) return [];
+    const unik = [];
+    const sudah = new Set();
+    (suggestions || []).forEach((k) => {
+      const nama = String(k?.name || "").trim();
+      if (!nama) return;
+      const kunci = nama.toLowerCase();
+      if (sudah.has(kunci)) return;
+      sudah.add(kunci);
+      unik.push({ nama, tanggal: k?.date || null });
+    });
+    const teks = f.name.trim().toLowerCase();
+    const cocok = teks ? unik.filter((s) => s.nama.toLowerCase().includes(teks)) : unik;
+    return cocok.slice(0, 5);
+  }, [suggestions, f.name, editing]);
+
+  const saranTerbuka = !editing && saranAktif && saranNama.length > 0;
+
+  const pilihSaran = (s) => {
+    // HANYA mengisi kolom nama.
+    setF((p) => ({ ...p, name: s.nama }));
+    setSaranAktif(false);
+    setSaranIndeks(-1);
+  };
+
+  const onNamaKeyDown = (e) => {
+    if (!saranTerbuka) return;
+    if (e.key === "Escape") { setSaranAktif(false); setSaranIndeks(-1); return; }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSaranIndeks((i) => (i + 1) % saranNama.length);
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSaranIndeks((i) => (i <= 0 ? saranNama.length - 1 : i - 1));
+      return;
+    }
+    if (e.key === "Enter") {
+      // Enter memilih saran; TIDAK menyimpan dan TIDAK lanjut langkah.
+      e.preventDefault();
+      if (saranIndeks >= 0 && saranNama[saranIndeks]) pilihSaran(saranNama[saranIndeks]);
+      else setSaranAktif(false);
+    }
+  };
+
+  // Ketuk di luar kolom nama menutup dropdown saran.
+  useEffect(() => {
+    if (!saranTerbuka) return undefined;
+    const onDown = (e) => {
+      if (saranRef.current && !saranRef.current.contains(e.target)) setSaranAktif(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [saranTerbuka]);
   const materialSuggestions = useMemo(() => uniqueSuggestions(suggestions, ["material"]), [suggestions]);
   const locationSuggestions = useMemo(() => uniqueSuggestions(suggestions, ["location"]), [suggestions]);
   const mapsSuggestions = useMemo(() => uniqueSuggestions(suggestions, ["maps_query", "location"]), [suggestions]);
@@ -551,17 +640,48 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
               Disalin dari {salinDari.name}
             </p>
           )}
-          {step === 0 && <Section icon={Info} title="Informasi Kegiatan" testid="form-section-info"
+          {step === 0 && <Section icon={Info} title="Informasi kegiatan" testid="form-section-info"
             desc="Nama, jenis, pengajar, materi, dan lokasi kegiatan.">
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
+            <div className="space-y-3">
+              <div className="relative" ref={saranRef}>
                 <label className={lbl}>Nama kegiatan <span className="text-[#A32A2A]" aria-hidden="true">*</span></label>
-                <input data-testid="keg-name" required value={f.name} onChange={(e) => set("name", e.target.value)}
-                  placeholder="cth: Pengajian Rutin Kertalangu" className={fld} />
+                <input data-testid="keg-name" required value={f.name}
+                  onChange={(e) => { set("name", e.target.value); setSaranAktif(true); }}
+                  onFocus={() => { if (!editing) setSaranAktif(true); }}
+                  onKeyDown={onNamaKeyDown}
+                  placeholder="Pilih atau ketik"
+                  autoComplete="off"
+                  aria-autocomplete="list"
+                  aria-expanded={saranTerbuka}
+                  aria-controls="keg-nama-saran"
+                  className={fld} />
+                {saranTerbuka && saranNama.length > 0 && (
+                  <ul id="keg-nama-saran" role="listbox"
+                    data-testid="keg-nama-saran"
+                    className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#E7E3D8] bg-white p-1 shadow-lg">
+                    {saranNama.map((s, i) => (
+                      <li key={`${s.nama}-${i}`} role="option" aria-selected={i === saranIndeks}>
+                        <button type="button"
+                          data-testid={`keg-nama-saran-${i}`}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => pilihSaran(s)}
+                          className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm ${
+                            i === saranIndeks ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#14201A] hover:bg-[#F6F4EE]"
+                          }`}>
+                          <History size={14} className="shrink-0 text-[#5F6B63]" aria-hidden="true" />
+                          <span className="min-w-0 flex-1 truncate">{s.nama}</span>
+                          {s.tanggal && (
+                            <span className="shrink-0 text-[11px] text-[#5F6B63]">{tanggalSingkat(s.tanggal)}</span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              <div className="sm:col-span-2">
+              <div>
                 <label className={lbl}>Jenis</label>
-                <div role="group" aria-label="Jenis kegiatan" className="grid grid-cols-3 gap-2" data-testid="keg-type">
+                <div role="group" aria-label="Jenis kegiatan" className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="keg-type">
                   {KEGIATAN_TYPES.map((t) => (
                     <button
                       key={t.value}
@@ -569,7 +689,7 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                       data-testid={`${ACTIVITIES.typeOptionPrefix}-${t.value}`}
                       aria-pressed={f.type === t.value}
                       onClick={() => set("type", t.value)}
-                      className={`min-h-12 rounded-xl border-2 px-2 text-sm font-semibold transition-colors ${
+                      className={`min-h-11 rounded-xl border-2 px-2 text-sm font-semibold transition-colors ${
                         f.type === t.value
                           ? "border-[#14633F] bg-[#14633F] text-white"
                           : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F]"
@@ -584,7 +704,7 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                 <label className={lbl}>Pengajar</label>
                 <input data-testid={ACTIVITIES.teacher} list="kegiatan-teacher-suggestions" value={f.teacher}
                   onChange={(e) => set("teacher", e.target.value)}
-                  placeholder="Mulai ketik untuk melihat saran" autoComplete="on" className={fld} />
+                  placeholder="Pilih atau ketik" autoComplete="on" className={fld} />
                 <datalist id="kegiatan-teacher-suggestions">
                   {teacherSuggestions.map((value) => <option key={value} value={value} />)}
                 </datalist>
@@ -593,7 +713,7 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                 <label className={lbl}>Materi</label>
                 <input data-testid={ACTIVITIES.material} list="kegiatan-material-suggestions" value={f.material}
                   onChange={(e) => set("material", e.target.value)}
-                  placeholder="Mulai ketik untuk melihat saran" autoComplete="on" className={fld} />
+                  placeholder="Pilih atau ketik" autoComplete="on" className={fld} />
                 <datalist id="kegiatan-material-suggestions">
                   {materialSuggestions.map((value) => <option key={value} value={value} />)}
                 </datalist>
@@ -602,38 +722,66 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                 <label className={lbl}>Lokasi</label>
                 <input data-testid={ACTIVITIES.location} list="kegiatan-location-suggestions" value={f.location}
                   onChange={(e) => set("location", e.target.value)}
-                  placeholder="Mulai ketik untuk melihat saran" autoComplete="on" className={fld} />
+                  placeholder="Pilih atau ketik" autoComplete="on" className={fld} />
                 <datalist id="kegiatan-location-suggestions">
                   {locationSuggestions.map((value) => <option key={value} value={value} />)}
                 </datalist>
               </div>
-              <div className="sm:col-span-2">
-                <label className={lbl}>Alamat atau kata kunci Google Maps</label>
-                <input data-testid={ACTIVITIES.mapsQuery} list="kegiatan-maps-suggestions" value={f.maps_query}
-                  onChange={(e) => set("maps_query", e.target.value)}
-                  placeholder="Mulai ketik untuk melihat saran" autoComplete="on" className={fld} />
-                <datalist id="kegiatan-maps-suggestions">
-                  {mapsSuggestions.map((value) => <option key={value} value={value} />)}
-                </datalist>
-              </div>
+
+              {/* Alamat Google Maps disembunyikan di balik tautan kecil. */}
+              {!mapsTerbuka ? (
+                <button type="button" data-testid="keg-maps-toggle"
+                  onClick={() => setMapsTerbuka(true)}
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#0E4E31] underline-offset-2 hover:underline">
+                  <MapPin size={15} /> Tambah alamat Google Maps
+                </button>
+              ) : (
+                <div>
+                  <label className={lbl}>Alamat atau kata kunci Google Maps</label>
+                  <input data-testid={ACTIVITIES.mapsQuery} list="kegiatan-maps-suggestions" value={f.maps_query}
+                    onChange={(e) => set("maps_query", e.target.value)}
+                    placeholder="Pilih atau ketik" autoComplete="on" className={fld} />
+                  <datalist id="kegiatan-maps-suggestions">
+                    {mapsSuggestions.map((value) => <option key={value} value={value} />)}
+                  </datalist>
+                  <p className="mt-1.5 text-xs text-[#5F6B63]">
+                    Saran diambil dari jadwal tersimpan. Anda tetap bisa mengetik pilihan baru.
+                  </p>
+                </div>
+              )}
             </div>
-            <p className="mt-2 text-xs text-[#5F6B63]">Saran diambil dari jadwal tersimpan. Anda tetap bisa mengetik pilihan baru.</p>
           </Section>}
 
-          {step === 1 && <Section icon={CalendarDays} title="Jadwal Kegiatan" testid="form-section-waktu"
-            desc="Pilih tanggal; aktifkan beberapa waktu bila sehari ada pagi/sore/malam.">
-            <div className="grid sm:grid-cols-3 gap-3">
+          {step === 1 && <Section icon={CalendarDays} title="Jadwal kegiatan" testid="form-section-waktu"
+            desc="Pilih tanggal dan jam kegiatan.">
+            <div className="space-y-3">
               <div>
                 <label className={lbl}>Tanggal</label>
                 <input data-testid="keg-date" type="date" required value={f.date}
                   onChange={(e) => set("date", e.target.value)} className={fld} />
               </div>
-              {!editing && multi ? (
-                <div className="sm:col-span-2 rounded-xl border-2 border-dashed border-[#E7E3D8] bg-[#F6F4EE] px-3.5 py-3 text-xs text-[#5F6B63] flex items-center">
-                  Jam diatur pada daftar <b className="mx-1">Waktu / Sesi</b> di bawah.
+
+              {!editing && (
+                <div className="rounded-xl border border-[#E7E3D8] bg-white p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#14201A]">Beberapa waktu dalam sehari</div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#5F6B63]">
+                        Peserta cukup absen di salah satu sesi. Setelah hadir, namanya tidak muncul di sesi lain.
+                      </p>
+                    </div>
+                    <button type="button" role="switch" data-testid="keg-multi-session"
+                      aria-checked={multi} aria-label="Beberapa waktu dalam sehari"
+                      onClick={() => { setReviewConfirmed(false); setMulti((v) => !v); setSesiEdit(-1); }}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none ${multi ? "bg-[#14633F]" : "bg-[#D9D4C5]"}`}>
+                      <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform motion-reduce:transition-none ${multi ? "translate-x-5" : "translate-x-0.5"}`} />
+                    </button>
+                  </div>
                 </div>
-              ) : (
-                <>
+              )}
+
+              {!multi ? (
+                <div className="grid gap-3 sm:grid-cols-3">
                   <div>
                     <label className={lbl}>Mulai (WITA)</label>
                     <select data-testid="keg-start" value={f.start_time} onChange={(e) => {
@@ -671,92 +819,82 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                         .map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>}
-                </>
-              )}
-            </div>
-
-            {!editing && (
-              <>
-                <label className="mt-3 flex items-start gap-2.5 rounded-xl border-2 border-[#E7E3D8] bg-[#F6F4EE] p-3.5 cursor-pointer hover:border-[#14633F]">
-                  <input data-testid="keg-multi-session" type="checkbox" className="accent-[#14633F] w-4 h-4 mt-0.5"
-                    checked={multi} onChange={(e) => { setReviewConfirmed(false); setMulti(e.target.checked); }} />
-                  <span>
-                    <span className="block text-sm font-bold text-[#14201A] inline-flex items-center gap-1.5">
-                      <Layers size={15} /> Beberapa waktu dalam 1 hari (pagi / sore / malam)
-                    </span>
-                    <span className="block text-xs text-[#5F6B63] mt-1 leading-relaxed">
-                      Setiap waktu menjadi <b>sesi tersendiri</b>: absensi, rekap, kode akses, dan barcode
-                      <b> terpisah</b>. Hadir sesi pagi tidak otomatis terhitung hadir di sesi sore/malam.
-                    </span>
-                  </span>
-                </label>
-
-                {multi && (
-                  <div className="mt-3 space-y-2" data-testid="keg-session-list">
-                    {sessions.map((s, i) => (
-                      <div key={i} data-testid={`keg-session-row-${i}`}
-                        className="rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] p-3 space-y-2">
-                        <div className="grid grid-cols-2 sm:grid-cols-[1.2fr_1fr_1fr_auto] gap-2 items-end">
-                          <div className="col-span-2 sm:col-span-1">
-                            <label className="block text-[11px] font-semibold text-[#5F6B63] mb-1">Nama waktu</label>
+                </div>
+              ) : (
+                <div className="space-y-2" data-testid="keg-session-list">
+                  {sessions.map((s, i) => (
+                    <div key={i} data-testid={`keg-session-row-${i}`}
+                      className="rounded-xl border border-[#E7E3D8] bg-white">
+                      {sesiEdit === i ? (
+                        <div className="space-y-2 p-3">
+                          <div>
+                            <label className="mb-1 block text-[11px] font-semibold text-[#5F6B63]">Nama waktu</label>
                             <input data-testid={`keg-session-label-${i}`} list="session-presets" value={s.label}
                               onChange={(e) => setSession(i, "label", e.target.value)} placeholder="Pagi / Sore / Malam"
-                              className="w-full h-11 px-3 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white" />
+                              className="h-11 w-full rounded-xl border border-[#8A948D] bg-white px-3 text-sm outline-none focus:border-[#14633F]" />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-[#5F6B63]">Mulai</label>
+                              <select data-testid={`keg-session-start-${i}`} value={s.start_time}
+                                onChange={(e) => setSession(i, "start_time", e.target.value)}
+                                className="h-11 w-full rounded-xl border border-[#8A948D] bg-white px-2 text-sm outline-none focus:border-[#14633F]">
+                                {TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-[#5F6B63]">Selesai</label>
+                              <select data-testid={`keg-session-end-${i}`} value={s.end_time}
+                                onChange={(e) => setSession(i, "end_time", e.target.value)}
+                                className="h-11 w-full rounded-xl border border-[#8A948D] bg-white px-2 text-sm outline-none focus:border-[#14633F]">
+                                {TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
+                              </select>
+                            </div>
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-[#5F6B63] mb-1">Mulai</label>
-                            <select data-testid={`keg-session-start-${i}`} value={s.start_time}
-                              onChange={(e) => setSession(i, "start_time", e.target.value)}
-                              className="w-full h-11 px-2 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white">
-                              {TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
-                            </select>
+                            <label className="mb-1 block text-[11px] font-semibold text-[#5F6B63]">Lokasi (opsional)</label>
+                            <input data-testid={`${ACTIVITIES.sessionLocationPrefix}${i}`} list="kegiatan-location-suggestions" value={s.location || ""}
+                              onChange={(e) => setSession(i, "location", e.target.value)} placeholder="Pilih atau ketik"
+                              className="h-11 w-full rounded-xl border border-[#8A948D] bg-white px-3 text-sm outline-none focus:border-[#14633F]" />
                           </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-[#5F6B63] mb-1">Selesai</label>
-                            <select data-testid={`keg-session-end-${i}`} value={s.end_time}
-                              onChange={(e) => setSession(i, "end_time", e.target.value)}
-                              className="w-full h-11 px-2 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white">
-                              {TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
-                            </select>
-                          </div>
-                          <button type="button" data-testid={`keg-session-remove-${i}`} onClick={() => removeSession(i)}
-                            disabled={sessions.length <= 2}
-                            className="h-11 w-11 flex items-center justify-center rounded-xl border-2 border-[#E7E3D8] text-[#A32A2A] hover:border-[#A32A2A] disabled:opacity-40 bg-white">
-                            <Trash2 size={16} />
+                          <button type="button" data-testid={`keg-session-done-${i}`} onClick={() => setSesiEdit(-1)}
+                            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#E3F3EA] text-sm font-semibold text-[#0E4E31] hover:bg-[#D3EBDD]">
+                            <Check size={16} /> Selesai
                           </button>
                         </div>
-                        <div className="grid sm:grid-cols-3 gap-2">
-                          <input data-testid={`${ACTIVITIES.sessionLocationPrefix}${i}`} list="kegiatan-location-suggestions" value={s.location || ""}
-                            onChange={(e) => setSession(i, "location", e.target.value)} placeholder="Lokasi sesi"
-                            className="w-full h-11 px-3 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white" />
+                      ) : (
+                        <div className="flex min-h-12 items-center gap-2 px-3">
+                          <button type="button" data-testid={`keg-session-open-${i}`} onClick={() => setSesiEdit(i)}
+                            className="min-w-0 flex-1 py-2 text-left text-sm text-[#14201A]">
+                            <span className="font-semibold">{s.label || "Sesi"}</span>
+                            <span className="ml-1.5 text-[#5F6B63]">{s.start_time}–{s.end_time}</span>
+                          </button>
+                          <button type="button" data-testid={`keg-session-edit-${i}`} onClick={() => setSesiEdit(i)}
+                            aria-label={`Ubah ${s.label || "sesi"}`}
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#0E4E31] hover:bg-[#E3F3EA]">
+                            <Pencil size={16} />
+                          </button>
+                          {sessions.length > 2 && (
+                            <button type="button" data-testid={`keg-session-remove-${i}`} onClick={() => { removeSession(i); setSesiEdit(-1); }}
+                              aria-label={`Hapus ${s.label || "sesi"}`}
+                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#A32A2A] hover:bg-[#FBEAEA]">
+                              <Trash2 size={16} />
+                            </button>
+                          )}
                         </div>
-                        {/* "Peserta wajib sesi ini" dihapus dari UI: peserta hanya absen
-                            di SATU sesi. Data lama (session_participant_ids) dibiarkan
-                            tersimpan tetapi tidak dipakai lagi. */}
-                      </div>
-                    ))}
-                    <datalist id="session-presets">
-                      {SESSION_LABEL_PRESETS.map((l) => <option key={l} value={l} />)}
-                    </datalist>
-                    <button type="button" data-testid="keg-session-add" onClick={addSession} disabled={sessions.length >= 6}
-                      className="w-full h-11 rounded-xl border-2 border-dashed border-[#14633F] text-[#0E4E31] font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-[#E3F3EA] disabled:opacity-40">
-                      <Plus size={16} /> Tambah Waktu / Sesi
-                    </button>
-                  </div>
-                )}
-
-                <div className="mt-3">
-                  <label className={lbl}>Jadwal rutin bulanan</label>
-                  <select data-testid={ACTIVITIES.recurringMonths} value={f.recurring_months}
-                    onChange={(e) => set("recurring_months", Number(e.target.value))} className={fld}>
-                    <option value={0}>Tidak berulang</option>
-                    {[1, 2, 3, 6, 12].map((months) => (
-                      <option key={months} value={months}>{months} {months === 1 ? "bulan" : "bulan"} ({months} jadwal bulanan)</option>
-                    ))}
-                  </select>
+                      )}
+                    </div>
+                  ))}
+                  <datalist id="session-presets">
+                    {SESSION_LABEL_PRESETS.map((l) => <option key={l} value={l} />)}
+                  </datalist>
+                  <button type="button" data-testid="keg-session-add" onClick={() => { addSession(); setSesiEdit(sessions.length); }} disabled={sessions.length >= 6}
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#14633F] text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] disabled:opacity-40">
+                    <Plus size={16} /> Tambah sesi
+                  </button>
                 </div>
-              </>
-            )}
+              )}
+            </div>
           </Section>}
 
           {step === 2 && <Section icon={Users} title="Siapa pesertanya?" testid="form-section-peserta"
@@ -779,13 +917,14 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                   ))}
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#5F6B63]">
-                  Boleh pilih lebih dari satu kelompok. Aturan kelompok sama dengan Kartu Nama.
+                  Boleh pilih lebih dari satu.
                 </p>
               </div>
 
               <button type="button" data-testid="keg-pick-names-toggle"
                 onClick={() => { setReviewConfirmed(false); setPickMode((v) => !v); }}
-                className="text-xs font-semibold text-[#0E4E31] underline">
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#8A948D] bg-white px-3 text-sm font-semibold text-[#0E4E31] hover:border-[#14633F] sm:w-auto">
+                <Users size={15} />
                 {pickMode ? "Kembali ke pilihan kelompok" : "Pilih nama tertentu"}
               </button>
 
@@ -799,9 +938,9 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
               )}
 
               <div className="rounded-2xl border border-[#E3F3EA] bg-[#E3F3EA] p-3.5" data-testid="keg-peserta-count">
-                <div className="text-sm font-bold text-[#0E4E31]">Peserta kegiatan ini: {jumlahPeserta}</div>
+                <div className="text-sm font-bold text-[#0E4E31]">{jumlahPeserta} peserta</div>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#0E4E31]">
-                  Termasuk yang belum aktivasi. Tamu bisa ditambah petugas saat absen.
+                  Tamu bisa ditambah petugas saat absen.
                 </p>
               </div>
 
@@ -810,18 +949,31 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                   aria-expanded={advancedOpen}
                   onClick={() => setAdvancedOpen((v) => !v)}
                   className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 text-sm font-bold text-[#0E4E31]">
-                  <span className="inline-flex items-center gap-2"><SlidersHorizontal size={15} /> Pengaturan lanjutan</span>
+                  <span className="inline-flex items-center gap-2">
+                    <SlidersHorizontal size={15} /> Pengaturan lanjutan
+                    <span className="text-[11px] font-medium text-[#5F6B63]">
+                      {advancedCount > 0 ? `${advancedCount} diatur` : "default"}
+                    </span>
+                  </span>
                   <ChevronDown size={16} className={`transition-transform motion-reduce:transition-none ${advancedOpen ? "rotate-180" : ""}`} />
                 </button>
                 {advancedOpen && (
                   <div className="space-y-3 border-t border-[#E7E3D8] p-3.5">
                     <div>
                       <label className={lbl}>Tipe peserta</label>
-                      <select data-testid="keg-audience" value={f.audience} onChange={(e) => set("audience", e.target.value)} className={fld}>
-                        {AUDIENCE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
-                      <p className="text-xs text-[#5F6B63] mt-1.5 leading-relaxed">
-                        {AUDIENCE_OPTIONS.find((o) => o.value === f.audience)?.desc}
+                      <div className="grid grid-cols-2 gap-2">
+                        {AUDIENCE_OPTIONS.map((o) => (
+                          <Chip key={o.value} data-testid="keg-audience" on={f.audience === o.value}
+                            aria-pressed={f.audience === o.value}
+                            onClick={() => set("audience", o.value)}>
+                            {o.value === "reguler" ? "Terbatas" : "Terbuka"}
+                          </Chip>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#5F6B63]">
+                        {f.audience === "reguler"
+                          ? "Hanya akun yang sudah aktivasi."
+                          : "Termasuk yang belum aktivasi dan tamu."}
                       </p>
                     </div>
 
@@ -830,47 +982,44 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                       <div className="grid grid-cols-3 gap-2">
                         {GENDER_FILTER_OPTIONS.map((o) => (
                           <Chip key={o.value} data-testid={`keg-gender-${o.value}`} on={f.gender_filter === o.value}
-                            onClick={() => set("gender_filter", o.value)}>{o.short}</Chip>
+                            aria-pressed={f.gender_filter === o.value}
+                            onClick={() => set("gender_filter", o.value)}>
+                            {o.value === "semua" ? "Semua" : o.value === "L" ? "Laki-laki" : "Perempuan"}
+                          </Chip>
                         ))}
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-[#14201A] mb-1.5">
-                        Kelompok usia <span className="font-normal text-[#5F6B63]">(tidak dipilih = semua usia)</span>
-                      </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <label className={lbl}>Kelompok usia</label>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         {AGE_GROUP_OPTIONS.map((o) => {
                           const on = (f.age_filter || []).includes(o.value);
                           return (
                             <button key={o.value} type="button" data-testid={`keg-age-${o.value}`} onClick={() => toggleAge(o.value)}
-                              className={`h-12 rounded-xl border-2 font-semibold text-xs transition-colors flex flex-col items-center justify-center leading-tight ${
-                                on ? "bg-[#14633F] text-white border-transparent" : "bg-white text-[#5F6B63] border-[#E7E3D8] hover:border-[#14633F] hover:text-[#0E4E31]"
+                              aria-pressed={on}
+                              className={`flex min-h-12 flex-col items-center justify-center rounded-xl border-2 px-1 text-xs font-semibold leading-tight transition-colors ${
+                                on ? "border-transparent bg-[#14633F] text-white" : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F] hover:text-[#0E4E31]"
                               }`}>
-                              <span>{o.label}</span>
+                              <span className="whitespace-nowrap">{o.label}</span>
                               <span className={`text-[10px] font-medium ${on ? "text-white/80" : "text-[#5F6B63]"}`}>{o.range}</span>
                             </button>
                           );
                         })}
                         {(f.age_filter || []).length > 0 && (
                           <button type="button" data-testid="keg-age-reset" onClick={() => set("age_filter", [])}
-                            className="h-12 rounded-xl border-2 border-dashed border-[#5F6B63] text-[#5F6B63] font-semibold text-xs hover:border-[#A32A2A] hover:text-[#A32A2A] bg-white">
-                            Semua Usia
+                            className="min-h-12 rounded-xl border-2 border-dashed border-[#5F6B63] bg-white text-xs font-semibold text-[#5F6B63] hover:border-[#A32A2A] hover:text-[#A32A2A]">
+                            Semua usia
                           </button>
                         )}
                       </div>
-                      <p className="text-[11px] text-[#6B4500] mt-2 leading-relaxed bg-[#FBF1D6] rounded-lg px-2.5 py-2 flex items-start gap-1.5">
-                        <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-                        <span>
-                          Usia dihitung dari <b>tanggal lahir</b> dan status dari profil peserta. Peserta
-                          yang datanya belum diisi tidak masuk daftar kegiatan khusus ini.
-                        </span>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-[#5F6B63]">
+                        Tidak dipilih = semua usia. Peserta tanpa tanggal lahir tidak masuk kegiatan khusus usia.
                       </p>
                     </div>
 
                     {/* Pilihan "nama wajib" lama disembunyikan dari tampilan.
-                        Kolom, data, dan kodenya tetap ada (tidak dihapus). */}
-                    {false && (!multi || editing) && (
+                        Kolom, data, dan kodenya tetap ada (tidak dihapus). */}                    {false && (!multi || editing) && (
                       <div className="rounded-2xl border border-[#E7E3D8] bg-white p-3.5" data-testid={ACTIVITIES.attendanceParticipants}>
                         <label className="mb-1 block text-sm font-bold text-[#14201A]">
                           Peserta wajib diabsen
@@ -944,6 +1093,19 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                         </div>
                       )}
                     </div>
+
+                    {!editing && (
+                      <div>
+                        <label className={lbl}>Jadwal rutin bulanan</label>
+                        <select data-testid={ACTIVITIES.recurringMonths} value={f.recurring_months}
+                          onChange={(e) => set("recurring_months", Number(e.target.value))} className={fld}>
+                          <option value={0}>Tidak berulang</option>
+                          {[1, 2, 3, 6, 12].map((months) => (
+                            <option key={months} value={months}>{months} bulan ({months} jadwal bulanan)</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -954,7 +1116,12 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                   aria-expanded={fiturOpen}
                   onClick={() => setFiturOpen((v) => !v)}
                   className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 text-sm font-bold text-[#0E4E31]">
-                  <span className="inline-flex items-center gap-2"><Layers size={15} /> Fitur tambahan</span>
+                  <span className="inline-flex items-center gap-2">
+                    <Layers size={15} /> Fitur tambahan
+                    <span className="text-[11px] font-medium text-[#5F6B63]">
+                      {fiturNonDefault ? "aktif" : "mati"}
+                    </span>
+                  </span>
                   <ChevronDown size={16} className={`transition-transform motion-reduce:transition-none ${fiturOpen ? "rotate-180" : ""}`} />
                 </button>
                 {fiturOpen && (
@@ -1052,7 +1219,7 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
           </Section>}
 
           {step === 3 && (
-            <Section icon={ListChecks} title="Tinjau Kegiatan" testid={ACTIVITIES.wizardReview}
+            <Section icon={ListChecks} title="Tinjau kegiatan" testid={ACTIVITIES.wizardReview}
               desc="Pastikan informasi dan pilihan kegiatan sudah benar sebelum disimpan.">
               <dl className="grid gap-2 sm:grid-cols-2">
                 <ReviewItem label="Nama kegiatan" value={f.name || "Belum diisi"} />

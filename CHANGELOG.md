@@ -4,6 +4,31 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 3 Desember 2026 (Wizard tambah kegiatan lebih rapi)
+
+- **Langkah Dasar**: isian satu kolom penuh. Nama kegiatan punya **saran nama** dari jadwal
+  tersimpan (maksimal 5, bisa dipilih dengan panah + Enter). Jenis memakai chip 2 kolom di
+  HP / 4 kolom di laptop. Pengajar, materi, dan lokasi lebar penuh dengan placeholder
+  "Pilih atau ketik". **Alamat Google Maps** disembunyikan di balik tautan kecil dan
+  otomatis terbuka bila kegiatan yang diedit sudah punya alamat.
+- **Langkah Jadwal**: "Beberapa waktu dalam sehari" kini **saklar**, bukan kotak centang.
+  Teks panjang soal absensi/rekap/barcode dan kotak putus-putus dihapus. Saat saklar mati:
+  tanggal, mulai, durasi, selesai. Saat menyala: tanggal + baris sesi ringkas
+  "{nama} {mulai}–{selesai}" dengan ikon ubah/hapus; ikon ubah membuka isian nama, mulai,
+  selesai, dan lokasi opsional dengan tombol "Selesai". Minimal 2 sesi, tombol hapus
+  disembunyikan bila tinggal 2. **Jadwal rutin bulanan** pindah ke Pengaturan lanjutan.
+- **Langkah Peserta**: **Pengaturan lanjutan** tertutup secara bawaan dan hanya terbuka
+  otomatis bila kegiatan yang diedit sudah memakai nilai selain default; judulnya
+  menampilkan "default" atau "{n} diatur". **Fitur tambahan** juga tertutup dan menampilkan
+  "mati" bila semua saklar mati. Chip kelompok selebar sama (2 kolom HP / 4 kolom laptop).
+  "Pilih nama tertentu" menjadi tombol outline kecil. Kartu hijau diringkas menjadi
+  "{n} peserta. Tamu bisa ditambah petugas saat absen." Tipe peserta memakai chip
+  Terbuka/Terbatas dengan satu baris keterangan, jenis kelamin memakai chip
+  Semua/Laki-laki/Perempuan, dan peringatan kuning kelompok usia diganti satu baris info.
+- Filter peserta dan cara penyimpanan tidak berubah.
+
+---
+
 ## Pembaruan 3 Desember 2026 (Langkah Tinjau tidak menyimpan otomatis)
 
 - **Penyebab**: tombol "Lanjut" dan "Simpan kegiatan" berada pada posisi tree React yang
