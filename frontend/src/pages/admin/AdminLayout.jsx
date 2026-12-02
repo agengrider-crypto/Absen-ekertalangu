@@ -206,6 +206,7 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu }) {
     <nav
       aria-label="Navigasi utama"
       data-ek-bottomnav
+      style={{ "--ek-nav-total": "6.5rem" }}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(20,32,26,0.06)] backdrop-blur lg:hidden"
     >
       <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
@@ -389,7 +390,7 @@ export default function AdminLayout({ user, role = "admin" }) {
 
         <main
           className="mx-auto max-w-6xl px-4 pt-6 sm:px-8 sm:pt-10 lg:py-10"
-          style={{ paddingBottom: "calc(64px + 56px + 32px + 32px + env(safe-area-inset-bottom))" }}
+          style={{ paddingBottom: "calc(64px + 56px + 32px + 32px + 56px + env(safe-area-inset-bottom))" }}
         >
           <DemoBanner />
           <ErrorBoundary resetKey={active}>

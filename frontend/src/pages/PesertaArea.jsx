@@ -294,7 +294,8 @@ export default function PesertaArea({ user }) {
 
       {/* Bottom navigation — 5 tab, Scan bulat menonjol di tengah.
           TipsBar dirender ke dalam elemen ini (baris terakhir blok). */}
-      <nav data-ek-bottomnav className={`fixed bottom-0 inset-x-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] ${penjagaSubLayar ? "hidden" : ""}`}>
+      <nav data-ek-bottomnav className={`fixed bottom-0 inset-x-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] ${penjagaSubLayar ? "hidden" : ""}`}
+        style={{ "--ek-nav-total": "6.5rem" }}>
         <div className="max-w-lg mx-auto grid items-end" style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
           {TABS.map((t) => {
             const Icon = t.icon;

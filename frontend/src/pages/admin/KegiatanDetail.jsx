@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { ACTIVITIES } from "@/constants/testIds";
 import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
+import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import KegiatanRekapPanel from "./KegiatanRekapPanel";
 import ShareRekapDialog from "./ShareRekapDialog";
 import { api, formatApiErrorDetail, isOfflineError } from "@/lib/api";
@@ -64,6 +65,11 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
   const [shareOpen, setShareOpen] = useState(false);
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
+  // Bar melayang (HP): cari peserta, filter status absen, menu aksi.
+  const [cariPeserta, setCariPeserta] = useState("");
+  const [filterStatus, setFilterStatus] = useState("semua");
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [drafStatus, setDrafStatus] = useState("semua");
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setData((d) => d);
@@ -114,23 +120,24 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
     <div data-testid="kegiatan-detail-view">
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <BackBar onBack={onBack} title={k.name} />
+        {/* Tombol header hanya di laptop; di HP dipindah ke BarAksiMelayang. */}
         <button type="button" data-testid={ACTIVITIES.scanToggle} aria-expanded={scanOpen}
           onClick={() => setScanOpen((open) => !open)}
-          className="ml-auto h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]">
+          className="ml-auto hidden h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm lg:inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]">
           <ScanLine size={17} /> {scanOpen ? "Tutup Scan" : "Scan Barcode"}
         </button>
         <button type="button" onClick={() => setPosOpen(true)}
-          className="h-10 px-3.5 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm inline-flex items-center gap-2 hover:bg-[#E3F3EA]">
+          className="hidden h-10 px-3.5 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm lg:inline-flex items-center gap-2 hover:bg-[#E3F3EA]">
           <MonitorSmartphone size={17} /> Mode pos scan
         </button>
         <button type="button" onClick={() => setShareOpen(true)}
-          className="h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]">
+          className="hidden h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm lg:inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]">
           <Share2 size={17} /> Bagikan rekap
         </button>
         <button
           data-testid="kegiatan-detail-actions-button"
           onClick={() => setShowActions(true)}
-          className="h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]"
+          className="hidden h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm lg:inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]"
         >
           <MoreHorizontal size={17} /> Aksi kegiatan
         </button>
@@ -193,7 +200,7 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
         <span className="min-w-0 truncate font-medium text-[#5F6B63]" aria-current="page">{k.name}</span>
       </nav>
 
-      <div className="sticky top-2 z-20 mx-auto mt-3 w-fit max-w-full rounded-2xl border border-[#E7E3D8] bg-white/95 p-2 shadow-lg backdrop-blur">
+      <div className="sticky top-0 z-20 mx-auto mt-3 w-fit max-w-full rounded-2xl border border-[#E7E3D8] bg-white/95 p-2 shadow-lg backdrop-blur lg:top-2">
         <div className="flex gap-2 overflow-x-auto no-scrollbar" data-testid="kegiatan-detail-tabs">
           {TABS.map((t) => {
             const Icon = t.icon;
@@ -220,6 +227,8 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
         {tab === "manual" && (
           <AbsenManual kegiatanId={kegiatanId} rows={data.rows || []} closed={k.status !== "open"} alphaAllowed={alphaAllowed}
             kegiatan={k}
+            filterStatus={filterStatus}
+            cariLuar={cariPeserta}
             onReload={() => { load(true); if (onChanged) onChanged(); }} />
         )}
         {tab === "tamu" && (
@@ -300,6 +309,55 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
       {delegasiOpen && (
         <DelegasiModal kegiatan={k} onClose={() => { setDelegasiOpen(false); load(true); }} />
       )}
+
+      {/* Bar tombol melayang (HP): cari peserta, filter status, scan, bagikan, aksi. */}
+      <BarAksiMelayang
+        testid="detail-bar"
+        cari={{
+          nilai: cariPeserta,
+          onChange: (v) => { setCariPeserta(v); if (tab !== "manual") setTab("manual"); },
+          placeholder: "Cari peserta",
+        }}
+        filter={{
+          aktif: filterStatus !== "semua",
+          onBuka: () => { setDrafStatus(filterStatus); setFilterBarOpen(true); },
+        }}
+        tengah={{ onClick: () => setScanOpen(true), label: "Scan barcode", icon: ScanLine }}
+        bagikan={{ onClick: () => setShareOpen(true), label: "Bagikan rekap" }}
+        aksi={{ onClick: () => setShowActions(true), label: "Aksi kegiatan" }}
+      />
+
+      <FilterBarModal
+        open={filterBarOpen}
+        onClose={() => setFilterBarOpen(false)}
+        onReset={() => setDrafStatus("semua")}
+        onApply={() => { setFilterStatus(drafStatus); setFilterBarOpen(false); }}
+        testid="detail-filter-bar"
+      >
+        <div className="flex flex-wrap gap-1.5" data-testid="detail-filter-bar-status">
+          {[
+            { key: "semua", label: "Semua" },
+            { key: "belum", label: "Belum diabsen" },
+            { key: "hadir", label: "Hadir" },
+            { key: "izin", label: "Izin" },
+            { key: "sakit", label: "Sakit" },
+            { key: "alpha", label: "Alpha" },
+            ...(k?.dari_pendaftaran ? [{ key: "tidak_ikut", label: "Tidak ikut" }] : []),
+          ].map((f) => {
+            const on = drafStatus === f.key;
+            return (
+              <button key={f.key} type="button" onClick={() => setDrafStatus(f.key)}
+                aria-pressed={on}
+                data-testid={`detail-filter-bar-status-${f.key}`}
+                className={`inline-flex h-10 items-center rounded-full px-3 text-xs font-semibold ${
+                  on ? "border-2 border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border border-[#D9D4C5] bg-white text-[#5F6B63]"
+                }`}>
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+      </FilterBarModal>
     </div>
   );
 }
@@ -392,7 +450,7 @@ const REASON_OPTIONS = [
   "Lainnya",
 ];
 
-function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiatan }) {
+function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiatan, filterStatus = "semua", cariLuar = "" }) {
   const [tambahOpen, setTambahOpen] = useState(false);
   const [tambahQ, setTambahQ] = useState("");
   const [tambahHasil, setTambahHasil] = useState([]);
@@ -510,10 +568,18 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
   };
 
   const list = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    const base = t ? rows.filter((r) => (r.name || "").toLowerCase().includes(t)) : rows;
-    return base.map((r) => ({ ...r, status: statusMap[r.user_id] || r.status, queued: Boolean(statusMap[r.user_id]) }));
-  }, [rows, q, statusMap]);
+    // Pencarian dari bar melayang (HP) digabung dengan kolom cari inline (laptop).
+    const t = (cariLuar || q).trim().toLowerCase();
+    let base = t ? rows.filter((r) => (r.name || "").toLowerCase().includes(t)) : rows;
+    base = base.map((r) => ({ ...r, status: statusMap[r.user_id] || r.status, queued: Boolean(statusMap[r.user_id]) }));
+    // Filter status absen (dipakai bar melayang di HP dan panel filter).
+    if (filterStatus && filterStatus !== "semua") {
+      if (filterStatus === "belum") base = base.filter((r) => !r.attended_other && !r.status);
+      else if (filterStatus === "tidak_ikut") base = base.filter((r) => r.tidak_ikut);
+      else base = base.filter((r) => r.status === filterStatus);
+    }
+    return base;
+  }, [rows, q, statusMap, filterStatus, cariLuar]);
 
   const belumDiabsen = list.filter((r) => !r.attended_other && !r.status).length;
 
@@ -557,7 +623,7 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
       </button>
       <div className="bg-white rounded-2xl border border-[#E7E3D8] overflow-hidden" data-testid="detail-absen-manual">
         <div className="p-3 bg-[#F6F4EE] border-b border-[#E7E3D8] space-y-2">
-          <div className="relative">
+          <div className="relative hidden lg:block">
             <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
             <input
               data-testid="detail-absen-search"

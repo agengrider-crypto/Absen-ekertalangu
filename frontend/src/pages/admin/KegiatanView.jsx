@@ -4,6 +4,7 @@ import {
   CheckCircle2, Trash2, Search, Copy, Download,
   Clock, MapPin, Lock, ChevronDown, AlertTriangle,
   KeyRound, RefreshCw, Send, Layers, Play, SlidersHorizontal, Plus, UserCheck,
+  CheckSquare, Table2, Presentation,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -24,7 +25,10 @@ import { ReminderModal } from "./KegiatanExtras";
 import { RekapGabunganModal, SalinJadwalModal } from "./SesiExtras";
 import ShareRekapDialog from "./ShareRekapDialog";
 import Modal from "@/components/Modal";
+import ActionModal from "@/components/ActionModal";
 import ListFab, { ListPagination } from "@/components/ListFab";
+import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
+import useMediaQuery from "@/hooks/useMediaQuery";
 
 const inp = "w-full h-[46px] px-3.5 rounded-xl border border-[#8A948D] text-base outline-none focus:border-[#14633F] bg-white";
 const TIMES = timeOptions();
@@ -67,6 +71,15 @@ export default function KegiatanView({
   const [salinGroup, setSalinGroup] = useState(null);
   const [gabungOpen, setGabungOpen] = useState(false);
   const [gabungToken, setGabungToken] = useState(null);
+  // Mode "Pilih beberapa kegiatan" (dipindah ke menu ⋮ di HP).
+  const [modePilih, setModePilih] = useState(false);
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [aksiBarOpen, setAksiBarOpen] = useState(false);
+  // Draf filter untuk jendela Filter (diterapkan lewat "Terapkan").
+  const [drafJenis, setDrafJenis] = useState("all");
+  const [drafStatus, setDrafStatus] = useState("all");
+  // ListFab memakai portal ke body → perlu digating lewat JS, bukan CSS.
+  const layarLebar = useMediaQuery("(min-width: 1024px)");
 
   const load = useCallback(() => {
     setItems(null);
@@ -151,6 +164,29 @@ export default function KegiatanView({
     && new Set(selectedTargets.map((k) => k.date)).size === 1;
 
   const openAddPage = () => setShowAddPage(true);
+
+  // Filter lewat jendela bersama (HP). Draf disalin saat jendela dibuka.
+  const bukaFilterBar = () => {
+    setDrafJenis(typeFilter);
+    setDrafStatus(phaseFilter);
+    setFilterBarOpen(true);
+  };
+  const terapkanFilterBar = () => {
+    setTypeFilter(drafJenis);
+    setPhaseFilter(drafStatus);
+    setFilterBarOpen(false);
+  };
+  const aturUlangFilterBar = () => {
+    setDrafJenis("all");
+    setDrafStatus("all");
+  };
+  const filterAktif = typeFilter !== "all" || phaseFilter !== "all";
+
+  // Pindah halaman dari bar melayang + gulir ke atas.
+  const gantiHalaman = (target) => {
+    setPage(Math.max(1, Math.min(pageCount, target)));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const toggleStatus = async (k) => {
     try {
@@ -293,14 +329,14 @@ export default function KegiatanView({
       </div>
 
       <div className="mb-4 flex items-center gap-2">
-        <label className="relative min-w-0 flex-1">
+        <label className="relative hidden min-w-0 flex-1 lg:block">
           <span className="sr-only">Cari kegiatan</span>
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama, pengajar, atau lokasi kegiatan"
             data-testid={ACTIVITIES.search}
             className="h-11 w-full rounded-xl border border-[#8A948D] bg-white pl-11 pr-4 text-base outline-none focus:border-[#14633F]" />
         </label>
-        <div className="relative shrink-0">
+        <div className="relative hidden shrink-0 lg:block">
           <button
             type="button"
             onClick={() => setShowFilter((v) => !v)}
@@ -395,7 +431,7 @@ export default function KegiatanView({
         </div>
       ) : (
         <>
-          {filtered.length > 0 && (
+          {filtered.length > 0 && modePilih && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E3D8] bg-white px-3 py-2.5">
               <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#14201A]">
                 <input type="checkbox" checked={allVisibleSelected} onChange={toggleVisibleSelection}
@@ -423,6 +459,44 @@ export default function KegiatanView({
               {search || typeFilter !== "all" || phaseFilter !== "all" || dayFilter
                 ? "Tidak ada kegiatan yang cocok dengan pencarian atau filter."
                 : "Belum ada kegiatan pada periode ini."}
+            </div>
+          ) : view === "table" ? (
+            <div className="overflow-x-auto rounded-2xl border border-[#E7E3D8] bg-white" data-testid="kegiatan-tabel">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="border-b border-[#E7E3D8] bg-[#F6F4EE] text-xs font-semibold text-[#5F6B63]">
+                  <tr>
+                    <th className="px-3 py-2.5">Tanggal</th>
+                    <th className="px-3 py-2.5">Nama</th>
+                    <th className="px-3 py-2.5">Jam</th>
+                    <th className="px-3 py-2.5">Lokasi</th>
+                    <th className="px-3 py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0EEE6]">
+                  {paged.map((k) => (
+                    <tr key={k.id} className="cursor-pointer hover:bg-[#F6F4EE]" onClick={() => setDetailId(k.id)}>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-[#5F6B63]">{tanggalSingkat(k.date)}</td>
+                      <td className="px-3 py-2.5 font-semibold text-[#14201A]">{k.name}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-[#5F6B63]">{k.start_time}–{k.end_time}</td>
+                      <td className="px-3 py-2.5 text-[#5F6B63]">{k.location || "—"}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-[#5F6B63]">{phaseMeta(phaseOf(k)).badge}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : view === "slide" ? (
+            <div className="space-y-3" data-testid="kegiatan-slide">
+              {paged.map((k) => (
+                <button key={k.id} type="button" onClick={() => setDetailId(k.id)}
+                  className="block w-full rounded-2xl border border-[#E7E3D8] bg-white p-5 text-left hover:border-[#14633F]">
+                  <div className="text-xs font-semibold text-[#5F6B63]">{tanggalPanjang(k.date)}</div>
+                  <div className="mt-1 font-heading text-lg font-bold text-[#14201A]">{k.name}</div>
+                  <div className="mt-1 text-sm text-[#5F6B63]">
+                    {k.start_time}–{k.end_time} WITA{k.location ? ` · ${k.location}` : ""}
+                  </div>
+                </button>
+              ))}
             </div>
           ) : (
             <div className="space-y-6">
@@ -462,7 +536,93 @@ export default function KegiatanView({
         </>
       )}
 
-      <ListFab onAdd={openAddPage} addLabel="Tambah Kegiatan" />
+      {/* Tombol tambah melayang lama diganti BarAksiMelayang di HP.
+          ListFab memakai portal ke body, jadi harus digating lewat JS. */}
+      {layarLebar && <ListFab onAdd={openAddPage} addLabel="Tambah Kegiatan" />}
+      <BarAksiMelayang
+        testid="kegiatan-bar"
+        cari={{
+          nilai: search,
+          onChange: setSearch,
+          placeholder: "Cari kegiatan",
+        }}
+        filter={{ aktif: filterAktif, onBuka: bukaFilterBar }}
+        tambah={{ onClick: openAddPage, label: "Tambah kegiatan" }}
+        halaman={{
+          page: safePage,
+          pageCount,
+          onPrev: () => gantiHalaman(safePage - 1),
+          onNext: () => gantiHalaman(safePage + 1),
+        }}
+        aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
+      />
+
+      <FilterBarModal
+        open={filterBarOpen}
+        onClose={() => setFilterBarOpen(false)}
+        onReset={aturUlangFilterBar}
+        onApply={terapkanFilterBar}
+        testid="kegiatan-filter-bar"
+      >
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="kegiatan-jenis-bar" className="mb-1.5 block text-xs font-semibold text-[#5F6B63]">Jenis</label>
+            <select id="kegiatan-jenis-bar" value={drafJenis} onChange={(e) => setDrafJenis(e.target.value)}
+              data-testid="kegiatan-filter-bar-jenis"
+              className="h-11 w-full rounded-xl border border-[#E7E3D8] bg-white px-3 text-sm font-semibold text-[#14201A]">
+              <option value="all">Semua jenis</option>
+              {KEGIATAN_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <div className="mb-1.5 text-xs font-semibold text-[#5F6B63]">Status</div>
+            <div className="flex flex-wrap gap-1.5" data-testid="kegiatan-filter-bar-status">
+              {[
+                { key: "all", label: "Semua" },
+                { key: "upcoming", label: "Akan datang" },
+                { key: "today", label: "Terlaksana" },
+                { key: "completed", label: "Selesai" },
+              ].map((f) => {
+                const on = drafStatus === f.key;
+                return (
+                  <button key={f.key} type="button" onClick={() => setDrafStatus(f.key)}
+                    aria-pressed={on}
+                    data-testid={`kegiatan-filter-bar-status-${f.key}`}
+                    className={`inline-flex h-10 items-center rounded-full px-3 text-xs font-semibold ${
+                      on ? "border-2 border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border border-[#D9D4C5] bg-white text-[#5F6B63]"
+                    }`}>
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </FilterBarModal>
+
+      {aksiBarOpen && (
+        <ActionModal
+          testid="kegiatan-bar-aksi"
+          title="Aksi"
+          onClose={() => setAksiBarOpen(false)}
+          actions={[
+            {
+              key: "pilih", testid: "kegiatan-bar-aksi-pilih",
+              label: modePilih ? "Selesai pilih beberapa" : "Pilih beberapa kegiatan",
+              icon: CheckSquare,
+              onClick: () => { setModePilih((v) => !v); setSelectedIds(new Set()); },
+            },
+            { key: "list", testid: "kegiatan-bar-aksi-list", label: "Tampilan daftar", icon: List,
+              onClick: () => setView("list") },
+            { key: "table", testid: "kegiatan-bar-aksi-table", label: "Tampilan tabel", icon: Table2,
+              onClick: () => setView("table") },
+            { key: "slide", testid: "kegiatan-bar-aksi-slide", label: "Tampilan slide", icon: Presentation,
+              onClick: () => setView("slide") },
+            { key: "refresh", testid: "kegiatan-bar-aksi-refresh", label: "Segarkan", icon: RefreshCw,
+              onClick: () => load() },
+          ]}
+        />
+      )}
 
       {showDeleteConfirm && (
         <DeleteKegiatanModal

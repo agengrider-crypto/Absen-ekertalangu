@@ -166,7 +166,7 @@ export default function GuruArea({ user }) {
       </div>
 
       {/* Menu bawah HP */}
-      <nav data-ek-bottomnav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav data-ek-bottomnav style={{ "--ek-nav-total": "6.5rem" }} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto grid max-w-lg items-end" style={{ gridTemplateColumns: `repeat(${BOTTOM.length}, minmax(0, 1fr))` }}>
           {BOTTOM.map((t) => {
             const Icon = t.icon;
