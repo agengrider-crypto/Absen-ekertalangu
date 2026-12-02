@@ -1,8 +1,10 @@
 // Halaman "Tambah Kegiatan" — satu tampilan untuk desktop & HP (maks 520px).
-// Empat cara memulai: absen cepat, absen sebelumnya, kegiatan terjadwal, multi-sesi.
+// Tiga cara memulai: absen cepat, absen sebelumnya, kegiatan terjadwal.
+// Kegiatan bersesi tidak lagi jadi pilihan tersendiri: saklar "Beberapa waktu
+// dalam sehari" ada di langkah Jadwal pada formulir lengkap.
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, ChevronRight, Zap, History, CalendarPlus, CalendarClock,
+  ArrowLeft, ChevronRight, Zap, History, CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -13,8 +15,7 @@ import KegiatanFormModal from "./KegiatanFormModal";
 const MENU = [
   { key: "cepat", label: "Absen cepat", desc: "Mulai absen sekarang, jadwal otomatis.", icon: Zap, testId: "add-menu-absen-cepat" },
   { key: "sebelumnya", label: "Absen sebelumnya", desc: "Catat kegiatan yang sudah lewat.", icon: History, testId: "add-menu-absen-sebelumnya" },
-  { key: "terjadwal", label: "Kegiatan terjadwal", desc: "Form lengkap: info, jadwal, peserta, tinjau.", icon: CalendarPlus, testId: "add-menu-terjadwal" },
-  { key: "multi", label: "Kegiatan multi-sesi", desc: "Beberapa sesi dalam satu hari (mis. Pagi & Malam).", icon: CalendarClock, testId: "add-menu-multi-sesi" },
+  { key: "terjadwal", label: "Kegiatan terjadwal", desc: "Form lengkap: info, jadwal, peserta, tinjau. Bisa untuk beberapa sesi dalam sehari.", icon: CalendarPlus, testId: "add-menu-terjadwal" },
 ];
 
 export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan }) {
@@ -58,7 +59,7 @@ export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan }) {
   const pick = (key) => {
     if (key === "cepat") { setQuickMode(key); return; }
     if (key === "sebelumnya") { setSebelumnyaOpen(true); return; }
-    setFormInitial(key === "multi" ? { multi: true } : null);
+    setFormInitial(null);
     setOpenForm(true);
   };
 
@@ -105,6 +106,7 @@ export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan }) {
       {quickMode && (
         <KegiatanQuickAddModal
           mode={quickMode}
+          suggestions={Array.isArray(items) ? items : []}
           onClose={onBack}
           onOpenKegiatan={onOpenKegiatan}
           onFullForm={(initial) => { setQuickMode(null); setFormInitial(initial); setOpenForm(true); }}

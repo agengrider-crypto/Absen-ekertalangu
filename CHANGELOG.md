@@ -4,6 +4,20 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 3 Desember 2026 (Halaman pilihan dan Absen cepat lebih sederhana)
+
+- **Halaman Tambah Kegiatan** kini **tiga pilihan**: Absen cepat, Absen sebelumnya, dan
+  Kegiatan terjadwal. Kartu "Kegiatan multi-sesi" dihapus; keterangan "Kegiatan terjadwal"
+  menyebut bahwa beberapa sesi dalam sehari bisa diatur di langkah Jadwal.
+- **Absen cepat** diringkas: nama kegiatan dengan **saran nama**, jenis berupa chip,
+  ringkasan peserta dengan tombol "Ubah", dan satu baris
+  "Mulai sekarang, selesai {jam} ({durasi})" dengan tombol "Ubah" untuk membuka jam mulai
+  dan selesai. Pilihan tipe peserta, sesi, tanggal, dan "Waktu" dihapus dari jalur cepat.
+- Tombol "Mulai absen sekarang" nonaktif setelah diketuk agar tidak tersimpan dua kali.
+  Tautan "Atur lengkap" tetap membuka formulir penuh dengan nilai yang sudah diisi.
+
+---
+
 ## Pembaruan 3 Desember 2026 (Wizard tambah kegiatan lebih rapi)
 
 - **Langkah Dasar**: isian satu kolom penuh. Nama kegiatan punya **saran nama** dari jadwal

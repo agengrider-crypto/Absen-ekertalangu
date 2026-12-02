@@ -1,73 +1,74 @@
-// Formulir kecil "Tambah Kegiatan" (dipakai halaman Tambah Kegiatan).
+﻿// Formulir kecil "Absen cepat" / "Absen sebelumnya" (dipakai halaman Tambah Kegiatan).
 // Desktop = modal di tengah, HP = panel naik dari bawah (komponen Modal bersama).
 // Hanya mengisi nilai default lalu memanggil endpoint simpan yang sudah ada.
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Users, ArrowRight, Zap, History, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Users, ArrowRight, Zap, History } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import PesertaPicker from "@/components/PesertaPicker";
 import Modal from "@/components/Modal";
-import { KEGIATAN_TYPES, AUDIENCE_OPTIONS, nowWita, safeEndTime, SESSION_LABEL_PRESETS, SESSION_DEFAULT_TIME } from "./kegiatanUtils";
+import { KEGIATAN_TYPES, nowWita, safeEndTime } from "./kegiatanUtils";
 
 const fld = "w-full h-12 px-3.5 rounded-xl border border-[#8A948D] text-[15px] outline-none focus:border-[#14633F] bg-white transition-colors";
 const lbl = "block text-[13px] font-semibold text-[#14201A] mb-1.5";
 
-const WAKTU = [
-  { key: "sekarang", label: "Sekarang" },
-  { key: "terjadwal", label: "Terjadwal" },
-  { key: "pekan", label: "Tiap pekan" },
-  { key: "lewat", label: "Sudah lewat" },
-];
-const SESI = [
-  { key: "satu", label: "Satu sesi" },
-  { key: "atur", label: "Atur sesi" },
-];
+/** Selisih menit antara dua jam "HH:MM". */
+function selisihMenit(mulai, selesai) {
+  const [h1, m1] = String(mulai || "00:00").split(":").map(Number);
+  const [h2, m2] = String(selesai || "00:00").split(":").map(Number);
+  return h2 * 60 + m2 - (h1 * 60 + m1);
+}
 
-const MAX_SESI = 4;
+/** "3 jam", "1,5 jam", "45 menit". */
+function labelDurasi(menit) {
+  if (menit <= 0) return "0 menit";
+  if (menit < 60) return `${menit} menit`;
+  return `${String(menit / 60).replace(".", ",")} jam`;
+}
 
-// Dua sesi bawaan memakai konfigurasi jam sesi aplikasi (kegiatanUtils).
-const duaSesi = () => [
-  { label: "Pagi", start_time: SESSION_DEFAULT_TIME.Pagi[0], end_time: SESSION_DEFAULT_TIME.Pagi[1] },
-  { label: "Malam", start_time: SESSION_DEFAULT_TIME.Malam[0], end_time: SESSION_DEFAULT_TIME.Malam[1] },
-];
-
-function Chip({ on, children, ...rest }) {
-  return (
-    <button
-      type="button"
-      {...rest}
-      className={`h-10 rounded-xl border-2 px-3 text-xs font-semibold transition-colors ${
-        on ? "border-transparent bg-[#14633F] text-white" : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F] hover:text-[#0E4E31]"
-      }`}
-    >
-      {children}
-    </button>
-  );
+/** Saran nama kegiatan: maksimal 5 nama terakhir tanpa duplikat. */
+function saranNamaDari(items) {
+  const found = new Map();
+  (items || []).forEach((k) => {
+    const nama = String(k?.name || "").trim();
+    if (!nama) return;
+    const key = nama.toLowerCase();
+    if (found.has(key)) return;
+    found.set(key, { nama });
+  });
+  return Array.from(found.values()).slice(0, 5);
 }
 
 /**
  * @param {object} source  kegiatan sumber salinan (opsional)
  * @param {"cepat"|"sebelumnya"} mode  jalur cepat: absen sekarang / kegiatan lampau
+ * @param {Array} suggestions  daftar kegiatan tersimpan untuk saran nama
  * @param {function} onClose
  * @param {function} onFullForm  buka formulir lengkap dengan nilai awal
  */
-export default function KegiatanQuickAddModal({ source = null, mode = "cepat", initialDate = null, onClose, onFullForm, onOpenKegiatan }) {
+export default function KegiatanQuickAddModal({
+  source = null, mode = "cepat", initialDate = null, suggestions = [],
+  onClose, onFullForm, onOpenKegiatan,
+}) {
   const susulan = mode === "sebelumnya";
   const now = useMemo(() => nowWita(), []);
   const [name, setName] = useState("");
   const [type, setType] = useState(source?.type || "rutin");
-  // Bawaan "Terbuka / Publik" untuk absen cepat & formulir kecil.
-  const [audience, setAudience] = useState(source?.audience || "publik");
   const [date, setDate] = useState(initialDate || now.date);
   const [startTime, setStartTime] = useState(source?.start_time || now.time);
   const [endTime, setEndTime] = useState(source?.end_time || safeEndTime(now.time));
-  const [waktu, setWaktu] = useState(susulan ? "lewat" : "sekarang");
-  const [sesi, setSesi] = useState("satu");
-  const [sessions, setSessions] = useState(duaSesi);
+  const [jamTerbuka, setJamTerbuka] = useState(false);
   const [pickMode, setPickMode] = useState(false);
   const [participants, setParticipants] = useState([]);
   const [totalPeserta, setTotalPeserta] = useState(null);
   const [saving, setSaving] = useState(false);
+  // Saran nama kegiatan.
+  const [saranAktif, setSaranAktif] = useState(false);
+  const [saranIndeks, setSaranIndeks] = useState(-1);
+  const saranRef = useRef(null);
+
+  const saranNama = useMemo(() => saranNamaDari(suggestions), [suggestions]);
+  const saranTerbuka = saranAktif && saranNama.length > 0;
 
   useEffect(() => {
     api.get("/admin/users")
@@ -75,82 +76,67 @@ export default function KegiatanQuickAddModal({ source = null, mode = "cepat", i
       .catch(() => setTotalPeserta(null));
   }, []);
 
-  // "Sekarang" selalu memakai jam WITA saat ini; "Sudah lewat" membebaskan tanggal.
+  // "Sekarang" selalu memakai jam WITA saat ini.
   useEffect(() => {
-    if (waktu === "sekarang" && !initialDate) {
+    if (!susulan && !initialDate) {
       setDate(now.date);
       setStartTime(now.time);
       setEndTime(safeEndTime(now.time));
     }
-  }, [waktu, now, initialDate]);
+  }, [susulan, now, initialDate]);
+
+  // Tutup daftar saran saat mengetuk di luar.
+  useEffect(() => {
+    if (!saranTerbuka) return undefined;
+    const onDown = (e) => {
+      if (saranRef.current && !saranRef.current.contains(e.target)) setSaranAktif(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [saranTerbuka]);
+
+  const pilihSaran = (s) => {
+    setName(s.nama);
+    setSaranAktif(false);
+    setSaranIndeks(-1);
+  };
+
+  const onNamaKeyDown = (e) => {
+    if (!saranTerbuka) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSaranIndeks((i) => (i + 1) % saranNama.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSaranIndeks((i) => (i <= 0 ? saranNama.length - 1 : i - 1));
+    } else if (e.key === "Enter" && saranIndeks >= 0) {
+      e.preventDefault();
+      pilihSaran(saranNama[saranIndeks]);
+    } else if (e.key === "Escape") {
+      setSaranAktif(false);
+    }
+  };
 
   const pesertaLabel = pickMode
     ? `${participants.length} peserta dipilih`
     : `Semua peserta${totalPeserta === null ? "" : ` (${totalPeserta})`}`;
 
-  const multiSesi = sesi !== "satu";
-
-  // Validasi per baris: jam selesai setelah jam mulai & tidak tumpang tindih.
-  const sessionErrors = useMemo(() => {
-    if (!multiSesi) return [];
-    const errs = sessions.map(() => "");
-    sessions.forEach((s, i) => {
-      if (!s.start_time || !s.end_time) errs[i] = "Jam wajib diisi.";
-      else if (s.end_time <= s.start_time) errs[i] = "Jam selesai harus setelah jam mulai.";
-    });
-    sessions.forEach((s, i) => {
-      if (errs[i]) return;
-      const bentrok = sessions.some((o, j) => j !== i && !errs[j]
-        && s.start_time < o.end_time && o.start_time < s.end_time);
-      if (bentrok) errs[i] = "Jam sesi tumpang tindih dengan sesi lain.";
-    });
-    return errs;
-  }, [multiSesi, sessions]);
-
-  const sesiValid = !multiSesi || (sessions.length >= 2 && sessionErrors.every((e) => !e));
-
-  const ringkasanSesi = multiSesi
-    ? `${sessions.length} sesi: ${sessions.map((s) => `${s.label} ${String(s.start_time).replace(":", ".")}-${String(s.end_time).replace(":", ".")}`).join(", ")}`
-    : "";
-
-  const setSession = (i, key, val) =>
-    setSessions((p) => p.map((s, idx) => (idx === i ? { ...s, [key]: val } : s)));
-
-  const addSession = () => {
-    setSessions((p) => {
-      if (p.length >= MAX_SESI) return p;
-      const used = p.map((s) => s.label);
-      const next = SESSION_LABEL_PRESETS.find((l) => !used.includes(l)) || `Sesi ${p.length + 1}`;
-      const [st, en] = SESSION_DEFAULT_TIME[next] || ["08:00", "10:00"];
-      return [...p, { label: next, start_time: st, end_time: en }];
-    });
-  };
-
-  const removeSession = (i) => {
-    const next = sessions.filter((_, idx) => idx !== i);
-    setSessions(next);
-    if (next.length < 2) setSesi("satu");
-  };
-
-  const pilihSesi = (key) => {
-    setSesi(key);
-    if (key === "atur" && sessions.length < 2) setSessions(duaSesi());
-  };
+  const durasi = selisihMenit(startTime, endTime);
 
   const initialForFullForm = () => ({
     name: name.trim(),
     type,
-    audience,
+    audience: "publik",
     date,
     start_time: startTime,
     end_time: endTime,
     participant_ids: pickMode ? participants : [],
-    susulan: waktu === "lewat",
-    multi: multiSesi,
-    ...(multiSesi ? { sessions: sessions.map((s) => ({ ...s })) } : {}),
+    susulan,
+    multi: false,
   });
 
   const submit = async () => {
+    if (saving) return;
     if (!name.trim()) {
       toast.error("Nama kegiatan wajib diisi.");
       return;
@@ -163,12 +149,7 @@ export default function KegiatanQuickAddModal({ source = null, mode = "cepat", i
       toast.error("Tanggal kegiatan wajib diisi.");
       return;
     }
-    if (multiSesi) {
-      if (!sesiValid) {
-        toast.error("Periksa jam sesi terlebih dahulu.");
-        return;
-      }
-    } else if (endTime <= startTime) {
+    if (endTime <= startTime) {
       toast.error("Jam selesai harus setelah jam mulai pada hari yang sama.");
       return;
     }
@@ -177,31 +158,21 @@ export default function KegiatanQuickAddModal({ source = null, mode = "cepat", i
       const { data } = await api.post("/admin/kegiatan", {
         name: name.trim(),
         type,
-        audience,
+        audience: "publik",
         date,
-        start_time: multiSesi ? sessions[0].start_time : startTime,
-        end_time: multiSesi ? sessions[0].end_time : endTime,
-        recurring: waktu === "pekan",
-        recurring_months: waktu === "pekan" ? 1 : null,
+        start_time: startTime,
+        end_time: endTime,
+        recurring: false,
+        recurring_months: null,
         participant_ids: pickMode ? participants : [],
         attendance_participant_ids: null,
-        sessions: multiSesi
-          ? sessions.map((s) => ({
-            label: s.label.trim() || "Sesi",
-            start_time: s.start_time,
-            end_time: s.end_time,
-            required: true,
-          }))
-          : [],
-        susulan: waktu === "lewat",
+        sessions: [],
+        susulan,
       });
       const created = Array.isArray(data) ? data : [data];
       toast.success(susulan ? "Kegiatan susulan dibuat." : "Absen dimulai.");
       onClose?.();
-      // Sesi yang jamnya sedang berjalan dibuka; jika tidak ada, sesi pertama.
-      const nowTime = nowWita().time;
-      const aktif = created.find((k) => k?.start_time <= nowTime && nowTime < k?.end_time) || created[0];
-      if (aktif?.id) onOpenKegiatan?.(aktif.id);
+      if (created[0]?.id) onOpenKegiatan?.(created[0].id);
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail));
     } finally {
@@ -220,11 +191,6 @@ export default function KegiatanQuickAddModal({ source = null, mode = "cepat", i
       maxWidth={520}
       footer={(
         <div className="space-y-2">
-          {multiSesi && (
-            <p className="text-[11px] font-semibold text-[#0E4E31]" data-testid="quick-add-sesi-ringkasan">
-              {ringkasanSesi}
-            </p>
-          )}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -238,7 +204,7 @@ export default function KegiatanQuickAddModal({ source = null, mode = "cepat", i
               type="button"
               data-testid="quick-add-submit"
               onClick={submit}
-              disabled={saving || !sesiValid}
+              disabled={saving}
               className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0B6B52] font-semibold text-white hover:brightness-110 disabled:opacity-60"
             >
               {saving ? <Loader2 size={17} className="animate-spin" /> : susulan ? <History size={17} /> : <Zap size={17} />}
@@ -257,154 +223,78 @@ export default function KegiatanQuickAddModal({ source = null, mode = "cepat", i
       )}
     >
       <div className="space-y-3.5">
-        <div>
+        <div className="relative" ref={saranRef}>
           <label className={lbl} htmlFor="quick-add-name">Nama kegiatan</label>
           <input
             id="quick-add-name"
             data-testid="quick-add-name"
             value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="mis. Pengajian Malam Jumat"
+            onChange={(e) => { setName(e.target.value); setSaranAktif(true); }}
+            onFocus={() => setSaranAktif(true)}
+            onKeyDown={onNamaKeyDown}
+            placeholder="Pilih atau ketik"
+            autoComplete="off"
+            aria-autocomplete="list"
+            aria-expanded={saranTerbuka}
+            aria-controls="quick-add-nama-saran"
             className={fld}
             autoFocus
           />
-        </div>
-
-        <div>
-          <label className={lbl} htmlFor="quick-add-type">Jenis kegiatan</label>
-          <select
-            id="quick-add-type"
-            data-testid="quick-add-type"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            className={fld}
-          >
-            {KEGIATAN_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
-        </div>
-
-        <div>
-          <label className={lbl} htmlFor="quick-add-audience">Tipe peserta</label>
-          <select
-            id="quick-add-audience"
-            data-testid="quick-add-audience"
-            value={audience}
-            onChange={(e) => setAudience(e.target.value)}
-            className={fld}
-          >
-            {AUDIENCE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </div>
-
-        <div>
-          <span className={lbl}>Sesi</span>
-          <div className="flex flex-wrap gap-1.5">
-            {SESI.map((s) => (
-              <Chip key={s.key} on={sesi === s.key} data-testid={`quick-add-sesi-${s.key}`} onClick={() => pilihSesi(s.key)}>
-                {s.label}
-              </Chip>
-            ))}
-          </div>
-
-          {multiSesi && (
-            <div className="mt-2.5 space-y-2" data-testid="quick-add-sesi-list">
-              {sessions.map((s, i) => (
-                <div key={i} className="rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] p-2.5">
-                  <div className="flex items-center gap-2">
-                    <input
-                      list="quick-add-sesi-label"
-                      data-testid={`quick-add-sesi-label-${i}`}
-                      value={s.label}
-                      onChange={(e) => setSession(i, "label", e.target.value)}
-                      placeholder="Nama sesi"
-                      className="h-10 min-w-0 flex-1 rounded-lg border border-[#8A948D] bg-white px-2.5 text-sm outline-none focus:border-[#14633F]"
-                    />
-                    <button
-                      type="button"
-                      data-testid={`quick-add-sesi-hapus-${i}`}
-                      onClick={() => removeSession(i)}
-                      aria-label={`Hapus sesi ${s.label || i + 1}`}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#A32A2A] hover:bg-[#FBE5E3]"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <input
-                      type="time"
-                      data-testid={`quick-add-sesi-mulai-${i}`}
-                      value={s.start_time}
-                      onChange={(e) => setSession(i, "start_time", e.target.value)}
-                      className="h-10 rounded-lg border border-[#8A948D] bg-white px-2.5 text-sm outline-none focus:border-[#14633F]"
-                    />
-                    <input
-                      type="time"
-                      data-testid={`quick-add-sesi-selesai-${i}`}
-                      value={s.end_time}
-                      onChange={(e) => setSession(i, "end_time", e.target.value)}
-                      className="h-10 rounded-lg border border-[#8A948D] bg-white px-2.5 text-sm outline-none focus:border-[#14633F]"
-                    />
-                  </div>
-                  {sessionErrors[i] && (
-                    <p className="mt-1 text-[11px] font-semibold text-[#A32A2A]" data-testid={`quick-add-sesi-error-${i}`}>
-                      {sessionErrors[i]}
-                    </p>
-                  )}
-                </div>
+          {saranTerbuka && (
+            <ul id="quick-add-nama-saran" role="listbox" data-testid="quick-add-nama-saran"
+              className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#E7E3D8] bg-white p-1 shadow-lg">
+              {saranNama.map((s, i) => (
+                <li key={`${s.nama}-${i}`} role="option" aria-selected={i === saranIndeks}>
+                  <button type="button" data-testid={`quick-add-nama-saran-${i}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => pilihSaran(s)}
+                    className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm ${
+                      i === saranIndeks ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#14201A] hover:bg-[#F6F4EE]"
+                    }`}>
+                    <History size={14} className="shrink-0 text-[#5F6B63]" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{s.nama}</span>
+                  </button>
+                </li>
               ))}
-              <datalist id="quick-add-sesi-label">
-                {SESSION_LABEL_PRESETS.map((l) => <option key={l} value={l} />)}
-              </datalist>
-              <button
-                type="button"
-                data-testid="quick-add-sesi-tambah"
-                onClick={addSession}
-                disabled={sessions.length >= MAX_SESI}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border-2 border-[#E7E3D8] px-3 text-xs font-semibold text-[#0E4E31] hover:border-[#14633F] disabled:opacity-50"
-              >
-                <Plus size={14} /> Tambah sesi
-              </button>
-            </div>
+            </ul>
           )}
         </div>
 
         <div>
-          <label className={lbl} htmlFor="quick-add-date">Tanggal</label>
-          <input
-            id="quick-add-date"
-            data-testid="quick-add-date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={fld}
-          />
-        </div>
-
-        {!multiSesi && (
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className={lbl} htmlFor="quick-add-start">Jam mulai</label>
-              <input id="quick-add-start" data-testid="quick-add-start" type="time" value={startTime}
-                onChange={(e) => setStartTime(e.target.value)} className={fld} />
-            </div>
-            <div>
-              <label className={lbl} htmlFor="quick-add-end">Jam selesai</label>
-              <input id="quick-add-end" data-testid="quick-add-end" type="time" value={endTime}
-                onChange={(e) => setEndTime(e.target.value)} className={fld} />
-            </div>
-          </div>
-        )}
-
-        <div>
-          <span className={lbl}>Waktu</span>
-          <div className="flex flex-wrap gap-1.5">
-            {WAKTU.map((w) => (
-              <Chip key={w.key} on={waktu === w.key} data-testid={`quick-add-waktu-${w.key}`} onClick={() => setWaktu(w.key)}>
-                {w.label}
-              </Chip>
+          <span className={lbl}>Jenis</span>
+          <div role="group" aria-label="Jenis kegiatan" className="grid grid-cols-2 gap-2" data-testid="quick-add-type">
+            {KEGIATAN_TYPES.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                data-testid={`quick-add-type-${t.value}`}
+                aria-pressed={type === t.value}
+                onClick={() => setType(t.value)}
+                className={`min-h-11 rounded-xl border-2 px-2 text-sm font-semibold transition-colors ${
+                  type === t.value
+                    ? "border-[#14633F] bg-[#14633F] text-white"
+                    : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F]"
+                }`}
+              >
+                {t.label}
+              </button>
             ))}
           </div>
         </div>
+
+        {susulan && (
+          <div>
+            <label className={lbl} htmlFor="quick-add-date">Tanggal</label>
+            <input
+              id="quick-add-date"
+              data-testid="quick-add-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={fld}
+            />
+          </div>
+        )}
 
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -413,7 +303,7 @@ export default function KegiatanQuickAddModal({ source = null, mode = "cepat", i
               type="button"
               data-testid="quick-add-pick-toggle"
               onClick={() => setPickMode((v) => !v)}
-              className="text-xs font-semibold text-[#0E4E31] underline"
+              className="min-h-11 text-xs font-semibold text-[#0E4E31] underline"
             >
               {pickMode ? "Pakai semua peserta" : "Ubah"}
             </button>
@@ -424,6 +314,38 @@ export default function KegiatanQuickAddModal({ source = null, mode = "cepat", i
           {pickMode && (
             <div className="mt-2">
               <PesertaPicker value={participants} onChange={setParticipants} testid="quick-add-peserta" />
+            </div>
+          )}
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-[#14201A]" data-testid="quick-add-waktu-ringkas">
+              {susulan
+                ? `${startTime}-${endTime} (${labelDurasi(durasi)})`
+                : `Mulai sekarang, selesai ${endTime} (${labelDurasi(durasi)})`}
+            </p>
+            <button
+              type="button"
+              data-testid="quick-add-waktu-toggle"
+              onClick={() => setJamTerbuka((v) => !v)}
+              className="min-h-11 shrink-0 text-xs font-semibold text-[#0E4E31] underline"
+            >
+              {jamTerbuka ? "Tutup" : "Ubah"}
+            </button>
+          </div>
+          {jamTerbuka && (
+            <div className="mt-2 grid grid-cols-2 gap-2.5">
+              <div>
+                <label className={lbl} htmlFor="quick-add-start">Jam mulai</label>
+                <input id="quick-add-start" data-testid="quick-add-start" type="time" value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)} className={fld} />
+              </div>
+              <div>
+                <label className={lbl} htmlFor="quick-add-end">Jam selesai</label>
+                <input id="quick-add-end" data-testid="quick-add-end" type="time" value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)} className={fld} />
+              </div>
             </div>
           )}
         </div>

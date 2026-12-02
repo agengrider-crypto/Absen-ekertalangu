@@ -19,6 +19,21 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-03-pilihan-dan-absen-cepat",
+    date: "2026-12-03",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Halaman pilihan dan Absen cepat lebih sederhana",
+    keterangan:
+      "Halaman Tambah Kegiatan kini tiga pilihan, dan Absen cepat hanya meminta nama, jenis, peserta, dan jam selesai.",
+    items: [
+      "Pilihan \"Kegiatan multi-sesi\" dihapus; beberapa sesi diatur di langkah Jadwal.",
+      "Absen cepat: nama dengan saran, jenis berupa chip, ringkasan peserta dengan tombol Ubah.",
+      "Jam cukup satu baris \"Mulai sekarang, selesai {jam} ({durasi})\" dengan tombol Ubah.",
+      "Tombol nonaktif setelah diketuk agar tidak tersimpan dua kali.",
+    ],
+  },
+  {
     id: "2026-12-03-wizard-rapi-saran-nama",
     date: "2026-12-03",
     jenis: "perbaikan",
