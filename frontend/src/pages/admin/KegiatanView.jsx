@@ -4,13 +4,13 @@ import {
   CheckCircle2, Trash2, Search, Copy, Download,
   Clock, MapPin, Lock, ChevronDown, AlertTriangle,
   KeyRound, RefreshCw, Send, Layers, Play, SlidersHorizontal, Plus, UserCheck,
-  CheckSquare, Table2, Presentation,
+  CheckSquare, Table2, Presentation, ClipboardList, Pencil, CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { ACTIVITIES } from "@/constants/testIds";
 import {
-  KEGIATAN_TYPES, typeLabel, timeOptions,
+  KEGIATAN_TYPES, typeLabel, typeColor, timeOptions,
   tanggalPanjang, tanggalSingkat, hhmm, MONTH_SHORT,
   AUDIENCE_OPTIONS, GENDER_FILTER_OPTIONS, AUDIENCE_LABEL,
   PHASE_META, phaseOf, phaseGroup, phaseMeta, jenisOf, JENIS_CHIP, groupKegiatan,
@@ -41,6 +41,8 @@ function todayYmd() {
 export default function KegiatanView({
   addRequest = 0,
   initialDetailId = null,
+  initialView = null,
+  onInitialViewHandled,
   onAddRequestHandled,
   onInitialDetailHandled,
   onSubPageChange,
@@ -51,6 +53,7 @@ export default function KegiatanView({
   const [items, setItems] = useState(null);
   const [view, setView] = useState("list");
   const [dayFilter, setDayFilter] = useState("");
+  const [dayPick, setDayPick] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [phaseFilter, setPhaseFilter] = useState("all");
   const [showFilter, setShowFilter] = useState(false);
@@ -105,6 +108,13 @@ export default function KegiatanView({
       onInitialDetailHandled?.();
     }
   }, [initialDetailId, onInitialDetailHandled]);
+
+  // Alamat lama /area/admin/kalender → tampilan kalender di Daftar Kegiatan.
+  useEffect(() => {
+    if (!initialView) return;
+    setView(initialView);
+    onInitialViewHandled?.();
+  }, [initialView, onInitialViewHandled]);
 
   // Laporkan sub-halaman ke layout supaya jejak halaman di header ikut berubah.
   useEffect(() => {
@@ -410,7 +420,24 @@ export default function KegiatanView({
       </div>
 
       {view === "calendar" && (
-        <CalendarMonth year={y} month={m} daysWithEvent={daysWithEvent} dayFilter={dayFilter} onPick={setDayFilter} />
+        <CalendarMonth
+          year={y}
+          month={m}
+          items={items || []}
+          onPick={setDayPick}
+          onToday={() => { setMonth(todayYmd().slice(0, 7)); setDayPick(todayYmd()); }}
+        />
+      )}
+
+      {dayPick && (
+        <DayKegiatanModal
+          ymd={dayPick}
+          items={(items || []).filter((k) => k.date === dayPick)}
+          onClose={() => setDayPick("")}
+          onOpen={(id) => { setDayPick(""); setDetailId(id); }}
+          onAdd={() => { setDayPick(""); setShowAddPage(true); }}
+          canAdd
+        />
       )}
 
       {dayFilter && (
@@ -431,7 +458,7 @@ export default function KegiatanView({
         </div>
       ) : (
         <>
-          {filtered.length > 0 && modePilih && (
+          {filtered.length > 0 && modePilih && view === "list" && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E3D8] bg-white px-3 py-2.5">
               <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#14201A]">
                 <input type="checkbox" checked={allVisibleSelected} onChange={toggleVisibleSelection}
@@ -968,40 +995,216 @@ function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan
   );
 }
 
-function CalendarMonth({ year, month, daysWithEvent, dayFilter, onPick }) {
-  const first = new Date(year, month - 1, 1);
+/**
+ * Jendela bersama untuk satu tanggal kalender.
+ * Judul "{Hari}, {tgl} {Bulan} {tahun}", subjudul "{n} kegiatan".
+ * Tiap kegiatan satu kartu: jenis, status, label sesi, judul, jam WITA,
+ * tombol Absensi dan Detail dan edit. Tombol tambah selalu tampil.
+ */
+function DayKegiatanModal({ ymd, items, onClose, onOpen, onAdd, canAdd }) {
+  // Kegiatan bersesi digabung menjadi satu kartu (jam sesi pertama).
+  const kartu = useMemo(() => {
+    const out = [];
+    (items || []).forEach((k) => {
+      if (k.session_group_id) {
+        const ada = out.find((x) => x.session_group_id === k.session_group_id);
+        if (ada) {
+          ada.sesi.push(k);
+          if (String(k.start_time || "") < String(ada.start_time || "")) {
+            ada.start_time = k.start_time;
+            ada.end_time = k.end_time;
+          }
+          return;
+        }
+        out.push({ ...k, sesi: [k] });
+        return;
+      }
+      out.push({ ...k, sesi: [] });
+    });
+    out.forEach((k) => k.sesi.sort((a, b) => String(a.start_time).localeCompare(String(b.start_time))));
+    return out.sort((a, b) => String(a.start_time || "").localeCompare(String(b.start_time || "")));
+  }, [items]);
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={tanggalPanjang(ymd)}
+      subtitle={kartu.length ? `${kartu.length} kegiatan` : "Belum ada kegiatan"}
+      testid="kalender-hari-modal"
+      maxWidth={560}
+    >
+      <div className="space-y-2">
+        {kartu.length === 0 ? (
+          <p className="rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] px-3 py-4 text-center text-sm text-[#5F6B63]">
+            Belum ada kegiatan pada tanggal ini.
+          </p>
+        ) : kartu.map((k) => {
+          const meta = phaseMeta(phaseOf(k));
+          return (
+            <div key={k.id} data-testid={`kalender-hari-item-${k.id}`}
+              className="rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] p-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                  style={{ backgroundColor: `${typeColor(k.type)}1a`, color: typeColor(k.type) }}>
+                  {typeLabel(k.type)}
+                </span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${meta.cls}`}>
+                  {meta.badge}
+                </span>
+                {k.sesi.length > 1 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF1D6] px-2 py-0.5 text-[11px] font-bold text-[#6B4500]">
+                    <Layers size={11} /> {k.sesi.length} sesi
+                  </span>
+                )}
+                {k.session_label && (
+                  <span className="rounded-full bg-[#E0EDFB] px-2 py-0.5 text-[11px] font-bold text-[#1D4F91]">
+                    {k.session_label}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1.5 text-sm font-semibold text-[#14201A]">{k.base_name || k.name}</div>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F6B63]">
+                <span className="inline-flex items-center gap-1">
+                  <Clock size={12} /> {k.start_time}–{k.end_time} WITA
+                </span>
+                {k.location && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {k.location}</span>}
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button type="button" data-testid={`kalender-hari-absensi-${k.id}`}
+                  onClick={() => onOpen(k.id)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#0B6B52] px-3.5 text-sm font-semibold text-white hover:brightness-110">
+                  <ClipboardList size={15} /> Absensi
+                </button>
+                <button type="button" data-testid={`kalender-hari-detail-${k.id}`}
+                  onClick={() => onOpen(k.id)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-[#14633F] px-3.5 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
+                  <Pencil size={15} /> Detail dan edit
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        {canAdd && (
+          <button type="button" data-testid="kalender-hari-tambah"
+            onClick={onAdd}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E7E3D8] bg-white px-4 text-sm font-semibold text-[#14201A] hover:border-[#14633F]">
+            <CalendarPlus size={16} /> Tambah kegiatan di tanggal ini
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function CalendarMonth({ year, month, items, onPick, onToday }) {  const first = new Date(year, month - 1, 1);
   const startDow = first.getDay();
   const daysInMonth = new Date(year, month, 0).getDate();
   const cells = [];
   for (let i = 0; i < startDow; i += 1) cells.push(null);
   for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
   const pad = (d) => `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const today = todayYmd();
+
+  // Kegiatan bersesi: satu label per kegiatan (jam sesi pertama).
+  const byDate = useMemo(() => {
+    const map = {};
+    (items || []).forEach((k) => {
+      const key = k.date;
+      if (!key) return;
+      const grup = k.session_group_id;
+      const list = map[key] || (map[key] = []);
+      if (grup) {
+        const ada = list.find((x) => x.session_group_id === grup);
+        if (ada) {
+          if (String(k.start_time || "") < String(ada.start_time || "")) {
+            ada.start_time = k.start_time;
+            ada.end_time = k.end_time;
+          }
+          return;
+        }
+      }
+      list.push({ ...k });
+    });
+    Object.values(map).forEach((list) => list.sort(
+      (a, b) => String(a.start_time || "").localeCompare(String(b.start_time || ""))));
+    return map;
+  }, [items]);
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E7E3D8] p-4 mb-4" data-testid="calendar-month">
-      <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-[#5F6B63] mb-1">
+    <div className="mb-3 rounded-2xl border border-[#E7E3D8] bg-white p-2.5 sm:p-3" data-testid="calendar-month">
+      <div className="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[#5F6B63]">
         {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((h) => <div key={h} className="py-1">{h}</div>)}
       </div>
       <div className="grid grid-cols-7 gap-1">
         {cells.map((d, i) => {
           if (!d) return <div key={`e${i}`} />;
           const ymd = pad(d);
-          const count = daysWithEvent[ymd] || 0;
-          const active = dayFilter === ymd;
+          const list = byDate[ymd] || [];
+          const isToday = ymd === today;
           return (
             <button
               key={ymd}
               data-testid={`cal-day-${ymd}`}
-              onClick={() => onPick(active ? "" : ymd)}
-              className={`aspect-square rounded-xl flex flex-col items-center justify-center text-sm relative transition-colors ${
-                active ? "bg-[#14633F] text-white" : count ? "bg-[#E3F3EA] text-[#0E4E31] font-semibold hover:bg-[#E3F3EA]" : "text-[#5F6B63] hover:bg-[#F0EEE6]"
+              onClick={() => onPick(ymd)}
+              aria-label={`${d} ${MONTH_SHORT[month - 1]} ${year}, ${list.length} kegiatan`}
+              className={`flex min-h-[52px] flex-col items-stretch gap-0.5 rounded-lg border px-0.5 pb-1 pt-1 text-left transition-colors sm:min-h-[74px] ${
+                list.length
+                  ? "border-[#E7E3D8] bg-[#FBFCFA] hover:border-[#14633F]"
+                  : "border-transparent hover:bg-[#F6F4EE]"
               }`}
             >
-              {d}
-              {count > 0 && <span className={`mt-0.5 h-1.5 w-1.5 rounded-full ${active ? "bg-white" : "bg-[#14633F]"}`} />}
+              <span
+                className={`mx-auto flex h-5 w-5 items-center justify-center rounded-full text-[12px] leading-none sm:mx-0 ${
+                  isToday ? "bg-[#14633F] font-bold text-white" : "font-semibold text-[#14201A]"
+                }`}
+              >
+                {d}
+              </span>
+              {/* HP: titik penanda */}
+              {list.length > 0 && (
+                <span className="flex justify-center gap-0.5 sm:hidden">
+                  {list.slice(0, 3).map((k) => (
+                    <i key={k.id} className="h-1.5 w-1.5 rounded-full bg-[#14633F]" />
+                  ))}
+                </span>
+              )}
+              {/* Laptop: chip "jam judul" */}
+              {list.length > 0 && (
+                <span className="hidden w-full flex-col gap-0.5 sm:flex">
+                  {list.slice(0, 2).map((k) => {
+                    const selesai = phaseOf(k) === "selesai" || phaseGroup(k) === "terlaksana";
+                    return (
+                      <span
+                        key={k.id}
+                        title={`${k.name} · ${k.start_time}–${k.end_time}`}
+                        className={`block w-full truncate rounded px-1 py-0.5 text-[10.5px] font-semibold leading-tight ${
+                          selesai
+                            ? "bg-[#E3F3EA] text-[#0E4E31]"
+                            : "bg-[#E0EDFB] text-[#1D4F91]"
+                        }`}
+                      >
+                        {k.start_time} {k.session_label || k.name}
+                      </span>
+                    );
+                  })}
+                  {list.length > 2 && (
+                    <span className="px-1 text-[10px] font-bold text-[#5F6B63]">+{list.length - 2} lagi</span>
+                  )}
+                </span>
+              )}
             </button>
           );
         })}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p className="text-[11px] text-[#5F6B63]">
+          Total <b className="text-[#0E4E31]">{(items || []).length}</b> jadwal pada {MONTH_SHORT[month - 1]} {year}.
+        </p>
+        <button type="button" data-testid="calendar-today" onClick={onToday}
+          className="min-h-9 rounded-lg border border-[#E7E3D8] bg-white px-2.5 text-[11px] font-semibold text-[#0E4E31] hover:border-[#14633F]">
+          Hari ini
+        </button>
       </div>
     </div>
   );

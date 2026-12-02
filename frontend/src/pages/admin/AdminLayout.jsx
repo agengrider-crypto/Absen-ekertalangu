@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, CalendarDays, FileBarChart2, ScrollText,
   ShieldCheck, X, LogOut, MessagesSquare, Megaphone, UserCog, Layers,
   MonitorSmartphone, ListPlus, CopyCheck, ScanLine,
-  ClipboardList, HeartHandshake, LifeBuoy, CalendarClock, QrCode,
+  ClipboardList, HeartHandshake, LifeBuoy, QrCode,
   Calendar1,
   PanelLeftClose, PanelLeftOpen, Wrench, PlayCircle, BarChart3, LayoutGrid, Home,
   Activity, Link2, CalendarPlus, DatabaseBackup,
@@ -26,7 +26,6 @@ import TutorialVideoView from "@/components/TutorialVideoView";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
 // Setiap menu dimuat saat dibuka (code splitting) agar muat awal ringan.
-const KalenderView = lazy(() => import("./KalenderView"));
 const DashboardView = lazy(() => import("./DashboardView"));
 const Peserta = lazy(() => import("./Peserta"));
 const KartuNamaView = lazy(() => import("./KartuNamaView"));
@@ -76,7 +75,6 @@ const MENU = [
     group: "grup-kegiatan", label: "Kegiatan", icon: CalendarDays, roles: ["admin", "pengurus"],
     items: [
       { key: "kegiatan", label: "Daftar Kegiatan", icon: ClipboardList, roles: ["admin", "pengurus"] },
-      { key: "kalender", label: "Kalender Kegiatan", icon: CalendarClock, roles: ["admin", "pengurus"] },
       { key: "scan-presensi", label: "Scan Presensi", icon: ScanLine, roles: ["admin", "pengurus"] },
       { key: "pengumuman", label: "Pengumuman", icon: Megaphone, roles: ["admin", "pengurus"] },
     ],
@@ -132,7 +130,6 @@ const TRAIL_LABEL = {
   pendataan: "Pendataan",
   kelompok: "Kelompok Sambung",
   kegiatan: "Kegiatan",
-  kalender: "Kalender Kegiatan",
   "scan-presensi": "Scan Presensi",
   pengumuman: "Pengumuman",
   "laporan-peserta": "Laporan per Peserta",
@@ -156,7 +153,6 @@ const TRAIL_LABEL = {
 
 /** Menu induk untuk jejak tiga tingkat (mis. Kegiatan / Tambah Kegiatan). */
 const TRAIL_PARENT = {
-  kalender: "kegiatan",
   "scan-presensi": "kegiatan",
   pengumuman: "kegiatan",
   "kartu-nama": "peserta",
@@ -190,7 +186,7 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu }) {
   const sections = {
     dashboard: ["dashboard"],
     peserta: ["peserta", "kartu-nama", "peserta-bulk", "peserta-duplikat", "pendataan", "kelompok"],
-    kegiatan: ["kegiatan", "kalender", "scan-presensi", "pengumuman"],
+    kegiatan: ["kegiatan", "scan-presensi", "pengumuman"],
     rekap: ["laporan-peserta", "rekap-bulanan", "rekap-harian", "musyawarah", "pengaduan"],
   };
   const activeSection = Object.keys(sections).find((key) => sections[key].includes(active));
@@ -237,7 +233,7 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu }) {
   );
 }
 
-export default function AdminLayout({ user, role = "admin" }) {
+export default function AdminLayout({ user, role = "admin", alamatLamaKalender = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
@@ -247,8 +243,14 @@ export default function AdminLayout({ user, role = "admin" }) {
     if (params.has("laporanPesertaId")) return "laporan-peserta";
     const tab = params.get("tab");
     const valid = menu.flatMap((m) => (m.items ? m.items.map((i) => i.key) : [m.key]));
+    // Alamat lama "kalender" dialihkan ke Daftar Kegiatan tampilan kalender.
+    if (tab === "kalender" || alamatLamaKalender) return "kegiatan";
     return tab && valid.includes(tab) ? tab : "dashboard";
   });
+  // Alamat lama /area/admin/kalender → Daftar Kegiatan tampilan kalender.
+  const [kegiatanAwalKalender, setKegiatanAwalKalender] = useState(
+    () => alamatLamaKalender || new URLSearchParams(location.search).get("tab") === "kalender",
+  );
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [addPesertaRequest, setAddPesertaRequest] = useState(0);
@@ -268,7 +270,11 @@ export default function AdminLayout({ user, role = "admin" }) {
     const params = new URLSearchParams(location.search);
     const tab = params.get("tab");
     if (!tab) return;
-    if (allKeys.includes(tab)) setActive(tab);
+    if (tab === "kalender") {
+      // Alamat lama: buka Daftar Kegiatan dengan tampilan kalender.
+      setActive("kegiatan");
+      setKegiatanAwalKalender(true);
+    } else if (allKeys.includes(tab)) setActive(tab);
     params.delete("tab");
     const qs = params.toString();
     navigate(`${location.pathname}${qs ? `?${qs}` : ""}`, { replace: true });
@@ -424,18 +430,11 @@ export default function AdminLayout({ user, role = "admin" }) {
             <KegiatanView
               addRequest={addKegiatanRequest}
               initialDetailId={kegiatanIdToOpen}
+              initialView={kegiatanAwalKalender ? "calendar" : null}
+              onInitialViewHandled={() => setKegiatanAwalKalender(false)}
               onAddRequestHandled={() => setAddKegiatanRequest(0)}
               onInitialDetailHandled={() => setKegiatanIdToOpen(null)}
               onSubPageChange={setKegiatanSubPage}
-            />
-          )}
-          {active === "kalender" && (
-            <KalenderView
-              onOpenKegiatan={(id) => {
-                if (id) setKegiatanIdToOpen(id);
-                else setAddKegiatanRequest((request) => request + 1);
-                setActive("kegiatan");
-              }}
             />
           )}
           {active === "bantuan" && <BantuanView role={role} />}

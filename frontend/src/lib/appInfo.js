@@ -19,6 +19,23 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-02-kalender-terpadu",
+    date: "2026-12-02",
+    jenis: "fitur",
+    tujuan: "/area/admin/kegiatan",
+    title: "Kalender kegiatan terpadu di Daftar Kegiatan",
+    keterangan:
+      "Kalender kini ada di Daftar Kegiatan: kegiatan tampil di dalam kotak tanggal, dan klik tanggal membuka jendela berisi daftar kegiatan hari itu. Menu sidebar Kalender Kegiatan dihapus.",
+    items: [
+      "Kegiatan tampil di dalam kotak tanggal: chip jam + judul di laptop, titik penanda di HP.",
+      "Klik tanggal membuka jendela berisi jumlah kegiatan, kartu per kegiatan, tombol Absensi dan Detail dan edit.",
+      "Tombol Tambah kegiatan di tanggal ini selalu tersedia, termasuk tanggal kosong dan tanggal lewat.",
+      "Navigasi bulan dan tombol Hari ini tersedia.",
+      "Menu sidebar Kalender Kegiatan dihapus; alamat lama dialihkan ke Daftar Kegiatan tampilan kalender.",
+      "Pilih semua yang tampil hanya muncul di tampilan daftar.",
+    ],
+  },
+  {
     id: "2026-12-02-regu-undian-tab-pesan-anonim",
     date: "2026-12-02",
     jenis: "fitur",

@@ -4,6 +4,30 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 2 Desember 2026 (Kalender kegiatan terpadu di Daftar Kegiatan)
+
+- **Kalender di Daftar Kegiatan**: kegiatan tampil **di dalam kotak tanggal**. Laptop:
+  chip "jam judul" (hijau = Terlaksana/Selesai, biru = Akan datang), maksimal 2 lalu
+  "+n lagi", tinggi kotak ±74–86px. HP: titik penanda. Kegiatan bersesi digabung menjadi
+  satu label (jam sesi pertama).
+- **Daftar "Rincian" di bawah kalender dihapus** (memang tidak ada di versi ini; dipastikan
+  tidak muncul).
+- **Navigasi bulan** dan tombol **"Hari ini"** tersedia di bawah kalender.
+- **Klik tanggal membuka jendela bersama** (`kalender-hari-modal`): judul
+  "{Hari}, {tgl} {Bulan} {tahun}", subjudul "{n} kegiatan" atau "Belum ada kegiatan".
+  Tiap kegiatan satu kartu: label jenis, status, label sesi bila ada, judul, jam WITA,
+  tombol **Absensi** dan **Detail dan edit**. Tombol lebar
+  **"Tambah kegiatan di tanggal ini"** selalu tampil (tanggal kosong, lewat, maupun berisi).
+- **Menu sidebar "Kalender Kegiatan" dihapus**; `KalenderView.jsx` dihapus. Alamat lama
+  `/area/admin/kalender` (dan `?tab=kalender`) dialihkan ke Daftar Kegiatan dengan tampilan
+  kalender. Breadcrumb, pencarian menu, dan tautan "Coba Sekarang" ikut menyesuaikan.
+  Hak akses tidak berubah.
+- **"Pilih semua yang tampil"** untuk aksi massal hanya muncul di tampilan daftar.
+- Diuji: tanggal kosong, tanggal berisi 3 kegiatan, alamat lama `/area/admin/kalender`
+  membuka kalender, HP 390px (titik penanda) dan laptop 1280px (chip + "+1 lagi").
+
+---
+
 ## Pembaruan 2 Desember 2026 (Tab regu, nomor undian, tab HP tanpa geser, pesan anonim)
 
 - **Tab "Regu" dan "Nomor undian"** di Detail Kegiatan, hanya muncul bila fitur aktif pada

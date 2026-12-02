@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useNavigate, useParams, Navigate } from "react-router-dom";
+import { useNavigate, useParams, useLocation, Navigate } from "react-router-dom";
 import { ArrowLeft, Shield, Users, UserCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import ProfileMenu from "@/components/ProfileMenu";
@@ -18,6 +18,9 @@ export default function RoleArea() {
   const { role } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const location = useLocation();
+  // Alamat lama /area/<role>/kalender → Daftar Kegiatan tampilan kalender.
+  const alamatLamaKalender = /\/kalender\/?$/.test(location.pathname);
 
   useEffect(() => {
     if (canOpenRole(user, role)) setActiveRole(role);
@@ -30,7 +33,7 @@ export default function RoleArea() {
 
   // Admin & Pengurus: full-screen panel with sidebar navigation
   if (role === "admin" || role === "pengurus") {
-    return <AdminLayout user={user} role={role} />;
+    return <AdminLayout user={user} role={role} alamatLamaKalender={alamatLamaKalender} />;
   }
 
   // Peserta: mobile-first area with bottom navigation

@@ -184,6 +184,8 @@ function AppRoutes() {
         <Route path="/absen-kode" element={<KodeAbsen />} />
         <Route path="/roles" element={<Protected><RoleDashboard /></Protected>} />
         <Route path="/area/:role" element={<Protected><RoleArea /></Protected>} />
+        {/* Alamat lama Kalender Kegiatan → Daftar Kegiatan tampilan kalender. */}
+        <Route path="/area/:role/kalender" element={<Protected><RoleArea /></Protected>} />
         <Route path="/pemeliharaan" element={<Maintenance />} />
         <Route path="/maintenance" element={<Maintenance />} />
         <Route path="*" element={<Navigate to="/roles" replace />} />
