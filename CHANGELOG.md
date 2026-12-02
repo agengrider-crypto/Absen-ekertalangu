@@ -4,6 +4,30 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 2 Desember 2026 (Wizard tambah/edit kegiatan + fitur tambahan)
+
+- **Wizard 4 langkah** (Dasar, Jadwal, Peserta, Tinjau) dengan header "Langkah n dari 4"
+  dan garis progres tipis. Tombol langkah lama (grid 4 tombol) diganti header ringkas.
+- **HP**: layar penuh (header & footer tetap, isi menggulir), input minimal 44px dan font
+  16px. **Laptop**: lebar ±520px.
+- **Fitur tambahan** (saklar, default mati) di langkah Peserta:
+  1. **Pembagian regu** — jumlah regu 2–12 (default 4), "Pisahkan putra dan putri" default hidup.
+  2. **Nomor undian** — "Pisahkan putra dan putri" default hidup.
+  3. **Kesan dan pesan** — "Sembunyikan nama pengirim" default mati.
+  Bagian "Pengaturan lanjutan" dan "Fitur tambahan" bisa dilipat dan otomatis terbuka bila
+  nilainya bukan default.
+- **Tinjau**: ringkasan otomatis (termasuk ringkasan fitur tambahan), **tanpa kotak centang**.
+  Tombol "Simpan kegiatan" selalu aktif, hanya menyimpan saat ditekan, dan nonaktif saat
+  menyimpan. Enter di langkah lain tidak menyimpan.
+- **Backend**: `KegiatanInput`/`KegiatanUpdate` menerima `fitur_regu`, `fitur_regu_jumlah`
+  (dibatasi 2–12), `fitur_regu_pisah_jk`, `fitur_undian`, `fitur_undian_pisah_jk`,
+  `fitur_kesan_sembunyikan_nama`; `serialize_kegiatan` mengembalikannya dengan nilai default
+  aman untuk kegiatan lama.
+- Diuji: wizard tambah kegiatan (Langkah 1→4), saklar regu menyimpan `fitur_regu=true`,
+  `fitur_regu_jumlah=4`, `fitur_regu_pisah_jk=true`; simpan tanpa centang berhasil.
+
+---
+
 ## Pembaruan 2 Desember 2026 (Pendaftaran: jenis kelamin + acak grup)
 
 - **Jalur "Buka kegiatan / Buat kegiatan berabsen" dihapus dari UI** (tombol di detail

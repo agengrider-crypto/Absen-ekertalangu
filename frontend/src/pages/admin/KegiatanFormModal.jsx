@@ -155,6 +155,21 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
     return "semua";
   });
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // Fitur tambahan (saklar, default mati). Otomatis terbuka bila nilainya bukan default.
+  const [fitur, setFitur] = useState({
+    regu: Boolean(initial?.fitur_regu),
+    regu_jumlah: initial?.fitur_regu_jumlah || 4,
+    regu_pisah_jk: initial?.fitur_regu_pisah_jk !== false,
+    undian: Boolean(initial?.fitur_undian),
+    undian_pisah_jk: initial?.fitur_undian_pisah_jk !== false,
+    kesan_sembunyikan_nama: Boolean(initial?.fitur_kesan_sembunyikan_nama),
+  });
+  const fiturNonDefault = fitur.regu || fitur.undian || fitur.kesan_sembunyikan_nama;
+  const [fiturOpen, setFiturOpen] = useState(fiturNonDefault);
+  const setFiturField = (key, value) => {
+    setReviewConfirmed(false);
+    setFitur((p) => ({ ...p, [key]: value }));
+  };
   const [allPeserta, setAllPeserta] = useState([]);
   // Daftar nama yang dikecualikan dari kewajiban absen (pengajar).
   const [pengajarIds, setPengajarIds] = useState(initial?.pengajar_dikecualikan_ids || []);
@@ -395,10 +410,6 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
       toast.info("Tinjau semua informasi terlebih dahulu sebelum menyimpan.");
       return;
     }
-    if (!reviewConfirmed) {
-      toast.error("Centang konfirmasi setelah memastikan data kegiatan sudah benar.");
-      return;
-    }
     for (let currentStep = 0; currentStep <= 2; currentStep += 1) {
       if (!validateStep(currentStep)) {
         setStep(currentStep);
@@ -423,6 +434,12 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
           participant_ids,
           attendance_participant_ids: requiredParticipants,
           pengajar_dikecualikan_ids: f.pengajar_tidak_wajib ? pengajarIds : [],
+          fitur_regu: fitur.regu,
+          fitur_regu_jumlah: Number(fitur.regu_jumlah) || 4,
+          fitur_regu_pisah_jk: fitur.regu_pisah_jk,
+          fitur_undian: fitur.undian,
+          fitur_undian_pisah_jk: fitur.undian_pisah_jk,
+          fitur_kesan_sembunyikan_nama: fitur.kesan_sembunyikan_nama,
         });
         toast.success("Kegiatan diperbarui.");
       } else {
@@ -433,6 +450,12 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
           participant_ids,
           attendance_participant_ids: multi ? null : requiredParticipants,
           pengajar_dikecualikan_ids: f.pengajar_tidak_wajib ? pengajarIds : [],
+          fitur_regu: fitur.regu,
+          fitur_regu_jumlah: Number(fitur.regu_jumlah) || 4,
+          fitur_regu_pisah_jk: fitur.regu_pisah_jk,
+          fitur_undian: fitur.undian,
+          fitur_undian_pisah_jk: fitur.undian_pisah_jk,
+          fitur_kesan_sembunyikan_nama: fitur.kesan_sembunyikan_nama,
           sessions: multi ? sessions.map(({ participant_ids: sessionParticipants, ...session }) => ({
             ...session,
             ...(sessionParticipants?.length ? { participant_ids: sessionParticipants } : {}),
@@ -457,7 +480,8 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
       subtitle={editing ? "Ubah jadwal, pengajar, dan penyaringan peserta." : "Isi jadwal pengajian lalu atur siapa saja pesertanya."}
       testid={editing ? "modal-edit-kegiatan" : "modal-add-kegiatan"}
       closeTestId="kegiatan-form-close"
-      maxWidth={960}
+      maxWidth={520}
+      fullScreenMobile
       bodyClassName="bg-[#F6F4EE] p-0"
       footer={(
         <div className="flex gap-2">
@@ -478,7 +502,7 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
               Lanjut
             </button>
           ) : (
-          <button form="kegiatan-form" type="submit" data-testid="button-submit-kegiatan" disabled={saving || !reviewConfirmed}
+          <button form="kegiatan-form" type="submit" data-testid="button-submit-kegiatan" disabled={saving}
             className="flex-1 h-12 rounded-xl bg-[#0B6B52] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60">
             {saving ? <Loader2 className="animate-spin" size={18} /> : editing ? <Save size={18} /> : <Plus size={18} />}
             {editing ? "Simpan Perubahan" : "Simpan Kegiatan"}
@@ -487,17 +511,19 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
         </div>
       )}
     >
-        <div className="grid grid-cols-4 gap-1 border-b border-[#E7E3D8] bg-white px-4 pb-3 pt-3 sm:px-5">
-          {["Kegiatan", "Jadwal", "Peserta", "Tinjau"].map((label, index) => (
-            <button key={label} type="button" onClick={() => index <= step && setStep(index)}
-              aria-current={step === index ? "step" : undefined}
-              data-testid={`${ACTIVITIES.wizardStepPrefix}-${index + 1}`}
-              className={`min-h-11 rounded-lg px-1 text-xs font-semibold sm:text-sm ${
-                step >= index ? "bg-[#14633F] text-white" : "bg-[#E7E3D8] text-[#5F6B63]"
-              }`}>
-              <span className="mr-1">{index + 1}.</span>{label}
-            </button>
-          ))}
+        <div className="border-b border-[#E7E3D8] bg-white px-4 pb-3 pt-3 sm:px-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-[#14201A]" data-testid="kegiatan-form-step-label">
+              Langkah {step + 1} dari 4
+            </p>
+            <p className="text-xs font-semibold text-[#5F6B63]">
+              {["Dasar", "Jadwal", "Peserta", "Tinjau"][step]}
+            </p>
+          </div>
+          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[#E7E3D8]" aria-hidden="true">
+            <div className="h-full rounded-full bg-[#14633F] transition-all motion-reduce:transition-none"
+              style={{ width: `${((step + 1) / 4) * 100}%` }} />
+          </div>
         </div>
 
         {/* Body */}
@@ -914,6 +940,107 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                   </div>
                 )}
               </div>
+
+              {/* Fitur tambahan — saklar, default mati. */}
+              <div className="rounded-2xl border border-[#E7E3D8] bg-[#F6F4EE]" data-testid="keg-fitur-group">
+                <button type="button" data-testid="keg-fitur-toggle"
+                  aria-expanded={fiturOpen}
+                  onClick={() => setFiturOpen((v) => !v)}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 text-sm font-bold text-[#0E4E31]">
+                  <span className="inline-flex items-center gap-2"><Layers size={15} /> Fitur tambahan</span>
+                  <ChevronDown size={16} className={`transition-transform motion-reduce:transition-none ${fiturOpen ? "rotate-180" : ""}`} />
+                </button>
+                {fiturOpen && (
+                  <div className="space-y-3 border-t border-[#E7E3D8] p-3.5">
+                    <div className="rounded-xl border border-[#E7E3D8] bg-white p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-[#14201A]">Pembagian regu</div>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-[#5F6B63]">
+                            Peserta yang hadir otomatis masuk regu terkecil.
+                          </p>
+                        </div>
+                        <button type="button" role="switch" data-testid="keg-fitur-regu"
+                          aria-checked={fitur.regu} aria-label="Pembagian regu"
+                          onClick={() => setFiturField("regu", !fitur.regu)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none ${fitur.regu ? "bg-[#14633F]" : "bg-[#D9D4C5]"}`}>
+                          <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform motion-reduce:transition-none ${fitur.regu ? "translate-x-5" : "translate-x-0.5"}`} />
+                        </button>
+                      </div>
+                      {fitur.regu && (
+                        <div className="mt-3 space-y-2 border-t border-[#E7E3D8] pt-3">
+                          <label className="flex items-center justify-between gap-2 text-sm font-semibold text-[#14201A]">
+                            Jumlah regu
+                            <select data-testid="keg-fitur-regu-jumlah" value={fitur.regu_jumlah}
+                              onChange={(e) => setFiturField("regu_jumlah", Number(e.target.value))}
+                              className="h-10 rounded-lg border border-[#8A948D] bg-white px-2 text-sm">
+                              {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
+                                <option key={n} value={n}>{n} regu</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="flex items-center justify-between gap-2 text-sm font-semibold text-[#14201A]">
+                            Pisahkan putra dan putri
+                            <input type="checkbox" data-testid="keg-fitur-regu-pisah"
+                              checked={fitur.regu_pisah_jk}
+                              onChange={(e) => setFiturField("regu_pisah_jk", e.target.checked)}
+                              className="h-5 w-5 accent-[#14633F]" />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border border-[#E7E3D8] bg-white p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-[#14201A]">Nomor undian</div>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-[#5F6B63]">
+                            Nomor acak yang belum terpakai untuk peserta yang hadir.
+                          </p>
+                        </div>
+                        <button type="button" role="switch" data-testid="keg-fitur-undian"
+                          aria-checked={fitur.undian} aria-label="Nomor undian"
+                          onClick={() => setFiturField("undian", !fitur.undian)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none ${fitur.undian ? "bg-[#14633F]" : "bg-[#D9D4C5]"}`}>
+                          <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform motion-reduce:transition-none ${fitur.undian ? "translate-x-5" : "translate-x-0.5"}`} />
+                        </button>
+                      </div>
+                      {fitur.undian && (
+                        <label className="mt-3 flex items-center justify-between gap-2 border-t border-[#E7E3D8] pt-3 text-sm font-semibold text-[#14201A]">
+                          Pisahkan putra dan putri
+                          <input type="checkbox" data-testid="keg-fitur-undian-pisah"
+                            checked={fitur.undian_pisah_jk}
+                            onChange={(e) => setFiturField("undian_pisah_jk", e.target.checked)}
+                            className="h-5 w-5 accent-[#14633F]" />
+                        </label>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border border-[#E7E3D8] bg-white p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-[#14201A]">Kesan dan pesan</div>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-[#5F6B63]">
+                            Peserta bisa mengirim kesan dan pesan setelah kegiatan.
+                          </p>
+                        </div>
+                        <button type="button" role="switch" data-testid="keg-fitur-kesan"
+                          aria-checked={fitur.kesan_sembunyikan_nama} aria-label="Kesan dan pesan"
+                          onClick={() => setFiturField("kesan_sembunyikan_nama", !fitur.kesan_sembunyikan_nama)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none ${fitur.kesan_sembunyikan_nama ? "bg-[#14633F]" : "bg-[#D9D4C5]"}`}>
+                          <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform motion-reduce:transition-none ${fitur.kesan_sembunyikan_nama ? "translate-x-5" : "translate-x-0.5"}`} />
+                        </button>
+                      </div>
+                      {fitur.kesan_sembunyikan_nama && (
+                        <p className="mt-2 rounded-lg bg-[#FBF1D6] px-2.5 py-2 text-[11px] text-[#6B4500]">
+                          Nama pengirim disembunyikan dari semua peran. Hanya Administrator yang
+                          bisa melihatnya lewat tombol "Lihat pengirim".
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </Section>}
 
@@ -934,6 +1061,11 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                 <ReviewItem label="Peserta" value={pickMode ? `${participants.length} peserta dipilih` : `${jumlahPeserta} peserta`} />
                 <ReviewItem label="Pengulangan" value={!editing && Number(f.recurring_months)
                   ? `Bulanan, ${f.recurring_months} jadwal` : "Tidak berulang"} />
+                <ReviewItem label="Fitur tambahan" value={[
+                  fitur.regu ? `Regu ${fitur.regu_jumlah}${fitur.regu_pisah_jk ? " (putra/putri terpisah)" : ""}` : null,
+                  fitur.undian ? `Nomor undian${fitur.undian_pisah_jk ? " (putra/putri terpisah)" : ""}` : null,
+                  fitur.kesan_sembunyikan_nama ? "Kesan & pesan (nama disembunyikan)" : null,
+                ].filter(Boolean).join(" · ") || "Tidak ada"} />
               </dl>
               {f.pengajar_tidak_wajib && (
                 <p className="mt-3 rounded-xl bg-[#FBF1D6] px-3 py-2 text-sm text-[#6B4500]" data-testid="review-pengajar">
@@ -943,12 +1075,6 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
               <p className="mt-4 rounded-xl bg-[#E3F3EA] p-3 text-sm text-[#0E4E31]">
                 Periksa kembali semua informasi. Data belum disimpan sampai tombol Simpan ditekan.
               </p>
-              <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border-2 border-[#E7E3D8] bg-white px-3 py-2 text-sm font-semibold text-[#14201A]">
-                <input type="checkbox" data-testid={ACTIVITIES.reviewConfirm} checked={reviewConfirmed}
-                  onChange={(event) => setReviewConfirmed(event.target.checked)}
-                  className="h-5 w-5 accent-[#14633F]" />
-                Saya sudah memeriksa informasi kegiatan.
-              </label>
             </Section>
           )}
         </form>

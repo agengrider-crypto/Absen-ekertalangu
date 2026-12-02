@@ -2485,6 +2485,13 @@ class KegiatanInput(BaseModel):
     pengajar_tidak_wajib: bool = False
     # Daftar nama (id peserta) yang dikecualikan dari kewajiban absen.
     pengajar_dikecualikan_ids: List[str] = []
+    # Fitur tambahan (saklar, default mati).
+    fitur_regu: bool = False
+    fitur_regu_jumlah: int = 4
+    fitur_regu_pisah_jk: bool = True
+    fitur_undian: bool = False
+    fitur_undian_pisah_jk: bool = True
+    fitur_kesan_sembunyikan_nama: bool = False
 
 
 class KegiatanUpdate(BaseModel):
@@ -2506,6 +2513,12 @@ class KegiatanUpdate(BaseModel):
     session_label: Optional[str] = None
     pengajar_tidak_wajib: Optional[bool] = None
     pengajar_dikecualikan_ids: Optional[List[str]] = None
+    fitur_regu: Optional[bool] = None
+    fitur_regu_jumlah: Optional[int] = None
+    fitur_regu_pisah_jk: Optional[bool] = None
+    fitur_undian: Optional[bool] = None
+    fitur_undian_pisah_jk: Optional[bool] = None
+    fitur_kesan_sembunyikan_nama: Optional[bool] = None
 
 
 class AbsenInput(BaseModel):
@@ -2590,6 +2603,13 @@ def serialize_kegiatan(k: dict, counts: Optional[dict] = None,
         "phase": kegiatan_phase(k),
         # Kegiatan yang dibuat dari pendaftaran: sumber & jumlah pendaftar Ikut.
         "dari_pendaftaran": k.get("dari_pendaftaran"),
+        # Fitur tambahan (saklar per kegiatan).
+        "fitur_regu": bool(k.get("fitur_regu", False)),
+        "fitur_regu_jumlah": int(k.get("fitur_regu_jumlah") or 4),
+        "fitur_regu_pisah_jk": bool(k.get("fitur_regu_pisah_jk", True)),
+        "fitur_undian": bool(k.get("fitur_undian", False)),
+        "fitur_undian_pisah_jk": bool(k.get("fitur_undian_pisah_jk", True)),
+        "fitur_kesan_sembunyikan_nama": bool(k.get("fitur_kesan_sembunyikan_nama", False)),
         "created_at": k.get("created_at"),
     }
     if counts is not None:
@@ -3218,6 +3238,13 @@ async def create_kegiatan(body: KegiatanInput, admin: dict = Depends(require_sta
                 "pengajar_dikecualikan_ids": list(dict.fromkeys(
                     str(pid).strip() for pid in (body.pengajar_dikecualikan_ids or [])
                     if str(pid).strip())),
+                # Fitur tambahan (saklar per kegiatan).
+                "fitur_regu": bool(body.fitur_regu),
+                "fitur_regu_jumlah": max(2, min(12, int(body.fitur_regu_jumlah or 4))),
+                "fitur_regu_pisah_jk": bool(body.fitur_regu_pisah_jk),
+                "fitur_undian": bool(body.fitur_undian),
+                "fitur_undian_pisah_jk": bool(body.fitur_undian_pisah_jk),
+                "fitur_kesan_sembunyikan_nama": bool(body.fitur_kesan_sembunyikan_nama),
                 "share_token": None,
                 "share_expires_at": None,
                 "absen_token": None,
@@ -3335,6 +3362,14 @@ async def update_kegiatan(kegiatan_id: str, body: KegiatanUpdate, admin: dict = 
         updates["pengajar_dikecualikan_ids"] = list(dict.fromkeys(
             str(pid).strip() for pid in body.pengajar_dikecualikan_ids
             if str(pid).strip()))
+    # Fitur tambahan (saklar per kegiatan).
+    for field in ["fitur_regu", "fitur_regu_pisah_jk", "fitur_undian",
+                  "fitur_undian_pisah_jk", "fitur_kesan_sembunyikan_nama"]:
+        val = getattr(body, field)
+        if val is not None:
+            updates[field] = bool(val)
+    if body.fitur_regu_jumlah is not None:
+        updates["fitur_regu_jumlah"] = max(2, min(12, int(body.fitur_regu_jumlah)))
     if body.participant_ids is not None:
         seen = []
         for pid in body.participant_ids:

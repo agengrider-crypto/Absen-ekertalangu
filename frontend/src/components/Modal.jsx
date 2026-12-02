@@ -32,6 +32,7 @@ export default function Modal({
   centerOnMobile = false,
   overlayClassName = "",
   compactHeader = false,
+  fullScreenMobile = false,
 }) {
   const panelRef = useRef(null);
   const restoreRef = useRef(null);
@@ -91,7 +92,9 @@ export default function Modal({
   const content = (
     <div
       className={`fixed inset-0 flex justify-center ${
-        tengahHp ? "items-center p-4 sm:p-6" : "items-end sm:items-center sm:p-4"
+        fullScreenMobile
+          ? "items-stretch p-0 sm:items-center sm:p-4"
+          : tengahHp ? "items-center p-4 sm:p-6" : "items-end sm:items-center sm:p-4"
       } ${overlayClassName}`}
       style={{ zIndex }}
       data-testid={`${testid}-overlay`}
@@ -112,11 +115,14 @@ export default function Modal({
         tabIndex={-1}
         data-testid={testid}
         className={`relative flex w-full flex-col overflow-hidden bg-white shadow-[0_24px_64px_-16px_rgba(17,17,17,0.35)] outline-none ${
-          tengahHp ? "rounded-[24px]" : "rounded-t-[24px] sm:rounded-[24px]"
+          fullScreenMobile
+            ? "rounded-none sm:rounded-[24px]"
+            : tengahHp ? "rounded-[24px]" : "rounded-t-[24px] sm:rounded-[24px]"
         } ${className}`}
         style={{
           maxWidth: `min(${lebar}px, 100%)`,
-          maxHeight,
+          maxHeight: fullScreenMobile ? undefined : maxHeight,
+          height: fullScreenMobile ? "100%" : undefined,
           paddingBottom: "env(safe-area-inset-bottom)",
         }}
       >

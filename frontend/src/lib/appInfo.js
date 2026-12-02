@@ -19,6 +19,21 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-02-wizard-kegiatan",
+    date: "2026-12-02",
+    jenis: "fitur",
+    tujuan: "/area/admin/kegiatan",
+    title: "Wizard tambah/edit kegiatan dan fitur tambahan",
+    keterangan:
+      "Form kegiatan kini berupa wizard 4 langkah (Dasar, Jadwal, Peserta, Tinjau) dengan garis progres. Ada bagian Fitur tambahan: pembagian regu, nomor undian, dan kesan & pesan.",
+    items: [
+      "Wizard 4 langkah dengan garis progres tipis; HP layar penuh, laptop ±520px.",
+      "Fitur tambahan: pembagian regu (2–12), nomor undian, kesan & pesan.",
+      "Bagian Pengaturan lanjutan dan Fitur tambahan bisa dilipat, otomatis terbuka bila bukan default.",
+      "Tinjau tanpa kotak centang; tombol Simpan selalu aktif dan hanya menyimpan saat ditekan.",
+    ],
+  },
+  {
     id: "2026-12-02-pendaftaran-jenis-kelamin-grup",
     date: "2026-12-02",
     jenis: "fitur",
