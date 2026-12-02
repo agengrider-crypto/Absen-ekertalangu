@@ -4,6 +4,23 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 3 Desember 2026 (Langkah Tinjau tidak menyimpan otomatis)
+
+- **Penyebab**: tombol "Lanjut" dan "Simpan kegiatan" berada pada posisi tree React yang
+  sama di footer. Saat `step` berubah 2→3, React memakai ulang elemen DOM yang sama dan
+  mengubah `type` dari `button` menjadi `submit` + menambah `form="kegiatan-form"`. Klik
+  yang sama (mousedown pada Lanjut, click setelah re-render) jatuh pada elemen yang sudah
+  menjadi submit sehingga `onSubmit` berjalan dan kegiatan tersimpan.
+- **Perbaikan**: tombol Lanjut (`key="wizard-lanjut"`) dan Simpan (`key="wizard-simpan"`)
+  kini dua elemen berbeda; Simpan bertipe `button` dengan `onClick`, bukan `submit`.
+  `onSubmit` form hanya `preventDefault()` sehingga Enter di langkah mana pun tidak
+  menyimpan. Ketukan Simpan diabaikan 800 ms setelah masuk langkah Tinjau, dan Simpan
+  nonaktif selama proses berjalan (mencegah simpan ganda). Ringkasan Tinjau tetap daftar
+  otomatis tanpa kotak centang.
+- Label tombol memakai sentence case: "Simpan kegiatan" / "Simpan perubahan".
+
+---
+
 ## Pembaruan 2 Desember 2026 (Absen satu kali untuk kegiatan bersesi)
 
 - **"Peserta wajib sesi ini" dihapus dari UI** formulir kegiatan. Data lama

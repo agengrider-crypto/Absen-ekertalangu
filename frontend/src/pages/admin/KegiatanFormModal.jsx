@@ -1,5 +1,5 @@
 // FASE 18 — Form Tambah/Edit Kegiatan: tampilan baru (modal berlapis, nyaman di HP & PC).
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import {
   Plus, Loader2, Layers, Trash2, SlidersHorizontal, AlertTriangle,
   CalendarDays, Info, Users, ListChecks, Save, ChevronDown,
@@ -196,6 +196,8 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
       ]
   ));
   const [saving, setSaving] = useState(false);
+  const [simpanTerkunci, setSimpanTerkunci] = useState(false);
+  const kunciSimpanRef = useRef(null);
   const [step, setStep] = useState(0);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const teacherSuggestions = useMemo(() => uniqueSuggestions(suggestions, ["teacher"]), [suggestions]);
@@ -401,11 +403,23 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
   };
 
   const nextStep = () => {
-    if (validateStep(step)) setStep((current) => Math.min(current + 1, 3));
+    if (validateStep(step)) {
+      const next = Math.min(step + 1, 3);
+      setStep(next);
+      // Abaikan ketukan "Simpan" selama 800 ms setelah masuk langkah Tinjau
+      // (klik ganda / klik yang sama tidak boleh menyimpan).
+      if (next === 3) {
+        setSimpanTerkunci(true);
+        clearTimeout(kunciSimpanRef.current);
+        kunciSimpanRef.current = setTimeout(() => setSimpanTerkunci(false), 800);
+      }
+    }
   };
 
-  const submit = async (e) => {
-    e.preventDefault();
+  // Simpan HANYA dari klik pengguna pada tombol "Simpan kegiatan".
+  // Tidak lewat submit form, Enter, auto-lanjut, timer, atau efek.
+  const simpan = async () => {
+    if (saving || simpanTerkunci) return;
     if (step !== 3) {
       toast.info("Tinjau semua informasi terlebih dahulu sebelum menyimpan.");
       return;
@@ -473,6 +487,9 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
     } finally { setSaving(false); }
   };
 
+  // Bersihkan timer kunci simpan saat komponen ditutup.
+  useEffect(() => () => clearTimeout(kunciSimpanRef.current), []);
+
   return (
     <Modal
       onClose={mintaTutup}
@@ -497,16 +514,17 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
             {step === 0 ? "Batal" : "Kembali"}
           </button>
           {step < 3 ? (
-            <button type="button" onClick={nextStep} data-testid={ACTIVITIES.wizardNext}
+            <button key="wizard-lanjut" type="button" onClick={nextStep} data-testid={ACTIVITIES.wizardNext}
               className="flex-1 h-12 rounded-xl bg-[#0B6B52] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31]">
               Lanjut
             </button>
           ) : (
-          <button form="kegiatan-form" type="submit" data-testid="button-submit-kegiatan" disabled={saving}
-            className="flex-1 h-12 rounded-xl bg-[#0B6B52] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60">
-            {saving ? <Loader2 className="animate-spin" size={18} /> : editing ? <Save size={18} /> : <Plus size={18} />}
-            {editing ? "Simpan Perubahan" : "Simpan Kegiatan"}
-          </button>
+            <button key="wizard-simpan" type="button" onClick={simpan}
+              data-testid="button-submit-kegiatan" disabled={saving || simpanTerkunci}
+              className="flex-1 h-12 rounded-xl bg-[#0B6B52] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60">
+              {saving ? <Loader2 className="animate-spin" size={18} /> : editing ? <Save size={18} /> : <Plus size={18} />}
+              {editing ? "Simpan perubahan" : "Simpan kegiatan"}
+            </button>
           )}
         </div>
       )}
@@ -527,7 +545,7 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
         </div>
 
         {/* Body */}
-        <form id="kegiatan-form" noValidate onSubmit={submit} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
+        <form id="kegiatan-form" noValidate onSubmit={(e) => e.preventDefault()} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
           {!editing && salinDari && (
             <p className="mb-3 text-[11px] text-[#5F6B63]" data-testid="kegiatan-salin-note">
               Disalin dari {salinDari.name}

@@ -19,6 +19,21 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-03-tinjau-tidak-menyimpan-otomatis",
+    date: "2026-12-03",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Langkah Tinjau tidak lagi menyimpan otomatis",
+    keterangan:
+      "Kegiatan hanya tersimpan setelah tombol Simpan kegiatan diketuk. Masuk ke langkah Tinjau tidak lagi menyimpan, dan ketukan cepat setelahnya diabaikan.",
+    items: [
+      "Tombol Lanjut dan Simpan kegiatan kini dua elemen terpisah.",
+      "Ketukan Simpan diabaikan selama 800 ms setelah masuk langkah Tinjau.",
+      "Enter di langkah mana pun tidak menyimpan.",
+      "Simpan nonaktif setelah diketuk sampai selesai (mencegah simpan ganda).",
+    ],
+  },
+  {
     id: "2026-12-02-absen-satu-kali-sesi",
     date: "2026-12-02",
     jenis: "perbaikan",
