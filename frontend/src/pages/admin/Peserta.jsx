@@ -3,7 +3,7 @@ import {
   Users, Search, Loader2, UserPlus, Trash2, X, Eye, AlertTriangle,
   ClipboardList, CalendarDays, Heart, Printer, QrCode, CheckCircle2, ChevronLeft, ChevronRight,
   MoreHorizontal, User as UserIcon, History, SlidersHorizontal, GraduationCap, Clock,
-  Link2, RefreshCw, Power,
+  Link2, RefreshCw, Power, CheckSquare,
 } from "lucide-react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
@@ -13,6 +13,8 @@ import { DateField } from "@/components/DateField";
 import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
 import ListFab, { ListPagination } from "@/components/ListFab";
+import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import PesertaDetailModal from "./PesertaDetailModal";
 import { genderLabel, statusBadge, MARITAL_OPTIONS, potensiGenerus, isGenerus, isGenerusKategori, kategoriPeserta, jenjangEfektif, jenjangLabel, umurPerJuli, golonganPeserta } from "./adminUtils";
 
@@ -93,6 +95,11 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
   const [showStatusFilter, setShowStatusFilter] = useState(false);
   const roleTabRefs = useRef({});
   const [roleFilter, setRoleFilter] = useState("all");
+  // Bar melayang (HP): filter lewat jendela bersama + menu aksi.
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [drafStatus, setDrafStatus] = useState("all");
+  const [aksiBarOpen, setAksiBarOpen] = useState(false);
+  const layarLebar = useMediaQuery("(min-width: 1024px)");
   const [selected, setSelected] = useState(new Set());
   const [detailId, setDetailId] = useState(null);
   const [pilihMode, setPilihMode] = useState(false);
@@ -319,7 +326,7 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
         })}
       </div>
 
-      <div className="mb-4 flex items-center gap-2">
+      <div className="mb-4 hidden items-center gap-2 lg:flex">
         <div className="relative min-w-0 flex-1">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
           <input
@@ -559,7 +566,70 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
         )}
       </div>
 
-      <ListFab onAdd={() => setModal("add")} addLabel="Tambah Peserta" />
+      {layarLebar && <ListFab onAdd={() => setModal("add")} addLabel="Tambah Peserta" />}
+
+      <BarAksiMelayang
+        testid="peserta-bar"
+        cari={{ nilai: q, onChange: setQ, placeholder: "Cari peserta" }}
+        filter={{
+          aktif: statusFilter !== "all",
+          onBuka: () => { setDrafStatus(statusFilter); setFilterBarOpen(true); },
+        }}
+        tambah={{ onClick: () => setModal("add"), label: "Tambah peserta" }}
+        halaman={{
+          page: safePage,
+          pageCount,
+          onPrev: () => { setPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); },
+          onNext: () => { setPage((p) => Math.min(pageCount, p + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); },
+        }}
+        aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
+      />
+
+      <FilterBarModal
+        open={filterBarOpen}
+        onClose={() => setFilterBarOpen(false)}
+        onReset={() => setDrafStatus("all")}
+        onApply={() => { setStatusFilter(drafStatus); setFilterBarOpen(false); }}
+        testid="peserta-filter-bar"
+      >
+        <div className="flex flex-wrap gap-1.5" data-testid="peserta-filter-bar-status">
+          {[
+            { key: "all", label: "Semua" },
+            { key: "active", label: "Aktif" },
+            { key: "nonaktif", label: "Nonaktif" },
+          ].map((f) => {
+            const on = drafStatus === f.key;
+            return (
+              <button key={f.key} type="button" onClick={() => setDrafStatus(f.key)}
+                aria-pressed={on}
+                data-testid={`peserta-filter-bar-status-${f.key}`}
+                className={`inline-flex h-10 items-center rounded-full px-3 text-xs font-semibold ${
+                  on ? "border-2 border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border border-[#D9D4C5] bg-white text-[#5F6B63]"
+                }`}>
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+      </FilterBarModal>
+
+      {aksiBarOpen && (
+        <ActionModal
+          testid="peserta-bar-aksi"
+          title="Aksi"
+          onClose={() => setAksiBarOpen(false)}
+          actions={[
+            {
+              key: "pilih", testid: "peserta-bar-aksi-pilih",
+              label: pilihMode ? "Batal pilih" : "Pilih beberapa peserta",
+              icon: CheckSquare,
+              onClick: () => { setPilihMode((v) => !v); setSelected(new Set()); },
+            },
+            { key: "refresh", testid: "peserta-bar-aksi-refresh", label: "Segarkan", icon: RefreshCw,
+              onClick: () => load() },
+          ]}
+        />
+      )}
       {detailId && (
         <PesertaDetailModal
           userId={detailId}
@@ -929,6 +999,10 @@ export function NameTagView({ users, kelompok, cetak = {}, kartuTautan = {}, onP
   const [printError, setPrintError] = useState("");
   const [printing, setPrinting] = useState(false);
   const [gantiTautan, setGantiTautan] = useState(null);
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [drafGroup, setDrafGroup] = useState("all");
+  const [drafStatus, setDrafStatus] = useState("all");
+  const [drafCetak, setDrafCetak] = useState("all");
   const toolbarRef = useRef(null);
 
   // Bar bawah hanya tampil saat toolbar atas tidak terlihat di layar.
@@ -1086,7 +1160,7 @@ export function NameTagView({ users, kelompok, cetak = {}, kartuTautan = {}, onP
           QR di kartu ini permanen dan dipakai presensi lewat scan di kegiatan, untuk peserta yang tidak memakai HP.
           Peserta yang memakai HP tetap memakai QR berputar dari menu peserta.
         </div>
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_170px_160px]">
+        <div className="hidden gap-3 lg:grid sm:grid-cols-[minmax(0,1fr)_180px_170px_160px]">
           <label className="relative">
             <span className="sr-only">Cari nama peserta</span>
             <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
@@ -1371,6 +1445,63 @@ export function NameTagView({ users, kelompok, cetak = {}, kartuTautan = {}, onP
           Ganti tautan kartu {gantiTautan?.name}? Tautan lama langsung tidak berlaku.
         </p>
       </Modal>
+
+      <BarAksiMelayang
+        testid="kartu-nama-bar"
+        cari={{ nilai: search, onChange: setSearch, placeholder: "Cari nama peserta" }}
+        filter={{
+          aktif: groupFilter !== "all" || statusFilter !== "all" || cetakFilter !== "all",
+          onBuka: () => {
+            setDrafGroup(groupFilter);
+            setDrafStatus(statusFilter);
+            setDrafCetak(cetakFilter);
+            setFilterBarOpen(true);
+          },
+        }}
+      />
+
+      <FilterBarModal
+        testid="kartu-nama-filter-bar"
+        open={filterBarOpen}
+        onClose={() => setFilterBarOpen(false)}
+        onReset={() => { setDrafGroup("all"); setDrafStatus("all"); setDrafCetak("all"); }}
+        onApply={() => {
+          setGroupFilter(drafGroup);
+          setStatusFilter(drafStatus);
+          setCetakFilter(drafCetak);
+          setFilterBarOpen(false);
+        }}
+      >
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-[#5F6B63]">Kelompok</span>
+            <select data-testid="kartu-nama-bar-group" value={drafGroup} onChange={(event) => setDrafGroup(event.target.value)}
+              className="h-11 w-full rounded-xl border border-[#8A948D] bg-white px-3 text-base outline-none focus:border-[#14633F]">
+              <option value="all">Semua kelompok</option>
+              {kelompok.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-[#5F6B63]">Status akun</span>
+            <select data-testid="kartu-nama-bar-status" value={drafStatus} onChange={(event) => setDrafStatus(event.target.value)}
+              className="h-11 w-full rounded-xl border border-[#8A948D] bg-white px-3 text-base outline-none focus:border-[#14633F]">
+              <option value="all">Semua status akun</option>
+              <option value="active">Sudah aktif</option>
+              <option value="pending">Belum aktivasi</option>
+              <option value="nonaktif">Nonaktif</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-[#5F6B63]">Kartu</span>
+            <select data-testid="kartu-nama-bar-cetak" value={drafCetak} onChange={(event) => setDrafCetak(event.target.value)}
+              className="h-11 w-full rounded-xl border border-[#8A948D] bg-white px-3 text-base outline-none focus:border-[#14633F]">
+              <option value="all">Semua kartu</option>
+              <option value="belum">Belum dicetak</option>
+              <option value="sudah">Sudah dicetak</option>
+            </select>
+          </label>
+        </div>
+      </FilterBarModal>
     </div>
   );
 }

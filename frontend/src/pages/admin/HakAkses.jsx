@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ShieldCheck, Loader2, Save, Search, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
+import BarAksiMelayang from "@/components/BarAksiMelayang";
 
 const ROLES = ["admin", "pengurus", "guru", "peserta"];
 
@@ -107,7 +108,7 @@ export default function HakAkses({ currentUserId }) {
         Cari nama peserta yang akan diberi/dicabut hak akses. Daftar pemegang hak akses saat ini tampil di bawah.
       </p>
 
-      <div className="relative mb-4">
+      <div className="relative mb-4 hidden lg:block">
         <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
         <input
           data-testid="hakakses-search"
@@ -157,6 +158,11 @@ export default function HakAkses({ currentUserId }) {
           </div>
         </>
       )}
+
+      <BarAksiMelayang
+        testid="hakakses-bar"
+        cari={{ nilai: q, onChange: setQ, placeholder: "Cari nama, No. HP, atau email..." }}
+      />
     </div>
   );
 }

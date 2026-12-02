@@ -4,6 +4,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
+import BarAksiMelayang from "@/components/BarAksiMelayang";
+import ActionModal from "@/components/ActionModal";
 
 const CATS = [
   { key: "4S", label: "4S" },
@@ -30,6 +32,7 @@ export default function MusyawarahView() {
   const [date, setDate] = useState(todayYmd());
   const [saveState, setSaveState] = useState("idle"); // idle | saving | saved
   const [shareLink, setShareLink] = useState("");
+  const [aksiBarOpen, setAksiBarOpen] = useState(false);
   const [exFrom, setExFrom] = useState(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-01`; });
   const [exTo, setExTo] = useState(todayYmd());
   const timer = useRef(null);
@@ -145,8 +148,28 @@ export default function MusyawarahView() {
           <h1 className="font-heading text-2xl font-bold text-[#14201A]">Musyawarah</h1>
           <p className="text-[#5F6B63] text-sm">Catatan musyawarah — tersimpan otomatis saat mengetik.</p>
         </div>
-        <button data-testid="button-add-musyawarah" onClick={addNew} className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31]"><Plus size={18} /> Catatan Baru</button>
+        <button data-testid="button-add-musyawarah" onClick={addNew} className="hidden items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31] lg:inline-flex"><Plus size={18} /> Catatan Baru</button>
       </div>
+
+      <BarAksiMelayang
+        testid="musyawarah-bar"
+        tambah={{ onClick: addNew, label: "Catatan baru" }}
+        aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
+      />
+
+      {aksiBarOpen && (
+        <ActionModal
+          testid="musyawarah-bar-aksi"
+          title="Aksi"
+          onClose={() => setAksiBarOpen(false)}
+          actions={[
+            { key: "wa", testid: "musyawarah-bar-aksi-wa", label: "Bagikan ke WhatsApp", icon: Send,
+              onClick: () => shareWa() },
+            { key: "link", testid: "musyawarah-bar-aksi-link", label: "Salin tautan", icon: Link2,
+              onClick: () => copyShareLink() },
+          ]}
+        />
+      )}
 
       {/* Tabs */}
       <div className="inline-flex bg-[#E3F3EA] rounded-xl p-1 mb-5">

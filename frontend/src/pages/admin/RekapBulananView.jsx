@@ -15,6 +15,8 @@ import { useAuth } from "@/context/AuthContext";
 import { KalenderBulanan, RingkasanBulanan } from "@/components/RekapBulananBagian";
 import { ratioColor } from "./rekapUtils";
 import { nowWita } from "./kegiatanUtils";
+import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
+import ActionModal from "@/components/ActionModal";
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
   "Agustus", "September", "Oktober", "November", "Desember"];
@@ -95,6 +97,9 @@ export default function RekapBulananView({ initialFilter = "semua", onOpenHarian
   const [error, setError] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState(initialFilter);
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [drafFilter, setDrafFilter] = useState(initialFilter);
+  const [aksiBarOpen, setAksiBarOpen] = useState(false);
   const [share, setShare] = useState(null);
   const [sharing, setSharing] = useState(false);
   const [hiddenParticipants, setHiddenParticipants] = useState({});
@@ -326,7 +331,7 @@ export default function RekapBulananView({ initialFilter = "semua", onOpenHarian
             title={`Daftar Peserta (${rows.length})`}
             testid="rekap-bulanan-peserta"
           >
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="mb-3 hidden flex-wrap items-center gap-2 lg:flex">
               <div className="relative min-w-[180px] flex-1">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
                 <input
@@ -463,6 +468,52 @@ export default function RekapBulananView({ initialFilter = "semua", onOpenHarian
             </div>
           </Accordion>
         </>
+      )}
+
+      <BarAksiMelayang
+        testid="rekap-bulanan-bar"
+        cari={{ nilai: q, onChange: setQ, placeholder: "Cari peserta" }}
+        filter={{
+          aktif: filter !== "semua",
+          onBuka: () => { setDrafFilter(filter); setFilterBarOpen(true); },
+        }}
+        aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
+      />
+
+      <FilterBarModal
+        open={filterBarOpen}
+        onClose={() => setFilterBarOpen(false)}
+        onReset={() => setDrafFilter("semua")}
+        onApply={() => { setFilter(drafFilter); setFilterBarOpen(false); }}
+        testid="rekap-bulanan-filter-bar"
+      >
+        <div className="flex flex-wrap gap-1.5" data-testid="rekap-bulanan-filter-bar-status">
+          {FILTERS.map(([v, l]) => {
+            const on = drafFilter === v;
+            return (
+              <button key={v} type="button" onClick={() => setDrafFilter(v)}
+                aria-pressed={on}
+                data-testid={`rekap-bulanan-filter-bar-${v}`}
+                className={`inline-flex h-10 items-center rounded-full px-3 text-xs font-semibold ${
+                  on ? "border-2 border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border border-[#D9D4C5] bg-white text-[#5F6B63]"
+                }`}>
+                {l}
+              </button>
+            );
+          })}
+        </div>
+      </FilterBarModal>
+
+      {aksiBarOpen && (
+        <ActionModal
+          testid="rekap-bulanan-bar-aksi"
+          title="Aksi"
+          onClose={() => setAksiBarOpen(false)}
+          actions={[
+            { key: "refresh", testid: "rekap-bulanan-bar-aksi-refresh", label: "Segarkan", icon: RefreshCw,
+              onClick: () => load() },
+          ]}
+        />
       )}
     </div>
   );

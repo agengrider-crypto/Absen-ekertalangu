@@ -10,6 +10,8 @@ import { api, formatApiErrorDetail } from "@/lib/api";
 import { tanggalIndonesia } from "@/lib/wa";
 import { PENDAFTARAN } from "@/constants/testIds";
 import Modal from "@/components/Modal";
+import BarAksiMelayang from "@/components/BarAksiMelayang";
+import ActionModal from "@/components/ActionModal";
 import PendaftaranFormModal from "./PendaftaranFormModal";
 import PendaftaranDetailModal from "./PendaftaranDetailModal";
 import {
@@ -232,6 +234,7 @@ function BagikanRekapModal({ item, onClose, onToggleRekap, onToggleAlasan, sibuk
 export default function PendaftaranKegiatanView({ mode = "aktif", onGotoKegiatan }) {
   const [items, setItems] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [aksiBarOpen, setAksiBarOpen] = useState(false);
   const [jadwalItem, setJadwalItem] = useState(null);
   const [detail, setDetail] = useState(null);
   const [sibuk, setSibuk] = useState(false);
@@ -379,7 +382,7 @@ export default function PendaftaranKegiatanView({ mode = "aktif", onGotoKegiatan
           Pendaftaran peserta lewat tautan publik WhatsApp, tanpa wajib login.
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="hidden flex-wrap gap-2 lg:flex">
         <button type="button" onClick={muat}
           className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E7E3D8] bg-white px-3 text-sm font-semibold text-[#14201A] hover:border-[#14633F]">
           <RefreshCw size={16} /> Muat ulang
@@ -554,6 +557,24 @@ export default function PendaftaranKegiatanView({ mode = "aktif", onGotoKegiatan
   return (
     <div className="space-y-5" data-testid={PENDAFTARAN.view}>
       {kepala}
+
+      <BarAksiMelayang
+        testid="pendaftaran-bar"
+        tambah={{ onClick: () => setFormOpen(true), label: "Tambah kegiatan" }}
+        aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
+      />
+
+      {aksiBarOpen && (
+        <ActionModal
+          testid="pendaftaran-bar-aksi"
+          title="Aksi"
+          onClose={() => setAksiBarOpen(false)}
+          actions={[
+            { key: "refresh", testid: "pendaftaran-bar-aksi-refresh", label: "Muat ulang", icon: RefreshCw,
+              onClick: () => muat() },
+          ]}
+        />
+      )}
 
       {items === null ? memuat : items === false ? gagal : berjalan.length === 0 ? (
         <div className="rounded-2xl border border-[#E7E3D8] bg-white p-10 text-center">

@@ -5,6 +5,7 @@ import {
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
+import BarAksiMelayang from "@/components/BarAksiMelayang";
 
 const ROLE_LABEL = { admin: "Admin", pengurus: "Pengurus", peserta: "Peserta" };
 const MAX_PINNED = 3;
@@ -246,8 +247,13 @@ export default function PengumumanView() {
           <h1 className="font-heading text-2xl font-bold text-[#14201A]">Pengumuman</h1>
           <p className="text-[#5F6B63] text-sm">Yang di-pin tampil paling atas & di dashboard role terpilih (maks {MAX_PINNED}).</p>
         </div>
-        <button data-testid="button-add-pengumuman" onClick={() => setShowForm(true)} className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31]"><Plus size={18} /> Pengumuman</button>
+        <button data-testid="button-add-pengumuman" onClick={() => setShowForm(true)} className="hidden items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31] lg:inline-flex"><Plus size={18} /> Pengumuman</button>
       </div>
+
+      <BarAksiMelayang
+        testid="pengumuman-bar"
+        tambah={{ onClick: () => setShowForm(true), label: "Tambah pengumuman" }}
+      />
 
       {items === null ? (
         <div className="p-16 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>

@@ -7,6 +7,8 @@ import {
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { PARTICIPANT_REPORT } from "@/constants/testIds";
+import BarAksiMelayang from "@/components/BarAksiMelayang";
+import ActionModal from "@/components/ActionModal";
 import ShareManyLinksModal from "./ShareManyLinksModal";
 
 const MONTHS = [
@@ -290,6 +292,7 @@ export default function LaporanPesertaView() {
   const [selectMode, setSelectMode] = useState(false);
   const [participantId, setParticipantId] = useState(() => searchParams.get("laporanPesertaId"));
   const [shareManyOpen, setShareManyOpen] = useState(false);
+  const [aksiBarOpen, setAksiBarOpen] = useState(false);
 
   const period = mode === "mingguan" ? week : "bulanan";
   const load = useCallback(async () => {
@@ -406,7 +409,7 @@ export default function LaporanPesertaView() {
       </section>
 
       <section className="rounded-2xl border border-[#E7E3D8] bg-white p-4">
-        <div className="relative">
+        <div className="relative hidden lg:block">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
           <input id="laporan-peserta-search" data-testid={PARTICIPANT_REPORT.search} value={search} onChange={(e) => setSearch(e.target.value)}
             aria-label="Nama peserta" placeholder="Nama peserta" className="h-12 w-full rounded-xl border border-[#8A948D] bg-white pl-11 pr-3 text-base outline-none focus:border-[#14633F]" />
@@ -521,6 +524,46 @@ export default function LaporanPesertaView() {
           month={month}
           week={period}
           onClose={() => setShareManyOpen(false)}
+        />
+      )}
+
+      <BarAksiMelayang
+        testid="laporan-peserta-bar"
+        cari={{ nilai: search, onChange: setSearch, placeholder: "Nama peserta" }}
+        aksi={{ onClick: () => setAksiBarOpen(true) }}
+      />
+
+      {aksiBarOpen && (
+        <ActionModal
+          testid="laporan-peserta-bar-aksi"
+          title="Aksi laporan"
+          onClose={() => setAksiBarOpen(false)}
+          actions={[
+            {
+              key: "pilih",
+              label: selectMode ? "Selesai memilih" : "Pilih beberapa peserta",
+              icon: Users,
+              onClick: () => {
+                setSelectMode((v) => {
+                  if (v) setSelected(new Set());
+                  return !v;
+                });
+              },
+            },
+            {
+              key: "bagikan",
+              label: "Bagikan tautan",
+              icon: Share2,
+              disabled: selected.size === 0,
+              onClick: () => {
+                if (selected.size === 0) {
+                  toast.error("Pilih peserta terlebih dahulu");
+                  return false;
+                }
+                setShareManyOpen(true);
+              },
+            },
+          ]}
         />
       )}
     </div>

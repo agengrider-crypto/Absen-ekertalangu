@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { SkeletonList } from "@/components/GlobalLoading";
 import { tanggalPanjang } from "./kegiatanUtils";
 import ShareRekapDialog from "./ShareRekapDialog";
+import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 
 function todayYmd() {
   return new Date().toISOString().slice(0, 10);
@@ -42,6 +43,8 @@ export default function RekapHarianView({ initialDate = null }) {
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("semua");
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [drafFilter, setDrafFilter] = useState("semua");
   const [shareOpen, setShareOpen] = useState(false);
 
   const load = useCallback(() => {
@@ -174,7 +177,7 @@ export default function RekapHarianView({ initialDate = null }) {
           </section>
 
           <section className="rounded-2xl border border-[#E7E3D8] bg-white p-5">
-            <div className="flex flex-wrap items-center gap-2 justify-between mb-4">
+            <div className="mb-4 hidden flex-wrap items-center gap-2 justify-between lg:flex">
               <div className="relative flex-1 min-w-[200px]">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
                 <input data-testid="harian-search" value={q} onChange={(e) => setQ(e.target.value)}
@@ -221,6 +224,40 @@ export default function RekapHarianView({ initialDate = null }) {
         mode="harian"
         date={date}
       />
+
+      <BarAksiMelayang
+        testid="rekap-harian-bar"
+        cari={{ nilai: q, onChange: setQ, placeholder: "Cari peserta" }}
+        filter={{
+          aktif: filter !== "semua",
+          onBuka: () => { setDrafFilter(filter); setFilterBarOpen(true); },
+        }}
+        bagikan={{ onClick: () => setShareOpen(true), label: "Bagikan rekap" }}
+      />
+
+      <FilterBarModal
+        open={filterBarOpen}
+        onClose={() => setFilterBarOpen(false)}
+        onReset={() => setDrafFilter("semua")}
+        onApply={() => { setFilter(drafFilter); setFilterBarOpen(false); }}
+        testid="rekap-harian-filter-bar"
+      >
+        <div className="flex flex-wrap gap-1.5" data-testid="rekap-harian-filter-bar-status">
+          {[["semua", "Semua"], ["hadir", "Hadir"], ["izin", "Izin"], ["sakit", "Sakit"], ["alpha", "Alpha"]].map(([v, l]) => {
+            const on = drafFilter === v;
+            return (
+              <button key={v} type="button" onClick={() => setDrafFilter(v)}
+                aria-pressed={on}
+                data-testid={`rekap-harian-filter-bar-${v}`}
+                className={`inline-flex h-10 items-center rounded-full px-3 text-xs font-semibold ${
+                  on ? "border-2 border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border border-[#D9D4C5] bg-white text-[#5F6B63]"
+                }`}>
+                {l}
+              </button>
+            );
+          })}
+        </div>
+      </FilterBarModal>
     </div>
   );
 }

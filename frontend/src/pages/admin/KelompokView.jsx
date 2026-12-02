@@ -5,6 +5,7 @@ import {
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
+import BarAksiMelayang from "@/components/BarAksiMelayang";
 
 /**
  * FASE 7 — Kelola Kelompok Sambung.
@@ -36,11 +37,16 @@ export default function KelompokView() {
         <button
           data-testid="button-add-kelompok"
           onClick={() => setShowAdd(true)}
-          className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold hover:bg-[#0E4E31]"
+          className="hidden items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold hover:bg-[#0E4E31] lg:inline-flex"
         >
           <Plus size={18} /> Tambah Kelompok
         </button>
       </div>
+
+      <BarAksiMelayang
+        testid="kelompok-bar"
+        tambah={{ onClick: () => setShowAdd(true), label: "Tambah kelompok" }}
+      />
 
       {items === null ? (
         <div className="p-16 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>

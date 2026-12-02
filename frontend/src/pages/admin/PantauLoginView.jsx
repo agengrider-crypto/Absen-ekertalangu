@@ -6,6 +6,7 @@ import {
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
+import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import { genderLabel } from "./adminUtils";
 
 /* ---------- util ---------- */
@@ -62,6 +63,9 @@ export default function PantauLoginView() {
   const [tab, setTab] = useState("terbaru"); // terbaru | belum
   const [detailId, setDetailId] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [drafFrom, setDrafFrom] = useState("");
+  const [drafTo, setDrafTo] = useState("");
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setData(null);
@@ -170,7 +174,7 @@ export default function PantauLoginView() {
           </div>
 
           {/* Filter */}
-          <div className="bg-white rounded-2xl border border-[#E7E3D8] p-3 mb-4 flex flex-col lg:flex-row gap-2 lg:items-center">
+          <div className="bg-white rounded-2xl border border-[#E7E3D8] p-3 mb-4 hidden flex-col lg:flex lg:flex-row gap-2 lg:items-center">
             <div className="relative flex-1 min-w-[220px]">
               <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
               <input data-testid="pantau-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama peserta..."
@@ -276,6 +280,51 @@ export default function PantauLoginView() {
       )}
 
       {detailId && <LoginDetailModal userId={detailId} onClose={() => setDetailId(null)} />}
+
+      <BarAksiMelayang
+        testid="pantau-bar"
+        cari={{ nilai: q, onChange: setQ, placeholder: "Cari nama peserta..." }}
+        filter={{
+          aktif: Boolean(dateFrom || dateTo),
+          onBuka: () => { setDrafFrom(dateFrom); setDrafTo(dateTo); setFilterBarOpen(true); },
+        }}
+      />
+
+      <FilterBarModal
+        testid="pantau-filter-bar"
+        open={filterBarOpen}
+        onClose={() => setFilterBarOpen(false)}
+        onReset={() => { setDrafFrom(""); setDrafTo(""); }}
+        onApply={() => { setDateFrom(drafFrom); setDateTo(drafTo); setFilterBarOpen(false); }}
+      >
+        <div className="space-y-3">
+          <div>
+            <div className="text-xs font-semibold text-[#5F6B63] mb-1.5">Periode tanggal</div>
+            <div className="flex items-center gap-2">
+              <input data-testid="pantau-bar-date-from" type="date" value={drafFrom} onChange={(e) => setDrafFrom(e.target.value)}
+                className="flex-1 h-11 px-3 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white" />
+              <span className="text-xs text-[#5F6B63]">s/d</span>
+              <input data-testid="pantau-bar-date-to" type="date" value={drafTo} onChange={(e) => setDrafTo(e.target.value)}
+                className="flex-1 h-11 px-3 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white" />
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {[["hari-ini", "Hari ini"], ["7-hari", "7 hari"], ["semua", "Semua"]].map(([k, l]) => (
+              <button key={k} type="button" data-testid={`pantau-bar-quick-${k}`}
+                onClick={() => {
+                  const t = todayYmd();
+                  if (k === "hari-ini") { setDrafFrom(t); setDrafTo(t); }
+                  else if (k === "7-hari") {
+                    const d = new Date(); d.setDate(d.getDate() - 6);
+                    setDrafFrom(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+                    setDrafTo(t);
+                  } else { setDrafFrom(""); setDrafTo(""); }
+                }}
+                className="h-9 px-3 rounded-full border-2 border-[#E7E3D8] bg-white text-xs font-semibold text-[#5F6B63] hover:border-[#14633F] hover:text-[#0E4E31]">{l}</button>
+            ))}
+          </div>
+        </div>
+      </FilterBarModal>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
+import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 
 const CAT_CLS = {
   pertemanan: "bg-[#E3F3EA] text-[#0E4E31]",
@@ -87,6 +88,8 @@ export default function RuangTeduhView() {
   const [data, setData] = useState(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("semua");
+  const [filterBarOpen, setFilterBarOpen] = useState(false);
+  const [drafFilter, setDrafFilter] = useState("semua");
   const [activeId, setActiveId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmHapus, setConfirmHapus] = useState(null); // id | "semua" | null
@@ -220,13 +223,13 @@ export default function RuangTeduhView() {
       <div className="mt-4 grid gap-4 lg:grid-cols-[340px_1fr]">
         {/* Daftar pesan */}
         <div className={active ? "hidden lg:block" : ""}>
-          <div className="relative">
+          <div className="relative hidden lg:block">
             <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
             <input data-testid="ruangteduh-search" value={q} onChange={(e) => setQ(e.target.value)}
               placeholder="Cari judul, isi, atau nama peserta…"
               className="h-11 w-full rounded-xl border border-[#E7E3D8] bg-white pl-11 pr-4 text-base outline-none focus:border-[#14633F]" />
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2 hidden flex-wrap gap-1.5 lg:flex">
             {FILTERS.map(([v, l]) => (
               <button key={v} type="button" data-testid={`ruangteduh-filter-${v}`} onClick={() => setFilter(v)}
                 className={`h-9 rounded-lg px-3 text-xs font-semibold ${filter === v ? "bg-[#14633F] text-white" : "bg-[#F0EEE6] text-[#5F6B63] hover:bg-[#E7E3D8]"}`}>
@@ -361,6 +364,39 @@ export default function RuangTeduhView() {
         onCancel={() => setConfirmHapus(null)}
         onConfirm={hapusSemua}
       />
+
+      <BarAksiMelayang
+        testid="ruangteduh-bar"
+        cari={{ nilai: q, onChange: setQ, placeholder: "Cari pesan" }}
+        filter={{
+          aktif: filter !== "semua",
+          onBuka: () => { setDrafFilter(filter); setFilterBarOpen(true); },
+        }}
+      />
+
+      <FilterBarModal
+        open={filterBarOpen}
+        onClose={() => setFilterBarOpen(false)}
+        onReset={() => setDrafFilter("semua")}
+        onApply={() => { setFilter(drafFilter); setFilterBarOpen(false); }}
+        testid="ruangteduh-filter-bar"
+      >
+        <div className="flex flex-wrap gap-1.5" data-testid="ruangteduh-filter-bar-status">
+          {FILTERS.map(([v, l]) => {
+            const on = drafFilter === v;
+            return (
+              <button key={v} type="button" onClick={() => setDrafFilter(v)}
+                aria-pressed={on}
+                data-testid={`ruangteduh-filter-bar-${v}`}
+                className={`inline-flex h-10 items-center rounded-full px-3 text-xs font-semibold ${
+                  on ? "border-2 border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border border-[#D9D4C5] bg-white text-[#5F6B63]"
+                }`}>
+                {l}
+              </button>
+            );
+          })}
+        </div>
+      </FilterBarModal>
     </div>
   );
 }
