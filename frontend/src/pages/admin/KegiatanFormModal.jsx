@@ -712,20 +712,9 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                             onChange={(e) => setSession(i, "location", e.target.value)} placeholder="Lokasi sesi"
                             className="w-full h-11 px-3 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white" />
                         </div>
-                        <div className="rounded-xl border border-[#E7E3D8] bg-white p-3">
-                          <label className="mb-2 block text-xs font-bold text-[#14201A]">
-                            Peserta wajib sesi ini
-                          </label>
-                          <PesertaPicker
-                            value={s.participant_ids || []}
-                            onChange={(ids) => setSession(i, "participant_ids", ids)}
-                            testid={`${ACTIVITIES.sessionParticipantPickerPrefix}${i}`}
-                          />
-                          <p className="mt-2 text-[11px] text-[#5F6B63]">
-                            Peserta lain tetap terlihat di daftar, tetapi tidak otomatis dihitung Alpha.
-                            Jika tidak memilih siapa pun, peserta sesuai filter kegiatan menjadi wajib.
-                          </p>
-                        </div>
+                        {/* "Peserta wajib sesi ini" dihapus dari UI: peserta hanya absen
+                            di SATU sesi. Data lama (session_participant_ids) dibiarkan
+                            tersimpan tetapi tidak dipakai lagi. */}
                       </div>
                     ))}
                     <datalist id="session-presets">

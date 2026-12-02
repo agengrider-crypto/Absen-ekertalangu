@@ -6,6 +6,7 @@ import {
   Users, PhoneOff, ClipboardList, MoreHorizontal, Pencil,
   Share2, RotateCcw, Layers, FileBarChart2, CheckCheck, ChevronLeft, ChevronRight,
   Maximize2, Minimize2, MonitorSmartphone, X, Link2, ClipboardCheck, Check, Shuffle, Hash,
+  ArrowLeftRight,
   ShieldCheck, UserCheck, CircleCheck, CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -464,6 +465,7 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
   const [busy, setBusy] = useState(null);
   const [busyAll, setBusyAll] = useState(false);
   const [konfirmasiHadir, setKonfirmasiHadir] = useState(false);
+  const [pindahFor, setPindahFor] = useState(null);
   const [reasonFor, setReasonFor] = useState(null); // { user_id, name }
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
@@ -540,6 +542,20 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail));
     } finally { setBusyAll(false); }
+  };
+
+  const pindahSesi = async () => {
+    if (!pindahFor) return;
+    const target = pindahFor;
+    setPindahFor(null);
+    try {
+      const { data: res } = await api.post(`/admin/kegiatan/${kegiatanId}/pindah-sesi`,
+        { user_id: target.user_id });
+      toast.success(res.message || "Absen dipindahkan.");
+      onReload();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    }
   };
 
   // Tambah peserta yang lupa mendaftar (khusus kegiatan dari pendaftaran).
@@ -671,7 +687,7 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
                   )}
                   {r.attended_other && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#E3F3EA] text-[#0E4E31]">
-                      Sudah hadir sesi {r.attended_other_label}
+                      Sudah absen di sesi lain ({r.attended_other_label})
                     </span>
                   )}
                   {r.queued && <span className="text-[11px] font-semibold text-[#8A5A00]">menunggu dikirim</span>}
@@ -691,7 +707,11 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
               </div>
               <div className="ml-auto flex w-full items-center justify-end gap-1 shrink-0 sm:w-auto">
                 {r.attended_other ? (
-                  <span className="text-[11px] font-semibold text-[#5F6B63]" data-testid={`detail-locked-${r.user_id}`}>tidak perlu diabsen lagi</span>
+                  <button type="button" data-testid={`detail-pindah-sesi-${r.user_id}`}
+                    onClick={() => setPindahFor(r)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#14633F] bg-white px-2.5 text-[11px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
+                    <ArrowLeftRight size={12} /> Pindahkan ke sesi ini
+                  </button>
                 ) : (
                   <>
                     {r.status === "izin" && r.tinjauan === "belum_ditinjau" && (
@@ -737,6 +757,35 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
       >
         <RefreshCw size={16} /> Muat Ulang Data
       </button>
+
+      {pindahFor && (
+        <Modal
+          onClose={() => setPindahFor(null)}
+          title="Pindahkan ke sesi ini?"
+          testid="pindah-sesi-konfirmasi"
+          maxWidth={420}
+          centerOnMobile
+          footer={(
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setPindahFor(null)}
+                className="h-11 flex-1 rounded-xl border-2 border-[#E7E3D8] font-semibold text-[#5F6B63] hover:bg-[#F6F4EE]">
+                Batal
+              </button>
+              <button type="button" data-testid="pindah-sesi-konfirmasi-ya"
+                onClick={pindahSesi}
+                className="h-11 flex-1 rounded-xl bg-[#14633F] font-semibold text-white hover:bg-[#0E4E31]">
+                Ya, pindahkan
+              </button>
+            </div>
+          )}
+        >
+          <p className="text-sm text-[#14201A]">
+            Catatan absen <b>{pindahFor.name}</b> di sesi{" "}
+            <b>{pindahFor.attended_other_label}</b> akan dipindahkan ke sesi ini.
+            Peserta tetap tercatat satu kali pada kegiatan ini.
+          </p>
+        </Modal>
+      )}
 
       {konfirmasiHadir && (
         <Modal

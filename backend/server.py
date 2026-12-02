@@ -2972,10 +2972,13 @@ def filter_peserta_for_kegiatan(k: dict, all_users: list) -> list:
 
 
 def session_requires_participant(k: dict, user_id: str) -> bool:
-    participant_ids = k.get("session_participant_ids")
-    if participant_ids is not None:
-        return user_id in set(participant_ids)
-    return bool(k.get("session_required", True))
+    """Semua peserta kegiatan wajib absen (satu kali per kegiatan).
+
+    "Peserta wajib sesi ini" dihapus dari UI. Data lama
+    (`session_participant_ids`) dibiarkan tersimpan tetapi TIDAK dipakai lagi,
+    sehingga peserta yang hadir di satu sesi tidak ditagih di sesi lain.
+    """
+    return True
 
 
 def alpha_allowed(k: dict) -> bool:
@@ -3029,11 +3032,8 @@ def compute_counts(peserta: list, absens: list, guests: int = 0,
     """
     amap = {a["user_id"]: a.get("status") for a in absens}
     skip = skip_ids or set()
-    if kegiatan:
-        skip = {
-            pid for pid in skip
-            if not session_requires_participant(kegiatan, pid)
-        }
+    # "Hadir satu kali": peserta yang sudah absen di sesi lain selalu
+    # dikeluarkan dari penyebut kegiatan ini (tidak dihitung "belum diabsen").
     drop = skip | (exclude_ids or set())
     pengajar = pengajar_dikecualikan(kegiatan, peserta)
     ids = {
@@ -3090,11 +3090,11 @@ async def hadir_di_kegiatan_sebelumnya(k: dict) -> dict:
 
 
 async def attended_other_sessions(k: dict) -> dict:
-    """FASE 12 — peserta yang SUDAH hadir di sesi LAIN pada hari yang sama.
+    """Peserta yang SUDAH absen (Hadir/Izin/Sakit) di sesi LAIN pada hari yang sama.
 
-    Mengembalikan {user_id: {"label": nama sesi, "arrival_time": ...}}.
-    Dipakai agar nama yang sudah absen sesi pagi tidak lagi tercatat/ditagih
-    pada sesi sore/malam di hari yang sama.
+    Aturan "hadir satu kali": setelah Hadir/Izin/Sakit di satu sesi, peserta
+    tidak lagi muncul sebagai "belum diabsen" dan tidak diberi Alpha di sesi
+    lain. Izin dan Sakit diperlakukan sama seperti Hadir.
     """
     gid = k.get("session_group_id")
     if not gid:
@@ -3105,7 +3105,7 @@ async def attended_other_sessions(k: dict) -> dict:
         return {}
     dmap = {d["_id"]: d for d in docs}
     absens = await db.absensis.find({"kegiatan_id": {"$in": list(dmap)},
-                                     "status": "hadir"}).to_list(50000)
+                                     "status": {"$in": ["hadir", "izin", "sakit"]}}).to_list(50000)
     out: dict = {}
     for a in absens:
         d = dmap.get(a["kegiatan_id"]) or {}
@@ -3113,17 +3113,19 @@ async def attended_other_sessions(k: dict) -> dict:
         prev = out.get(a["user_id"])
         if prev is None or idx < prev["index"]:
             out[a["user_id"]] = {"label": d.get("session_label") or d.get("name"),
-                                 "arrival_time": a.get("arrival_time"), "index": idx}
+                                 "arrival_time": a.get("arrival_time"),
+                                 "status": a.get("status"), "index": idx}
     return out
 
 
 async def assert_not_attended_other_session(k: dict, user_id: str, name: str = "Peserta") -> None:
     info = (await attended_other_sessions(k)).get(user_id)
-    if info and not session_requires_participant(k, user_id):
+    if info:
         raise HTTPException(
             status_code=400,
-            detail=f"{name} sudah tercatat hadir pada sesi {info['label']} di hari yang sama, "
-                   "jadi tidak perlu diabsen lagi pada sesi ini.")
+            detail=f"{name} sudah absen di sesi {info['label']}. "
+                   "Satu kegiatan cukup satu kali absen; gunakan "
+                   "\"Pindahkan ke sesi ini\" bila perlu dipindah.")
 
 
 async def kegiatan_counts(kegiatan, total: Optional[int] = None) -> dict:
@@ -3141,8 +3143,19 @@ async def kegiatan_counts(kegiatan, total: Optional[int] = None) -> dict:
 async def mark_missing_alpha(k: dict, marked_at: Optional[str] = None) -> None:
     """Tandai Alpha untuk peserta wajib yang belum diabsen saat kegiatan ditutup.
 
+    Aturan "hadir satu kali": Alpha otomatis HANYA diberikan saat sesi
+    TERAKHIR pada kelompok sesi selesai, dan hanya untuk peserta yang belum
+    punya status di sesi mana pun.
+
     Satu query batch (bulk_write) agar tidak menulis satu per satu.
     """
+    gid = k.get("session_group_id")
+    if gid:
+        docs = await db.kegiatans.find({"session_group_id": gid}).to_list(20)
+        docs = sorted(docs, key=_kegiatan_urutan)
+        terakhir = docs[-1] if docs else k
+        if terakhir.get("_id") != k.get("_id"):
+            return  # bukan sesi terakhir → jangan beri Alpha
     participants = await peserta_for_kegiatan(k)
     existing = await db.absensis.find({"kegiatan_id": k["_id"]}).to_list(10000)
     existing_by_user = {row["user_id"]: row for row in existing}
@@ -3157,10 +3170,14 @@ async def mark_missing_alpha(k: dict, marked_at: Optional[str] = None) -> None:
 
     ops = []
     pengajar = pengajar_dikecualikan(k, participants)
+    # "Hadir satu kali": peserta yang sudah absen di sesi lain tidak diberi Alpha.
+    other = await attended_other_sessions(k)
     for participant in participants:
         user_id = str(participant["_id"])
         if not session_requires_participant(k, user_id):
             continue
+        if user_id in other:
+            continue  # sudah absen di sesi lain pada kegiatan yang sama
         if user_id in pengajar:
             continue  # dikecualikan: tidak menjadi Alpha
         existing_row = existing_by_user.get(user_id)
@@ -3742,6 +3759,55 @@ async def mark_absen(kegiatan_id: str, body: AbsenInput, admin: dict = Depends(r
             "message": message}
 
 
+@api_router.post("/admin/kegiatan/{kegiatan_id}/pindah-sesi")
+async def pindah_absen_sesi(kegiatan_id: str, body: dict,
+                            admin: dict = Depends(require_staff)):
+    """Pindahkan catatan absen peserta dari sesi lain ke sesi ini.
+
+    Dipakai tombol "Pindahkan ke sesi ini" pada kegiatan bersesi. Catatan di
+    sesi asal dihapus, lalu dibuat di sesi ini dengan status yang sama.
+    """
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    gid = k.get("session_group_id")
+    if not gid:
+        raise HTTPException(status_code=400, detail="Kegiatan ini bukan kegiatan bersesi.")
+    user_id = str(body.get("user_id") or "").strip()
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="Peserta tidak valid.")
+    u = await db.users.find_one({"_id": ObjectId(user_id)})
+    if not u:
+        raise HTTPException(status_code=404, detail="Peserta tidak ditemukan")
+
+    docs = await db.kegiatans.find({"session_group_id": gid}).to_list(20)
+    ids = [d["_id"] for d in docs if d["_id"] != kegiatan_id]
+    asal = await db.absensis.find_one(
+        {"kegiatan_id": {"$in": ids}, "user_id": user_id,
+         "status": {"$in": ["hadir", "izin", "sakit"]}})
+    if not asal:
+        raise HTTPException(status_code=404,
+                            detail="Peserta belum punya catatan absen di sesi lain.")
+    status = asal.get("status") or "hadir"
+    timestamp = now_wita().isoformat()
+    await db.absensis.delete_one({"_id": asal["_id"]})
+    await db.absensis.update_one(
+        {"kegiatan_id": kegiatan_id, "user_id": user_id},
+        {"$set": {"kegiatan_id": kegiatan_id, "user_id": user_id, "status": status,
+                  "arrival_time": asal.get("arrival_time") or timestamp,
+                  "reason": asal.get("reason"), "note": asal.get("note"),
+                  "marked_by": f"{admin.get('name')} (pindah sesi)",
+                  "marked_by_id": str(admin["_id"]), "updated_at": timestamp}},
+        upsert=True)
+    _rekap_cache_buang(kegiatan_id)
+    _rekap_cache_buang(asal.get("kegiatan_id"))
+    await log_activity(admin, "pindah_absen_sesi",
+                       f"Memindahkan absen {u.get('name')} ke sesi "
+                       f"{k.get('session_label') or k.get('name')}", kegiatan_id)
+    return {"ok": True, "status": status,
+            "message": f"Absen {u.get('name')} dipindahkan ke sesi ini."}
+
+
 @api_router.post("/admin/kegiatan/{kegiatan_id}/hadir-semua")
 async def mark_hadir_semua(kegiatan_id: str, admin: dict = Depends(require_staff)):
     """Tandai HADIR untuk semua peserta wajib yang belum punya status absensi."""
@@ -3870,7 +3936,7 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
         status = a.get("status") if a else None
         required = session_requires_participant(k, pid)
         ot = other.get(pid)
-        if ot and not required:
+        if ot:
             skipped += 1
             rows.append({
                 "user_id": pid, "name": p.get("name"), "gender": _derive_gender(p),
@@ -3882,6 +3948,7 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
                 "absence_note": a.get("note") if a else None,
                 "required_for_session": required,
                 "attended_other": True, "attended_other_label": ot.get("label"),
+                "attended_other_status": ot.get("status"),
                 "pengajar": bool(p.get("pengajar")),
                 "tidak_dihitung": pid in pengajar_excluded,
             })

@@ -4,6 +4,28 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 2 Desember 2026 (Absen satu kali untuk kegiatan bersesi)
+
+- **"Peserta wajib sesi ini" dihapus dari UI** formulir kegiatan. Data lama
+  (`session_participant_ids`) dibiarkan tersimpan tetapi **tidak dipakai lagi**.
+  Nama waktu, jam, dan lokasi sesi tetap ada.
+- **Peserta hanya absen di SATU sesi.** Setelah Hadir/Izin/Sakit di satu sesi, namanya
+  hilang dari daftar "belum diabsen" di sesi lain dan **tidak diberi Alpha** di sesi itu.
+  Izin dan Sakit diperlakukan sama seperti Hadir.
+- Di sesi lain tampil **"Sudah absen di sesi lain (nama sesi)"** dengan tombol
+  **"Pindahkan ke sesi ini"** (dialog Ya/Batal, Log Aktivitas `pindah_absen_sesi`).
+- **Scan di sesi lain ditolak** dengan pesan "… sudah absen di sesi {nama sesi}. Satu
+  kegiatan cukup satu kali absen; gunakan "Pindahkan ke sesi ini" bila perlu dipindah."
+- **Alpha otomatis hanya saat sesi TERAKHIR selesai**, dan hanya untuk peserta yang belum
+  punya status di sesi mana pun. Menutup sesi bukan terakhir tidak memberi Alpha.
+- Rekap menghitung satu kehadiran per kegiatan; regu/undian tetap per kegiatan.
+- Endpoint baru: `POST /api/admin/kegiatan/{id}/pindah-sesi`.
+- Diuji: hadir di sesi Pagi → absen di Malam ditolak (400); rekap Malam menghitung peserta
+  sebagai "sudah sesi lain" (penyebut dikurangi); pindah sesi berhasil (Pagi 1 orang,
+  Malam hadir 1); tutup sesi Pagi tanpa Alpha, tutup sesi Malam → Alpha 2.
+
+---
+
 ## Pembaruan 2 Desember 2026 (Kalender kegiatan terpadu di Daftar Kegiatan)
 
 - **Kalender di Daftar Kegiatan**: kegiatan tampil **di dalam kotak tanggal**. Laptop:

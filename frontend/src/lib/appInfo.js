@@ -19,6 +19,22 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-02-absen-satu-kali-sesi",
+    date: "2026-12-02",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Absen satu kali untuk kegiatan bersesi",
+    keterangan:
+      "Peserta hanya absen di satu sesi. Setelah Hadir/Izin/Sakit, namanya tidak lagi dihitung belum diabsen di sesi lain, dan Alpha otomatis hanya diberikan saat sesi terakhir selesai.",
+    items: [
+      "Peserta hanya absen di satu sesi; sesi lain menampilkan Sudah absen di sesi lain.",
+      "Tombol Pindahkan ke sesi ini dengan dialog Ya/Batal dan Log Aktivitas.",
+      "Scan di sesi lain ditolak dengan pesan yang jelas.",
+      "Alpha otomatis hanya untuk yang belum punya status di sesi mana pun, saat sesi terakhir selesai.",
+      "Pilihan Peserta wajib sesi ini dihapus dari formulir; data lama dibiarkan.",
+    ],
+  },
+  {
     id: "2026-12-02-kalender-terpadu",
     date: "2026-12-02",
     jenis: "fitur",
