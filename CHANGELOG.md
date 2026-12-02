@@ -4,6 +4,22 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 3 Desember 2026 (Kalender kegiatan lebih ringkas)
+
+- Tampilan **Kalender** hanya menampilkan kalender bulanan. Daftar "Akan datang" dan
+  "Selesai" di bawah kalender **dihapus**.
+- Ditambahkan **keterangan warna** di bawah kalender: hijau = Berlangsung, biru = Akan
+  datang, abu-abu = Selesai.
+- Chip pada tanggal memakai label **"{jam sesi pertama} {judul kegiatan}"**; titik di HP
+  ikut memakai warna status.
+- Jendela tanggal: judul memakai format pendek ("2 Des 2026"), jam tanpa "WITA", dan jam
+  kartu bersesi memakai rentang sesi pertama s.d. terakhir. Tombol "Absensi" dan
+  "Detail dan edit" dihapus — seluruh kartu bisa diketuk (aria-label "Buka {judul}") dan
+  ikon pensil di kanan (aria-label "Edit kegiatan") membuka formulir ubah.
+- Tombol "Tambah kegiatan di tanggal ini" dibuat lebar dan berwarna hijau.
+
+---
+
 ## Pembaruan 3 Desember 2026 (Halaman pilihan dan Absen cepat lebih sederhana)
 
 - **Halaman Tambah Kegiatan** kini **tiga pilihan**: Absen cepat, Absen sebelumnya, dan

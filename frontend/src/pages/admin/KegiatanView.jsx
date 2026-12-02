@@ -4,7 +4,7 @@ import {
   CheckCircle2, Trash2, Search, Copy, Download,
   Clock, MapPin, Lock, ChevronDown, AlertTriangle,
   KeyRound, RefreshCw, Send, Layers, Play, SlidersHorizontal, Plus, UserCheck,
-  CheckSquare, Table2, Presentation, ClipboardList, Pencil, CalendarPlus,
+  CheckSquare, Table2, Presentation, Pencil, CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -420,13 +420,26 @@ export default function KegiatanView({
       </div>
 
       {view === "calendar" && (
-        <CalendarMonth
-          year={y}
-          month={m}
-          items={items || []}
-          onPick={setDayPick}
-          onToday={() => { setMonth(todayYmd().slice(0, 7)); setDayPick(todayYmd()); }}
-        />
+        <>
+          <CalendarMonth
+            year={y}
+            month={m}
+            items={items || []}
+            onPick={setDayPick}
+            onToday={() => { setMonth(todayYmd().slice(0, 7)); setDayPick(todayYmd()); }}
+          />
+          <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#5F6B63]" data-testid="calendar-legend">
+            <span className="inline-flex items-center gap-1.5">
+              <i className="h-2.5 w-2.5 rounded-full bg-[#14633F]" aria-hidden="true" /> Berlangsung
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="h-2.5 w-2.5 rounded-full bg-[#1D4F91]" aria-hidden="true" /> Akan datang
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="h-2.5 w-2.5 rounded-full bg-[#4A5650]" aria-hidden="true" /> Selesai
+            </span>
+          </div>
+        </>
       )}
 
       {dayPick && (
@@ -435,6 +448,7 @@ export default function KegiatanView({
           items={(items || []).filter((k) => k.date === dayPick)}
           onClose={() => setDayPick("")}
           onOpen={(id) => { setDayPick(""); setDetailId(id); }}
+          onEdit={(k) => { setDayPick(""); setEditItem(k); }}
           onAdd={() => { setDayPick(""); setShowAddPage(true); }}
           canAdd
         />
@@ -449,7 +463,7 @@ export default function KegiatanView({
       )}
 
       {/* List */}
-      {items === null ? (
+      {view === "calendar" ? null : items === null ? (
         <div className="p-16 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>
       ) : items === false ? (
         <div className="rounded-2xl border border-[#FBE5E3] bg-white p-8 text-center">
@@ -1001,8 +1015,8 @@ function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan
  * Tiap kegiatan satu kartu: jenis, status, label sesi, judul, jam WITA,
  * tombol Absensi dan Detail dan edit. Tombol tambah selalu tampil.
  */
-function DayKegiatanModal({ ymd, items, onClose, onOpen, onAdd, canAdd }) {
-  // Kegiatan bersesi digabung menjadi satu kartu (jam sesi pertama).
+function DayKegiatanModal({ ymd, items, onClose, onOpen, onEdit, onAdd, canAdd }) {
+  // Kegiatan bersesi digabung menjadi satu kartu (jam sesi pertama s.d. terakhir).
   const kartu = useMemo(() => {
     const out = [];
     (items || []).forEach((k) => {
@@ -1010,10 +1024,8 @@ function DayKegiatanModal({ ymd, items, onClose, onOpen, onAdd, canAdd }) {
         const ada = out.find((x) => x.session_group_id === k.session_group_id);
         if (ada) {
           ada.sesi.push(k);
-          if (String(k.start_time || "") < String(ada.start_time || "")) {
-            ada.start_time = k.start_time;
-            ada.end_time = k.end_time;
-          }
+          if (String(k.start_time || "") < String(ada.start_time || "")) ada.start_time = k.start_time;
+          if (String(k.end_time || "") > String(ada.end_time || "")) ada.end_time = k.end_time;
           return;
         }
         out.push({ ...k, sesi: [k] });
@@ -1029,7 +1041,7 @@ function DayKegiatanModal({ ymd, items, onClose, onOpen, onAdd, canAdd }) {
     <Modal
       open
       onClose={onClose}
-      title={tanggalPanjang(ymd)}
+      title={tanggalSingkat(ymd)}
       subtitle={kartu.length ? `${kartu.length} kegiatan` : "Belum ada kegiatan"}
       testid="kalender-hari-modal"
       maxWidth={560}
@@ -1041,54 +1053,54 @@ function DayKegiatanModal({ ymd, items, onClose, onOpen, onAdd, canAdd }) {
           </p>
         ) : kartu.map((k) => {
           const meta = phaseMeta(phaseOf(k));
+          const judul = k.base_name || k.name;
           return (
             <div key={k.id} data-testid={`kalender-hari-item-${k.id}`}
-              className="rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] p-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                  style={{ backgroundColor: `${typeColor(k.type)}1a`, color: typeColor(k.type) }}>
-                  {typeLabel(k.type)}
-                </span>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${meta.cls}`}>
-                  {meta.badge}
-                </span>
-                {k.sesi.length > 1 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF1D6] px-2 py-0.5 text-[11px] font-bold text-[#6B4500]">
-                    <Layers size={11} /> {k.sesi.length} sesi
+              className="flex items-stretch gap-1 rounded-xl border border-[#E7E3D8] bg-[#F6F4EE]">
+              <button type="button" data-testid={`kalender-hari-buka-${k.id}`}
+                onClick={() => onOpen(k.id)}
+                aria-label={`Buka ${judul}`}
+                className="min-w-0 flex-1 rounded-xl p-3 text-left hover:bg-[#F0EEE6]">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                    style={{ backgroundColor: `${typeColor(k.type)}1a`, color: typeColor(k.type) }}>
+                    {typeLabel(k.type)}
                   </span>
-                )}
-                {k.session_label && (
-                  <span className="rounded-full bg-[#E0EDFB] px-2 py-0.5 text-[11px] font-bold text-[#1D4F91]">
-                    {k.session_label}
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${meta.cls}`}>
+                    {meta.badge}
                   </span>
-                )}
-              </div>
-              <div className="mt-1.5 text-sm font-semibold text-[#14201A]">{k.base_name || k.name}</div>
-              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F6B63]">
-                <span className="inline-flex items-center gap-1">
-                  <Clock size={12} /> {k.start_time}–{k.end_time} WITA
+                  {k.sesi.length > 1 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF1D6] px-2 py-0.5 text-[11px] font-bold text-[#6B4500]">
+                      <Layers size={11} /> {k.sesi.length} sesi
+                    </span>
+                  )}
+                  {k.session_label && (
+                    <span className="rounded-full bg-[#E0EDFB] px-2 py-0.5 text-[11px] font-bold text-[#1D4F91]">
+                      {k.session_label}
+                    </span>
+                  )}
                 </span>
-                {k.location && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {k.location}</span>}
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <button type="button" data-testid={`kalender-hari-absensi-${k.id}`}
-                  onClick={() => onOpen(k.id)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#0B6B52] px-3.5 text-sm font-semibold text-white hover:brightness-110">
-                  <ClipboardList size={15} /> Absensi
-                </button>
-                <button type="button" data-testid={`kalender-hari-detail-${k.id}`}
-                  onClick={() => onOpen(k.id)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-[#14633F] px-3.5 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
-                  <Pencil size={15} /> Detail dan edit
-                </button>
-              </div>
+                <span className="mt-1.5 block text-sm font-semibold text-[#14201A]">{judul}</span>
+                <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F6B63]">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock size={12} /> {k.start_time}–{k.end_time}
+                  </span>
+                  {k.location && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {k.location}</span>}
+                </span>
+              </button>
+              <button type="button" data-testid={`kalender-hari-edit-${k.id}`}
+                onClick={() => onEdit(k)}
+                aria-label="Edit kegiatan"
+                className="flex w-11 shrink-0 items-center justify-center rounded-xl text-[#0E4E31] hover:bg-[#E3F3EA]">
+                <Pencil size={16} />
+              </button>
             </div>
           );
         })}
         {canAdd && (
           <button type="button" data-testid="kalender-hari-tambah"
             onClick={onAdd}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E7E3D8] bg-white px-4 text-sm font-semibold text-[#14201A] hover:border-[#14633F]">
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0B6B52] px-4 text-sm font-semibold text-white hover:brightness-110">
             <CalendarPlus size={16} /> Tambah kegiatan di tanggal ini
           </button>
         )}
@@ -1164,27 +1176,30 @@ function CalendarMonth({ year, month, items, onPick, onToday }) {  const first =
               {/* HP: titik penanda */}
               {list.length > 0 && (
                 <span className="flex justify-center gap-0.5 sm:hidden">
-                  {list.slice(0, 3).map((k) => (
-                    <i key={k.id} className="h-1.5 w-1.5 rounded-full bg-[#14633F]" />
-                  ))}
+                  {list.slice(0, 3).map((k) => {
+                    const grup = phaseGroup(k);
+                    const titik = grup === "selesai" ? "bg-[#4A5650]" : grup === "akan_datang" ? "bg-[#1D4F91]" : "bg-[#14633F]";
+                    return <i key={k.id} className={`h-1.5 w-1.5 rounded-full ${titik}`} />;
+                  })}
                 </span>
               )}
               {/* Laptop: chip "jam judul" */}
               {list.length > 0 && (
                 <span className="hidden w-full flex-col gap-0.5 sm:flex">
                   {list.slice(0, 2).map((k) => {
-                    const selesai = phaseOf(k) === "selesai" || phaseGroup(k) === "terlaksana";
+                    const grup = phaseGroup(k);
+                    const warna = grup === "selesai"
+                      ? "bg-[#E7E3D8] text-[#4A5650]"
+                      : grup === "akan_datang"
+                        ? "bg-[#E0EDFB] text-[#1D4F91]"
+                        : "bg-[#E3F3EA] text-[#0E4E31]";
                     return (
                       <span
                         key={k.id}
                         title={`${k.name} · ${k.start_time}–${k.end_time}`}
-                        className={`block w-full truncate rounded px-1 py-0.5 text-[10.5px] font-semibold leading-tight ${
-                          selesai
-                            ? "bg-[#E3F3EA] text-[#0E4E31]"
-                            : "bg-[#E0EDFB] text-[#1D4F91]"
-                        }`}
+                        className={`block w-full truncate rounded px-1 py-0.5 text-[10.5px] font-semibold leading-tight ${warna}`}
                       >
-                        {k.start_time} {k.session_label || k.name}
+                        {k.start_time} {k.base_name || k.name}
                       </span>
                     );
                   })}

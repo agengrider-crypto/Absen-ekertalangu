@@ -19,6 +19,22 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-03-kalender-terpadu",
+    date: "2026-12-03",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Kalender kegiatan lebih ringkas",
+    keterangan:
+      "Tampilan kalender hanya menampilkan kalender bulanan, tanpa daftar kegiatan di bawahnya.",
+    items: [
+      "Daftar \"Akan datang\" dan \"Selesai\" di bawah kalender dihapus.",
+      "Ada keterangan warna: hijau berlangsung, biru akan datang, abu-abu selesai.",
+      "Chip tanggal memakai jam sesi pertama dan judul kegiatan.",
+      "Kartu kegiatan di jendela tanggal bisa diketuk seluruhnya; ikon pensil untuk mengubah.",
+      "Tombol tambah kegiatan di tanggal terpilih dibuat lebar dan berwarna hijau.",
+    ],
+  },
+  {
     id: "2026-12-03-pilihan-dan-absen-cepat",
     date: "2026-12-03",
     jenis: "perbaikan",
