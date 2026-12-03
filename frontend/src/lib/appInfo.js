@@ -19,6 +19,22 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-03-hapus-kegiatan-dialog",
+    date: "2026-12-03",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Hapus kegiatan memakai dialog sendiri",
+    keterangan:
+      "Menghapus kegiatan tidak lagi memakai kotak bawaan browser, baik dari daftar maupun dari menu Aksi di halaman Detail.",
+    items: [
+      "Bar pilih beberapa hanya muncul saat ada kegiatan dipilih.",
+      "Di HP bar melayang berganti menjadi jumlah terpilih dan tombol Hapus.",
+      "Dialog hapus: fokus awal di Batalkan, Esc membatalkan, klik di luar tidak menghapus.",
+      "Tombol nonaktif selama proses, lalu muncul pesan \"{n} kegiatan dihapus\".",
+      "Item \"Mode pos scan\" di menu Aksi hanya tampil di HP.",
+    ],
+  },
+  {
     id: "2026-12-03-kalender-terpadu",
     date: "2026-12-03",
     jenis: "perbaikan",

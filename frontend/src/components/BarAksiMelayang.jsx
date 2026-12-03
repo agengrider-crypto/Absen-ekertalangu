@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Search, SlidersHorizontal, Plus, ChevronLeft, ChevronRight,
-  Share2, MoreVertical, X,
+  Share2, MoreVertical, X, Trash2,
 } from "lucide-react";
 import Modal from "@/components/Modal";
 
@@ -31,6 +31,7 @@ export const JARAK_BAR_AKSI = "0.75rem";
  * @param {object}   props.tengah    { onClick, label, icon }
  * @param {object}   props.bagikan   { onClick, label }
  * @param {object}   props.aksi      { onClick, label }
+ * @param {object}   props.pilih     { jumlah, onHapus } — mode pilih beberapa
  */
 export default function BarAksiMelayang({
   testid = "bar-aksi",
@@ -41,6 +42,7 @@ export default function BarAksiMelayang({
   tengah = null,
   bagikan = null,
   aksi = null,
+  pilih = null,
 }) {
   const [cariTerbuka, setCariTerbuka] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
@@ -80,7 +82,7 @@ export default function BarAksiMelayang({
     cari?.onTutup?.();
   };
 
-  const adaIsi = cari || filter || tambah || halaman || tengah || bagikan || aksi;
+  const adaIsi = cari || filter || tambah || halaman || tengah || bagikan || aksi || pilih;
   if (!adaIsi) return null;
 
   // Setiap slot mendapat lebar sama rata (flex-1) agar ikon tersebar dari tepi
@@ -88,7 +90,24 @@ export default function BarAksiMelayang({
   const slot = "flex min-w-0 flex-1 items-center justify-center";
   const tombolIkon = "flex h-11 w-11 items-center justify-center rounded-full text-[#5F6B63] transition-colors hover:bg-[#F0EEE6] active:bg-[#E7E3D8]";
 
-  const isi = cariTerbuka && cari ? (
+  // Mode pilih beberapa: isi bar berganti menjadi jumlah terpilih + tombol Hapus.
+  const modePilih = Boolean(pilih && pilih.jumlah > 0);
+
+  const isi = modePilih ? (
+    <div className="flex min-w-0 flex-1 items-center gap-2 px-2" data-testid={`${testid}-pilih`}>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#14201A]">
+        {pilih.jumlah} kegiatan dipilih
+      </span>
+      <button
+        type="button"
+        data-testid={`${testid}-pilih-hapus`}
+        onClick={pilih.onHapus}
+        className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#A32A2A] px-4 text-sm font-semibold text-white hover:brightness-95"
+      >
+        <Trash2 size={17} /> Hapus
+      </button>
+    </div>
+  ) : cariTerbuka && cari ? (
     <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1">
       <Search size={18} className="shrink-0 text-[#5F6B63]" aria-hidden="true" />
       <input
@@ -232,7 +251,7 @@ export default function BarAksiMelayang({
 
   // Pil berisi 1-2 slot tidak perlu melebar penuh: batasi ±220px dan tetap di tengah.
   const jumlahSlot = [cari, filter, tambah, halaman, tengah, bagikan, aksi].filter(Boolean).length;
-  const pilSempit = jumlahSlot <= 2 && !cariTerbuka;
+  const pilSempit = jumlahSlot <= 2 && !cariTerbuka && !modePilih;
 
   const bar = (
     <div

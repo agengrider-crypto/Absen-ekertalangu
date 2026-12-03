@@ -28,6 +28,7 @@ import {
 } from "./kegiatanUtils";
 import { pesanPenolakanScan } from "./adminUtils";
 import { DelegasiModal } from "./KegiatanExtras";
+import useMediaQuery from "@/hooks/useMediaQuery";
 
 /**
  * FASE 8 — HALAMAN DETAIL ABSEN KEGIATAN.
@@ -70,6 +71,8 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
   const [filterStatus, setFilterStatus] = useState("semua");
   const [filterBarOpen, setFilterBarOpen] = useState(false);
   const [drafStatus, setDrafStatus] = useState("semua");
+  // Menu "Mode pos scan" hanya untuk laptop; di HP tombolnya tetap ada.
+  const layarLebar = useMediaQuery("(min-width: 1024px)");
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setData((d) => d);
@@ -282,7 +285,9 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
               icon: k.status === "open" ? CircleCheck : RotateCcw,
               onClick: () => onToggleStatus && onToggleStatus(k),
             },
-            {
+            // Di laptop tombol "Mode pos scan" sudah ada di header, jadi item menu
+            // ini hanya ditampilkan di HP.
+            layarLebar ? null : {
               key: "pos", testid: "detail-opsi-pos", label: "Mode pos scan",
               desc: "Pakai perangkat ini sebagai pos pemindaian", icon: MonitorSmartphone,
               onClick: () => setPosOpen(true),

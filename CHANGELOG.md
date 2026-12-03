@@ -4,6 +4,23 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 3 Desember 2026 (Hapus kegiatan memakai dialog sendiri)
+
+- **Bar pilih beberapa** hanya muncul saat ada kegiatan dipilih. Isinya
+  "{n} kegiatan dipilih" + tombol merah **Hapus** berikon tempat sampah (dan
+  "Gabungkan" bila semua tanggalnya sama). Di laptop bar ini tampil di atas daftar
+  bersama "Pilih semua yang tampil"; di HP isi bar melayang berganti menjadi jumlah
+  terpilih + tombol Hapus. Hanya berlaku pada tampilan daftar.
+- **Dialog hapus bersama** dipakai oleh daftar (pilih beberapa) dan menu Aksi di halaman
+  Detail, menggantikan `window.confirm`. Judul "Hapus kegiatan?" (satu) atau
+  "Hapus {n} kegiatan?" (banyak), tombol **Batalkan** dan **Hapus** (merah). Fokus awal di
+  Batalkan, Esc = Batalkan, klik di luar tidak menghapus, tombol nonaktif selama proses,
+  lalu muncul pesan "{n} kegiatan dihapus".
+- Item **"Mode pos scan"** di menu Aksi hanya tampil di HP; di laptop tombolnya tetap ada
+  di header halaman Detail.
+
+---
+
 ## Pembaruan 3 Desember 2026 (Kalender kegiatan lebih ringkas)
 
 - Tampilan **Kalender** hanya menampilkan kalender bulanan. Daftar "Akan datang" dan

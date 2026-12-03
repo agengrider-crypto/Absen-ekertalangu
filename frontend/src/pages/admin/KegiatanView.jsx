@@ -26,6 +26,7 @@ import { RekapGabunganModal, SalinJadwalModal } from "./SesiExtras";
 import ShareRekapDialog from "./ShareRekapDialog";
 import Modal from "@/components/Modal";
 import ActionModal from "@/components/ActionModal";
+import HapusKegiatanDialog from "./HapusKegiatanDialog";
 import ListFab, { ListPagination } from "@/components/ListFab";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -61,8 +62,6 @@ export default function KegiatanView({
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 12;
   const [selectedIds, setSelectedIds] = useState(new Set());
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deletingSelected, setDeletingSelected] = useState(false);
   const [showAddPage, setShowAddPage] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [detailId, setDetailId] = useState(null);
@@ -207,14 +206,40 @@ export default function KegiatanView({
     } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
   };
 
-  const removeKegiatan = async (k) => {
-    if (!window.confirm(`Hapus kegiatan "${k.name}"?`)) return;
-    try {
-      await api.delete(`/admin/kegiatan/${k.id}`);
-      toast.success("Kegiatan dihapus");
-      setDetailId(null);
-      load();
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
+  // Hapus satu kegiatan dari halaman Detail — memakai dialog bersama.
+  const [hapusTarget, setHapusTarget] = useState(null);
+  const [hapusProses, setHapusProses] = useState(false);
+
+  const removeKegiatan = (k) => setHapusTarget([k]);
+
+  const jalankanHapus = async () => {
+    const targets = hapusTarget || [];
+    if (!targets.length) return;
+    setHapusProses(true);
+    const deleted = [];
+    const failed = [];
+    for (const kegiatan of targets) {
+      try {
+        await api.delete(`/admin/kegiatan/${kegiatan.id}`);
+        deleted.push(kegiatan);
+      } catch (e) {
+        failed.push({ kegiatan, detail: formatApiErrorDetail(e.response?.data?.detail) });
+      }
+    }
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      deleted.forEach((k) => next.delete(k.id));
+      return next;
+    });
+    if (deleted.length) toast.success(`${deleted.length} kegiatan dihapus.`);
+    if (failed.length) {
+      const failures = failed.map(({ kegiatan, detail }) => `${kegiatan.name}: ${detail}`).join("; ");
+      toast.error(`${failed.length} kegiatan gagal dihapus. ${failures}`);
+    }
+    setHapusProses(false);
+    setHapusTarget(null);
+    setDetailId(null);
+    load();
   };
 
   const visibleIds = filtered.map((k) => k.id);
@@ -249,30 +274,7 @@ export default function KegiatanView({
   const deleteSelected = async () => {
     const targets = selectedTargets;
     if (!targets.length) return;
-    setDeletingSelected(true);
-    const deleted = [];
-    const failed = [];
-    for (const kegiatan of targets) {
-      try {
-        await api.delete(`/admin/kegiatan/${kegiatan.id}`);
-        deleted.push(kegiatan);
-      } catch (e) {
-        failed.push({ kegiatan, detail: formatApiErrorDetail(e.response?.data?.detail) });
-      }
-    }
-    setSelectedIds((previous) => {
-      const next = new Set(previous);
-      deleted.forEach((k) => next.delete(k.id));
-      return next;
-    });
-    if (deleted.length) toast.success(`${deleted.length} kegiatan dihapus.`);
-    if (failed.length) {
-      const failures = failed.map(({ kegiatan, detail }) => `${kegiatan.name}: ${detail}`).join("; ");
-      toast.error(`${failed.length} kegiatan gagal dihapus. ${failures}`);
-    }
-    setDeletingSelected(false);
-    setShowDeleteConfirm(false);
-    load();
+    setHapusTarget(targets);
   };
 
   // Halaman "Tambah Kegiatan" (bukan dropdown).
@@ -319,6 +321,14 @@ export default function KegiatanView({
         {salinGroup && (
           <SalinJadwalModal group={salinGroup} onClose={() => setSalinGroup(null)}
             onDone={() => { setSalinGroup(null); load(); }} />
+        )}
+        {hapusTarget && (
+          <HapusKegiatanDialog
+            targets={hapusTarget}
+            deleting={hapusProses}
+            onClose={() => setHapusTarget(null)}
+            onConfirm={jalankanHapus}
+          />
         )}
       </>
     );
@@ -473,7 +483,8 @@ export default function KegiatanView({
       ) : (
         <>
           {filtered.length > 0 && modePilih && view === "list" && (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E3D8] bg-white px-3 py-2.5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E3D8] bg-white px-3 py-2.5"
+              data-testid="kegiatan-pilih-bar">
               <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#14201A]">
                 <input type="checkbox" checked={allVisibleSelected} onChange={toggleVisibleSelection}
                   data-testid={ACTIVITIES.selectAll} className="h-5 w-5 accent-[#14633F]" />
@@ -481,15 +492,18 @@ export default function KegiatanView({
               </label>
               {selectedVisibleCount > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-[#14201A]" data-testid="kegiatan-pilih-jumlah">
+                    {selectedVisibleCount} kegiatan dipilih
+                  </span>
                   {sameDaySelected && (
                     <button type="button" onClick={buatGabungan}
                       className="inline-flex min-h-10 items-center gap-2 rounded-xl border-2 border-[#14633F] px-4 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
-                      <Layers size={16} /> Gabungkan ({selectedVisibleCount})
+                      <Layers size={16} /> Gabungkan
                     </button>
                   )}
-                  <button type="button" onClick={() => setShowDeleteConfirm(true)} data-testid={ACTIVITIES.deleteSelected}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#A32A2A] px-4 text-sm font-semibold text-white hover:bg-[#A32A2A]">
-                    <Trash2 size={16} /> Hapus terpilih ({selectedVisibleCount})
+                  <button type="button" onClick={deleteSelected} data-testid={ACTIVITIES.deleteSelected}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#A32A2A] px-4 text-sm font-semibold text-white hover:brightness-95">
+                    <Trash2 size={16} /> Hapus
                   </button>
                 </div>
               )}
@@ -596,6 +610,9 @@ export default function KegiatanView({
           onNext: () => gantiHalaman(safePage + 1),
         }}
         aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
+        pilih={modePilih && view === "list" && selectedVisibleCount > 0
+          ? { jumlah: selectedVisibleCount, onHapus: deleteSelected }
+          : null}
       />
 
       <FilterBarModal
@@ -665,12 +682,12 @@ export default function KegiatanView({
         />
       )}
 
-      {showDeleteConfirm && (
-        <DeleteKegiatanModal
-          targets={selectedTargets}
-          deleting={deletingSelected}
-          onClose={() => setShowDeleteConfirm(false)}
-          onConfirm={deleteSelected}
+      {hapusTarget && (
+        <HapusKegiatanDialog
+          targets={hapusTarget}
+          deleting={hapusProses}
+          onClose={() => setHapusTarget(null)}
+          onConfirm={jalankanHapus}
         />
       )}
       {showHelp && <KegiatanBantuanModal onClose={() => setShowHelp(false)} />}
@@ -711,60 +728,9 @@ function FilterBadges({ k }) {
 const MAPS_URL = (k) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(k.maps_query || k.location)}`;
 
 /**
- * Dialog "Hapus {n} kegiatan?" — konfirmasi biasa (tanpa mengetik).
- * Tombol utama merah solid, tombol kedua netral.
+ * Dialog hapus kegiatan dipindah ke HapusKegiatanDialog.jsx agar dipakai
+ * bersama oleh daftar (pilih beberapa) dan menu Aksi di halaman Detail.
  */
-function DeleteKegiatanModal({ targets = [], deleting, onClose, onConfirm }) {
-  const totalAbsen = targets.reduce((n, k) => n + (k.counts?.hadir || 0) + (k.counts?.izin || 0)
-    + (k.counts?.sakit || 0) + (k.counts?.alpha || 0), 0);
-
-  return (
-    <Modal
-      onClose={onClose}
-      title={`Hapus ${targets.length} kegiatan?`}
-      testid={ACTIVITIES.deleteConfirmModal}
-      maxWidth={560}
-      footer={(
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            data-testid="delete-kegiatan-cancel"
-            onClick={onClose}
-            className="h-12 rounded-xl border-2 border-[#E7E3D8] font-semibold text-[#5F6B63] hover:border-[#14633F]"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            data-testid="delete-kegiatan-confirm"
-            onClick={onConfirm}
-            disabled={deleting}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#A32A2A] font-semibold text-white hover:brightness-95 disabled:opacity-50"
-          >
-            {deleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Ya, hapus
-          </button>
-        </div>
-      )}
-    >
-      <p className="text-sm leading-relaxed text-[#5F6B63]">
-        Kegiatan ini beserta semua data absensinya (hadir, izin, sakit, alpha) akan ikut terhapus
-        dan tidak bisa dikembalikan.
-      </p>
-      <ul className="mt-3 max-h-40 divide-y divide-[#E7E3D8] overflow-y-auto rounded-xl border border-[#E7E3D8]">
-        {targets.map((k) => (
-          <li key={k.id} className="px-3 py-2 text-sm text-[#14201A]">
-            {k.date} · {k.name}
-          </li>
-        ))}
-      </ul>
-      {totalAbsen > 0 && (
-        <div className="mt-3 rounded-xl border border-[#EAD596] bg-[#FBF1D6] px-3 py-2.5 text-xs font-semibold text-[#6B4500]">
-          Sudah ada {totalAbsen} peserta tercatat. Rekap bulanan juga akan berubah.
-        </div>
-      )}
-    </Modal>
-  );
-}
 
 /** Tautan lokasi terpisah: membuka Google Maps tanpa membuka detail kegiatan. */
 function LocationLink({ k, className = "" }) {
