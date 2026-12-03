@@ -482,7 +482,7 @@ export default function KegiatanView({
         </div>
       ) : (
         <>
-          {filtered.length > 0 && modePilih && view === "list" && (
+          {filtered.length > 0 && view === "list" && (modePilih || selectedVisibleCount > 0) && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E3D8] bg-white px-3 py-2.5"
               data-testid="kegiatan-pilih-bar">
               <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#14201A]">
@@ -502,6 +502,7 @@ export default function KegiatanView({
                     </button>
                   )}
                   <button type="button" onClick={deleteSelected} data-testid={ACTIVITIES.deleteSelected}
+                    aria-label={`Hapus ${selectedVisibleCount} kegiatan terpilih`}
                     className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#A32A2A] px-4 text-sm font-semibold text-white hover:brightness-95">
                     <Trash2 size={16} /> Hapus
                   </button>
@@ -610,7 +611,7 @@ export default function KegiatanView({
           onNext: () => gantiHalaman(safePage + 1),
         }}
         aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
-        pilih={modePilih && view === "list" && selectedVisibleCount > 0
+        pilih={view === "list" && selectedVisibleCount > 0
           ? { jumlah: selectedVisibleCount, onHapus: deleteSelected }
           : null}
       />
