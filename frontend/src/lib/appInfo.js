@@ -19,6 +19,19 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-04-saran-nama-tidak-error",
+    date: "2026-12-04",
+    jenis: "perbaikan",
+    tujuan: "/area/admin/kegiatan",
+    title: "Mengetik nama kegiatan tidak lagi gagal tampil",
+    keterangan:
+      "Daftar saran nama pada langkah Dasar memakai fungsi tanggal yang belum diimpor, sehingga halaman gagal ditampilkan saat saran muncul.",
+    items: [
+      "Fungsi tanggal untuk label saran nama kini diimpor dengan benar.",
+      "Mengetik nama kegiatan menampilkan saran tanpa memunculkan pesan gagal tampil.",
+    ],
+  },
+  {
     id: "2026-12-03-hapus-kegiatan-dialog",
     date: "2026-12-03",
     jenis: "perbaikan",

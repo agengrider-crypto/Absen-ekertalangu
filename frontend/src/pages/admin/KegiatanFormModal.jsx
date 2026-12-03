@@ -12,7 +12,7 @@ import PesertaPicker from "@/components/PesertaPicker";
 import Modal from "@/components/Modal";
 import {
   KEGIATAN_TYPES, timeOptions, AUDIENCE_OPTIONS, GENDER_FILTER_OPTIONS,
-  AGE_GROUP_OPTIONS, SESSION_LABEL_PRESETS, SESSION_DEFAULT_TIME,
+  AGE_GROUP_OPTIONS, SESSION_LABEL_PRESETS, SESSION_DEFAULT_TIME, tanggalSingkat,
 } from "./kegiatanUtils";
 
 const TIMES = timeOptions();

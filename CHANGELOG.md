@@ -4,6 +4,17 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 4 Desember 2026 (Mengetik nama kegiatan tidak lagi gagal tampil)
+
+- **Penyebab**: dropdown saran nama di langkah Dasar memanggil `tanggalSingkat()` untuk
+  label tanggal, tetapi fungsi itu belum diimpor dari `kegiatanUtils`. Begitu saran muncul
+  (saat kolom nama difokuskan atau diketik), React melempar `ReferenceError` dan error
+  boundary menampilkan "Bagian ini gagal ditampilkan".
+- **Perbaikan**: `tanggalSingkat` ditambahkan ke daftar impor di `KegiatanFormModal.jsx`.
+  Mengetik nama kegiatan kini menampilkan saran tanpa memunculkan pesan gagal tampil.
+
+---
+
 ## Pembaruan 3 Desember 2026 (Hapus kegiatan memakai dialog sendiri)
 
 - **Bar pilih beberapa** hanya muncul saat ada kegiatan dipilih. Isinya
