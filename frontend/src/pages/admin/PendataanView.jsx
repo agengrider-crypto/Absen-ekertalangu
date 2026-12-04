@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { tanggalIndonesia, tautanWhatsApp, nomorTersamar } from "@/lib/wa";
 import Modal from "@/components/Modal";
+import PendataanUlang from "./PendataanUlang";
 
 const MARITAL_LABEL = { belum_menikah: "Belum menikah", sudah_menikah: "Sudah menikah" };
 const GENDER_LABEL = { L: "Laki-laki", P: "Perempuan" };
@@ -257,8 +258,7 @@ export default function PendataanView() {
       </div>
 
       {/* (a) Pembuat tautan */}
-      <section className="rounded-2xl border border-[#E7E3D8] bg-white p-4">
-        <h2 className="text-sm font-bold text-[#14201A]">Buat tautan</h2>
+      <section className="rounded-2xl border border-[#E7E3D8] bg-white p-4">        <h2 className="text-sm font-bold text-[#14201A]">Buat tautan</h2>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <label className="text-sm text-[#5F6B63]">Berlaku</label>
           <select
@@ -375,7 +375,10 @@ export default function PendataanView() {
         )}
       </section>
 
-      {/* (b) Menunggu tinjauan */}
+      {/* (b) Pendataan ulang: kirim tautan ke yang belum */}
+      <PendataanUlang />
+
+      {/* (c) Menunggu tinjauan */}
       <section className="rounded-2xl border border-[#E7E3D8] bg-white">
         <div className="flex items-center justify-between border-b border-[#E7E3D8] px-4 py-3">
           <h2 className="text-sm font-bold text-[#14201A]">Menunggu tinjauan</h2>

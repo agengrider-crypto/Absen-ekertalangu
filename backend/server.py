@@ -292,6 +292,8 @@ def public_user(user: dict, include_photo: bool = False) -> dict:
         "is_system": bool(user.get("is_system", False)),
         "demo": is_demo_ctx(),
         "created_at": user.get("created_at"),
+        # Waktu data peserta terakhir diperbarui lewat form publik /data.
+        "data_diperbarui_pada": user.get("data_diperbarui_pada"),
     }
     if include_photo:
         data["photo"] = user.get("photo")
@@ -10417,6 +10419,10 @@ async def publik_pendataan_kirim(token: str, body: dict):
         peserta_id = row.get("peserta_id")
         if not peserta_id:
             raise _pendataan_tidak_berlaku()
+        # Tanda waktu diisi SERVER (bukan dari klien) agar tidak bisa dipalsukan.
+        await db.users.update_one(
+            {"_id": _oid(peserta_id)},
+            {"$set": {"data_diperbarui_pada": sekarang}})
         # Nama hanya disimpan bila berbeda dari nama sekarang.
         peserta = await db.users.find_one({"_id": _oid(peserta_id)}, {"name": 1})
         if _nama_sama(data.get("nama"), (peserta or {}).get("name")):
@@ -10571,6 +10577,128 @@ async def pendataan_massal(body: PendataanMassalInput, staff: dict = Depends(req
                        f"{'Menghapus' if aksi == 'hapus' else 'Mematikan'} "
                        f"{len(valid_ids)} tautan pendataan", ",".join(valid_ids)[:500])
     return {"ok": True, "jumlah": len(valid_ids), "aksi": aksi}
+
+
+# ------------------------- Pendataan ulang (kirim tautan ke yang belum) -------------------------
+PENDATAAN_ULANG_ID = "pendataan_ulang"
+
+
+async def _pendataan_ulang_mulai() -> str:
+    """Tanggal mulai pendataan ulang (YYYY-MM-DD). Default: hari ini."""
+    doc = await db.app_settings.find_one({"_id": PENDATAAN_ULANG_ID}) or {}
+    mulai = str(doc.get("mulai") or "").strip()
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", mulai):
+        return mulai
+    return now_wita().strftime("%Y-%m-%d")
+
+
+async def _token_peserta(peserta_id: str, oleh: str) -> str:
+    """Token /data milik peserta. Dibuat otomatis bila belum ada."""
+    row = await db.pendataan_tautan.find_one(
+        {"peserta_id": peserta_id, "jenis": "orang", "aktif": True},
+        sort=[("dibuat_pada", -1)])
+    if row and row.get("token"):
+        return row["token"]
+    token = secrets.token_urlsafe(24)
+    sekarang = now_wita()
+    await db.pendataan_tautan.insert_one({
+        "_id": str(uuid.uuid4()), "token": token, "jenis": "orang",
+        "peserta_id": peserta_id,
+        "berlaku_sampai": (sekarang + timedelta(days=30)).isoformat(),
+        "aktif": True, "dibuat_oleh": oleh, "dibuat_pada": sekarang.isoformat(),
+    })
+    return token
+
+
+@api_router.get("/staff/pendataan-ulang")
+async def pendataan_ulang_daftar(request: Request, staff: dict = Depends(require_staff)):
+    """Ringkasan pendataan ulang: siapa sudah dan belum memperbarui data."""
+    mulai = await _pendataan_ulang_mulai()
+    users = await db.users.find(PESERTA_QUERY, {"photo": 0}).sort("name", 1).to_list(10000)
+    kmap = {str(k["_id"]): k.get("name") async for k in db.kelompoks.find()}
+    sudah, belum = [], []
+    for u in users:
+        pid = str(u["_id"])
+        tanda = str(u.get("data_diperbarui_pada") or "")
+        baris = {
+            "id": pid,
+            "nama": u.get("name"),
+            "kelompok": kmap.get(str(u.get("kelompok_id") or "")) or "-",
+            "status": u.get("status") or "active",
+            "nomor_hp": u.get("phone") or u.get("whatsapp") or None,
+            "data_diperbarui_pada": tanda or None,
+        }
+        if tanda and tanda[:10] >= mulai:
+            sudah.append(baris)
+        else:
+            belum.append(baris)
+    total = len(sudah) + len(belum)
+    return JSONResponse(content={
+        "mulai": mulai,
+        "sudah": sudah,
+        "belum": belum,
+        "total": total,
+        "persen": round((len(sudah) / total) * 100) if total else 0,
+    }, headers={"Cache-Control": "no-store"})
+
+
+class PendataanUlangMulaiInput(BaseModel):
+    mulai: str
+
+
+@api_router.put("/staff/pendataan-ulang/mulai")
+async def pendataan_ulang_set_mulai(body: PendataanUlangMulaiInput,
+                                    staff: dict = Depends(require_staff)):
+    mulai = str(body.mulai or "").strip()
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", mulai):
+        raise HTTPException(status_code=400, detail="Tanggal mulai tidak valid")
+    await db.app_settings.update_one(
+        {"_id": PENDATAAN_ULANG_ID}, {"$set": {"mulai": mulai}}, upsert=True)
+    await log_activity(staff, "pendataan_ulang_mulai",
+                       f"Mengubah tanggal mulai pendataan ulang menjadi {mulai}")
+    return {"mulai": mulai}
+
+
+@api_router.post("/staff/pendataan-ulang/tautan")
+async def pendataan_ulang_tautan(request: Request, staff: dict = Depends(require_staff)):
+    """Tautan /data untuk semua peserta yang belum memperbarui data."""
+    mulai = await _pendataan_ulang_mulai()
+    users = await db.users.find(PESERTA_QUERY, {"name": 1, "phone": 1, "whatsapp": 1,
+                                                "data_diperbarui_pada": 1}).to_list(10000)
+    oleh = str(staff["_id"])
+    items = []
+    for u in users:
+        tanda = str(u.get("data_diperbarui_pada") or "")
+        if tanda and tanda[:10] >= mulai:
+            continue
+        pid = str(u["_id"])
+        token = await _token_peserta(pid, oleh)
+        items.append({"id": pid, "nama": u.get("name"),
+                      "nomor_hp": u.get("phone") or u.get("whatsapp") or None,
+                      "token": token,
+                      "url": f"{resolve_base_url(request)}/data/{token}"})
+    items.sort(key=lambda r: (r.get("nama") or "").lower())
+    return {"mulai": mulai, "items": items}
+
+
+class PendataanUlangTandaiInput(BaseModel):
+    peserta_id: str
+
+
+@api_router.post("/staff/pendataan-ulang/tandai")
+async def pendataan_ulang_tandai(body: PendataanUlangTandaiInput,
+                                 staff: dict = Depends(require_staff)):
+    """Tandai peserta sudah memperbarui data (untuk data lama tanpa tanggal)."""
+    oid = _oid(body.peserta_id)
+    if not oid:
+        raise HTTPException(status_code=400, detail="Peserta tidak valid")
+    res = await db.users.update_one(
+        {"_id": oid}, {"$set": {"data_diperbarui_pada": now_wita().isoformat()}})
+    if not res.matched_count:
+        raise HTTPException(status_code=404, detail="Peserta tidak ditemukan")
+    await log_activity(staff, "pendataan_ulang_tandai",
+                       "Menandai peserta sudah memperbarui data", body.peserta_id)
+    return {"ok": True}
 
 
 async def _pendataan_kemungkinan(data: dict) -> list:
