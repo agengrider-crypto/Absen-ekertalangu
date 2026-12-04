@@ -1,19 +1,19 @@
-// Sumber bersama data tutorial video untuk tombol "Cara pakai" di halaman.
+﻿// Sumber bersama data "Cara pakai" (video singkat per halaman).
 //
-// Daftar tutorial dimuat SEKALI lalu disimpan di memori modul, sehingga setiap
-// halaman yang membuka tombol "Cara pakai" tidak memanggil server lagi.
-// Pengecekan peran memakai aturan yang sama dengan menu Tutorial video.
+// Koleksi terpisah dari tutorial video. Daftar dimuat SEKALI lalu disimpan di
+// memori modul, sehingga tombol "Cara pakai" di halaman mana pun tidak
+// memanggil server lagi.
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
-/** Kunci halaman yang boleh memasang tombol "Cara pakai". */
-export const HALAMAN_TUTORIAL = [
+/** Halaman yang punya tombol "Cara pakai". */
+export const HALAMAN_CARA_PAKAI = [
   { key: "tambah_kegiatan", label: "Tambah kegiatan" },
   { key: "detail_kegiatan", label: "Detail kegiatan" },
   { key: "penjaga_absensi", label: "Penjaga absensi" },
 ];
 
-/** Daftar peran tutorial (mendukung data lama yang hanya punya satu peran). */
+/** Daftar peran tutorial (dipakai menu Tutorial video). */
 export function peranDari(v) {
   if (Array.isArray(v?.peran_list) && v.peran_list.length) return v.peran_list;
   return v?.peran ? [v.peran] : [];
@@ -34,11 +34,11 @@ function beritahu() {
   pendengar.forEach((fn) => fn(cache));
 }
 
-/** Muat daftar tutorial sekali; panggilan berikutnya memakai cache. */
-export function muatTutorial(paksa = false) {
+/** Muat daftar cara pakai sekali; panggilan berikutnya memakai cache. */
+export function muatCaraPakai(paksa = false) {
   if (cache && !paksa) return Promise.resolve(cache);
   if (sedangMuat) return sedangMuat;
-  sedangMuat = api.get("/tutorial-video")
+  sedangMuat = api.get("/cara-pakai")
     .then(({ data }) => {
       cache = data.items || [];
       beritahu();
@@ -52,38 +52,31 @@ export function muatTutorial(paksa = false) {
   return sedangMuat;
 }
 
-/** Kosongkan cache (dipakai setelah tutorial ditambah/diubah/dihapus). */
-export function segarkanTutorial() {
+/** Kosongkan cache (dipakai setelah pengaturan disimpan). */
+export function segarkanCaraPakai() {
   cache = null;
-  return muatTutorial(true);
+  return muatCaraPakai(true);
 }
 
-/**
- * Tutorial yang dipasang pada satu halaman dan boleh dilihat pengguna ini.
- * @param {string} halaman kunci halaman, mis. "tambah_kegiatan"
- * @param {string[]} roles peran pengguna
- */
-export function tutorialUntukHalaman(items, halaman, roles = []) {
+/** Baris cara pakai untuk satu halaman, hanya bila aktif dan punya video. */
+export function caraPakaiUntukHalaman(items, halaman) {
   const daftar = Array.isArray(items) ? items : [];
-  const cocok = daftar.find((v) => (v.halaman_list || []).includes(halaman));
-  if (!cocok) return null;
-  const peranVideo = peranDari(cocok);
-  const boleh = peranVideo.some((r) => roles.includes(r));
-  return boleh ? cocok : null;
+  const baris = daftar.find((v) => v.halaman === halaman);
+  if (!baris || !baris.aktif || !baris.youtube_id) return null;
+  return baris;
 }
 
-/** Hook: tutorial untuk satu halaman (null bila tidak ada / tidak untuk peran ini). */
-export function useTutorialHalaman(halaman, roles = []) {
+/** Hook: video cara pakai untuk satu halaman (null bila tidak aktif). */
+export function useCaraPakai(halaman) {
   const [items, setItems] = useState(cache);
-  const kunciPeran = (roles || []).join(",");
 
   useEffect(() => {
     let alive = true;
     const dengar = (data) => { if (alive) setItems(data); };
     pendengar.add(dengar);
-    muatTutorial().then((data) => { if (alive) setItems(data); });
+    muatCaraPakai().then((data) => { if (alive) setItems(data); });
     return () => { alive = false; pendengar.delete(dengar); };
   }, []);
 
-  return tutorialUntukHalaman(items, halaman, kunciPeran ? kunciPeran.split(",") : []);
+  return caraPakaiUntukHalaman(items, halaman);
 }

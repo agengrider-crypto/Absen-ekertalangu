@@ -50,6 +50,7 @@ const CadanganDataView = lazy(() => import("./CadanganDataView"));
 const PendataanView = lazy(() => import("./PendataanView"));
 const PenjagaAbsen = lazy(() => import("@/pages/peserta/PenjagaAbsen"));
 const PendaftaranKegiatanView = lazy(() => import("./PendaftaranKegiatanView"));
+const CaraPakaiSettings = lazy(() => import("./CaraPakaiSettings"));
 
 /** Indikator muat sederhana untuk panel menu. */
 function PanelLoading() {
@@ -107,6 +108,7 @@ const MENU = [
     group: "grup-pengaturan", label: "Pengaturan", icon: ShieldCheck, roles: ["admin"],
     items: [
       { key: "pemeliharaan", label: "Pemeliharaan", icon: Wrench, roles: ["admin"] },
+      { key: "cara-pakai", label: "Video cara pakai", icon: PlayCircle, roles: ["admin"] },
       { key: "cadangan", label: "Cadangan data", icon: DatabaseBackup, roles: ["admin"] },
       { key: "periksa-aplikasi", label: "Periksa aplikasi", icon: Activity, roles: ["admin"] },
       { key: "pantau-login", label: "Aktivitas Login", icon: MonitorSmartphone, roles: ["admin"] },
@@ -148,6 +150,7 @@ const TRAIL_LABEL = {
   bantuan: "Pusat Bantuan",
   "tutorial-video": "Tutorial video",
   pemeliharaan: "Pemeliharaan",
+  "cara-pakai": "Video cara pakai",
   cadangan: "Cadangan data",
   "periksa-aplikasi": "Periksa aplikasi",
   "pantau-login": "Aktivitas Login",
@@ -465,18 +468,18 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
               onAddRequestHandled={() => setAddKegiatanRequest(0)}
               onInitialDetailHandled={() => setKegiatanIdToOpen(null)}
               onSubPageChange={setKegiatanSubPage}
-              roles={user?.roles || []}
               onBukaTutorial={() => go("tutorial-video")}
             />
           )}
           {active === "bantuan" && <BantuanView role={role} />}
           {active === "tutorial-video" && <TutorialVideoView role={role} />}
           {active === "pemeliharaan" && role === "admin" && <MaintenanceSettings />}
+          {active === "cara-pakai" && role === "admin" && <CaraPakaiSettings />}
           {active === "cadangan" && role === "admin" && <CadanganDataView />}
           {active === "periksa-aplikasi" && role === "admin" && <PeriksaAplikasiView />}
           {active === "scan-presensi" && <ScanPresensiView />}
           {active === "penjaga-absensi" && (
-            <PenjagaAbsen roles={user?.roles || []} onBukaTutorial={() => go("tutorial-video")} />
+            <PenjagaAbsen onBukaTutorial={() => go("tutorial-video")} />
           )}
           {active === "musyawarah" && <MusyawarahView />}
           {active === "pengumuman" && <PengumumanView />}

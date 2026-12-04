@@ -8,7 +8,7 @@ import {
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
-import { HALAMAN_TUTORIAL, peranDari, segarkanTutorial } from "@/lib/tutorialHalaman";
+import { peranDari } from "@/lib/tutorialHalaman";
 
 const ROLE_LABEL = { admin: "Administrator", guru: "Guru / Pengajar", pengurus: "Pengurus", peserta: "Peserta" };
 const ROLE_ICON = { admin: ShieldCheck, guru: GraduationCap, pengurus: Users, peserta: UserCheck };
@@ -50,7 +50,7 @@ function pesanWhatsApp(judul, kode) {
 const fld = "w-full h-12 px-3.5 rounded-xl border border-[#8A948D] text-[15px] outline-none focus:border-[#14633F] bg-white";
 const lbl = "block text-[13px] font-semibold text-[#14201A] mb-1.5";
 
-function VideoForm({ initial, semuaItem = [], onClose, onSaved }) {
+function VideoForm({ initial, onClose, onSaved }) {
   const editing = Boolean(initial?.id);
   const [judul, setJudul] = useState(initial?.judul || "");
   const [peranList, setPeranList] = useState(() => {
@@ -61,27 +61,10 @@ function VideoForm({ initial, semuaItem = [], onClose, onSaved }) {
   const [url, setUrl] = useState(initial?.url || "");
   const [tautanOn, setTautanOn] = useState(Boolean(initial?.tautan_publik));
   const [kode, setKode] = useState(initial?.kode_publik || "");
-  const [halamanList, setHalamanList] = useState(() => (
-    Array.isArray(initial?.halaman_list) ? initial.halaman_list : []
-  ));
   const [saving, setSaving] = useState(false);
   const [pesanPeran, setPesanPeran] = useState("");
 
   const semuaPeran = peranList.length === ROLE_OPTIONS.length;
-
-  // Halaman yang sudah dipakai tutorial LAIN (untuk pesan penggantian).
-  const dipakaiLain = useMemo(() => {
-    const map = {};
-    (semuaItem || []).forEach((v) => {
-      if (v.id === initial?.id) return;
-      (v.halaman_list || []).forEach((h) => { map[h] = v.judul; });
-    });
-    return map;
-  }, [semuaItem, initial?.id]);
-
-  const toggleHalaman = (key) => {
-    setHalamanList((p) => (p.includes(key) ? p.filter((x) => x !== key) : [...p, key]));
-  };
 
   const togglePeran = (r) => {
     setPesanPeran("");
@@ -115,11 +98,9 @@ function VideoForm({ initial, semuaItem = [], onClose, onSaved }) {
         url: url.trim(),
         tautan_publik: tautanOn,
         kode_publik: tautanOn ? kode : null,
-        halaman_list: halamanList,
       };
       if (editing) await api.patch(`/admin/tutorial-video/${initial.id}`, body);
       else await api.post("/admin/tutorial-video", body);
-      await segarkanTutorial();
       toast.success(editing ? "Tutorial diperbarui." : "Tutorial ditambahkan.");
       onSaved();
     } catch (e) {
@@ -210,37 +191,6 @@ function VideoForm({ initial, semuaItem = [], onClose, onSaved }) {
             placeholder="https://youtu.be/…" />
         </div>
 
-        <div>
-          <span className={lbl}>Tampilkan juga di halaman</span>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Tampilkan juga di halaman">
-            {HALAMAN_TUTORIAL.map((h) => {
-              const on = halamanList.includes(h.key);
-              return (
-                <button key={h.key} type="button" data-testid={`tutorial-halaman-${h.key}`}
-                  aria-pressed={on} onClick={() => toggleHalaman(h.key)}
-                  className={`h-11 rounded-full border-2 px-4 text-sm font-semibold transition-colors ${
-                    on
-                      ? "border-transparent bg-[#14633F] text-white"
-                      : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F] hover:text-[#0E4E31]"
-                  }`}>
-                  {h.label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#5F6B63]" data-testid="tutorial-halaman-teks">
-            {halamanList.length === 0
-              ? "Opsional. Tanpa pilihan, tutorial hanya tampil di menu Tutorial video."
-              : `Tombol "Cara pakai" muncul di: ${halamanList
-                .map((k) => HALAMAN_TUTORIAL.find((h) => h.key === k)?.label || k).join(", ")}.`}
-          </p>
-          {halamanList.filter((k) => dipakaiLain[k]).map((k) => (
-            <p key={k} className="mt-1 text-xs font-semibold text-[#6B4500]" data-testid={`tutorial-halaman-bentrok-${k}`}>
-              Halaman ini sudah dipakai oleh {dipakaiLain[k]}. Lanjut akan menggantinya.
-            </p>
-          ))}
-        </div>
-
         <div className="rounded-xl border border-[#E7E3D8] bg-white p-3.5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -324,7 +274,6 @@ export default function TutorialVideoView({ role = "admin" }) {
     setDeleting(true);
     try {
       await api.delete(`/admin/tutorial-video/${confirmDelete.id}`);
-      await segarkanTutorial();
       toast.success("Tutorial dihapus.");
       setConfirmDelete(null);
       load();
@@ -472,7 +421,6 @@ export default function TutorialVideoView({ role = "admin" }) {
       {form && (
         <VideoForm
           initial={form.id ? form : null}
-          semuaItem={items || []}
           onClose={() => setForm(null)}
           onSaved={() => { setForm(null); load(); }}
         />

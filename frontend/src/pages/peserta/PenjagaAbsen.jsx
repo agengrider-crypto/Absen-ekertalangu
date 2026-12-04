@@ -57,7 +57,7 @@ const STATUS_META = {
  *   - Scan QR  → layar kamera
  * Sub-navigasi memakai query string agar tombol Kembali browser bekerja.
  */
-export default function PenjagaAbsen({ roles = [], onBukaTutorial }) {
+export default function PenjagaAbsen({ onBukaTutorial }) {
   const [params, setParams] = useSearchParams();
   const [delegs, setDelegs] = useState(null);
 
@@ -98,7 +98,7 @@ export default function PenjagaAbsen({ roles = [], onBukaTutorial }) {
             Anda dipercaya mengisi absen kegiatan berikut.
           </p>
         </div>
-        <TombolCaraPakai halaman="penjaga_absensi" roles={roles} onBukaTutorial={onBukaTutorial} />
+        <TombolCaraPakai halaman="penjaga_absensi" onBukaTutorial={onBukaTutorial} />
       </div>
 
       {delegs === null ? (

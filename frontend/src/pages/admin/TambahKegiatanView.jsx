@@ -19,7 +19,7 @@ const MENU = [
   { key: "terjadwal", label: "Kegiatan terjadwal", desc: "Form lengkap: info, jadwal, peserta, tinjau. Bisa untuk beberapa sesi dalam sehari.", icon: CalendarPlus, testId: "add-menu-terjadwal" },
 ];
 
-export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan, roles = [], onBukaTutorial }) {
+export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan, onBukaTutorial }) {
   const [items, setItems] = useState(null);
   const [quickMode, setQuickMode] = useState(null); // null | "cepat"
   const [sebelumnyaOpen, setSebelumnyaOpen] = useState(false);
@@ -82,7 +82,7 @@ export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan, rol
           </h1>
           <p className="mt-1 text-sm text-[#5F6B63]">Pilih cara memulai.</p>
         </div>
-        <TombolCaraPakai halaman="tambah_kegiatan" roles={roles} onBukaTutorial={onBukaTutorial} />
+        <TombolCaraPakai halaman="tambah_kegiatan" onBukaTutorial={onBukaTutorial} />
       </div>
 
       <div className="mt-4 space-y-2.5">

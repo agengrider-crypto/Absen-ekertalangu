@@ -157,7 +157,7 @@ export default function PesertaArea({ user }) {
       )}
       {tab === "curhat" && <RuangTeduh />}
       {tab === "penjaga" && (
-        <PenjagaAbsen roles={user?.roles || []} onBukaTutorial={() => setTab("bantuan")} />
+        <PenjagaAbsen onBukaTutorial={() => setTab("bantuan")} />
       )}
       {tab === "bantuan" && <BantuanView />}
       {tab === "profil" && <ProfilTab user={user} />}

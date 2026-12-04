@@ -59,7 +59,7 @@ const FOLLOWUP_META = {
 export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
                                         onReminder, onToggleStatus, onDelete,
                                         onRekapGabungan, onSalinJadwal,
-                                        roles = [], onBukaTutorial }) {
+                                        onBukaTutorial }) {
   const [tab, setTab] = useState("manual");
   const [showActions, setShowActions] = useState(false);
   const [delegasiOpen, setDelegasiOpen] = useState(false);
@@ -127,7 +127,7 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
     <div data-testid="kegiatan-detail-view">
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <BackBar onBack={onBack} title={k.name} />
-        <TombolCaraPakai halaman="detail_kegiatan" roles={roles} onBukaTutorial={onBukaTutorial} />
+        <TombolCaraPakai halaman="detail_kegiatan" onBukaTutorial={onBukaTutorial} />
         {/* Tombol header hanya di laptop; di HP dipindah ke BarAksiMelayang. */}
         <button type="button" data-testid={ACTIVITIES.scanToggle} aria-expanded={scanOpen}
           onClick={() => setScanOpen((open) => !open)}
