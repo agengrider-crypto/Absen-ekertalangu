@@ -41,7 +41,7 @@ const BASE_TABS = [
   { key: "profil", label: "Profil", icon: User },
 ];
 
-const PENJAGA_TAB = { key: "penjaga", label: "Penjaga", icon: ClipboardList };
+const PENJAGA_TAB = { key: "penjaga", label: "Penjaga absensi", icon: ClipboardList };
 
 export default function PesertaArea({ user }) {
   const navigate = useNavigate();

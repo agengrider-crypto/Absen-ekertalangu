@@ -1,9 +1,9 @@
 // Area Guru / Pengajar — sidebar desktop (8 menu) + menu bawah 5 tab di HP.
 // Semua data lewat getGuruScope: guru = miliknya, Administrator = semua.
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   LifeBuoy, BookOpen, CalendarClock, ClipboardCheck, Users,
-  NotebookPen, Megaphone, Home, LayoutGrid, ArrowLeftRight, X, ChevronRight,
+  NotebookPen, Megaphone, Home, LayoutGrid, ArrowLeftRight, X, ChevronRight, ClipboardList,
 } from "lucide-react";
 import ProfileMenu from "@/components/ProfileMenu";
 import NotificationBell from "@/components/NotificationBell";
@@ -19,6 +19,8 @@ import GuruAbsenKelas from "./guru/GuruAbsenKelas";
 import GuruKelas from "./guru/GuruKelas";
 import GuruCatatan from "./guru/GuruCatatan";
 import GuruPengumuman from "./guru/GuruPengumuman";
+import PenjagaAbsen from "./peserta/PenjagaAbsen";
+import { api } from "@/lib/api";
 
 const MENU = [
   { group: null, items: [{ key: "beranda", label: "Beranda", icon: Home }] },
@@ -29,8 +31,7 @@ const MENU = [
       { key: "absen", label: "Absen Kelas", icon: ClipboardCheck },
       { key: "kelas", label: "Kelas Saya", icon: Users },
     ],
-  },
-  {
+  },  {
     group: "PERKEMBANGAN",
     items: [{ key: "catatan", label: "Catatan Peserta", icon: NotebookPen }],
   },
@@ -62,10 +63,34 @@ const LAINNYA = [
   { key: "bantuan", label: "Bantuan", icon: LifeBuoy },
 ];
 
+/** Menu "Lainnya" di HP, ditambah "Penjaga absensi" bila akun ini petugas. */
+function lainnyaUntuk(punyaDelegasi) {
+  if (!punyaDelegasi) return LAINNYA;
+  return [...LAINNYA, { key: "penjaga", label: "Penjaga absensi", icon: ClipboardList }];
+}
+
 export default function GuruArea({ user }) {
   const [tab, setTab] = useState("beranda");
   const [absenId, setAbsenId] = useState(null);
   const [more, setMore] = useState(false);
+  // Menu "Penjaga absensi" hanya muncul bila akun ini ditunjuk sebagai petugas
+  // presensi pada kegiatan yang masih berjalan.
+  const [punyaDelegasi, setPunyaDelegasi] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api.get("/me/delegations")
+      .then(({ data }) => { if (alive) setPunyaDelegasi((data || []).length > 0); })
+      .catch(() => { if (alive) setPunyaDelegasi(false); });
+    return () => { alive = false; };
+  }, []);
+
+  const menu = useMemo(() => {
+    if (!punyaDelegasi) return MENU;
+    return MENU.map((section) => (section.group === "MENGAJAR"
+      ? { ...section, items: [...section.items, { key: "penjaga", label: "Penjaga absensi", icon: ClipboardList }] }
+      : section));
+  }, [punyaDelegasi]);
 
   const isAdmin = (user?.roles || []).includes("admin");
 
@@ -85,6 +110,7 @@ export default function GuruArea({ user }) {
     if (tab === "catatan") return <GuruCatatan />;
     if (tab === "pengumuman") return <GuruPengumuman />;
     if (tab === "program") return <ProgramPembelajaran />;
+    if (tab === "penjaga") return <PenjagaAbsen />;
     if (tab === "bantuan") return <BantuanView role="guru" />;
     return null;
   };
@@ -114,7 +140,7 @@ export default function GuruArea({ user }) {
         {/* Sidebar desktop */}
         <aside className="hidden w-60 shrink-0 lg:block" data-testid="guru-sidebar">
           <nav className="space-y-4">
-            {MENU.map((section, i) => (
+            {menu.map((section, i) => (
               <div key={section.group || `g${i}`}>
                 {section.group && (
                   <div className="mb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-[#5F6B63]">
@@ -218,7 +244,7 @@ export default function GuruArea({ user }) {
               </button>
             </div>
             <div className="space-y-1">
-              {LAINNYA.map((item) => {
+              {lainnyaUntuk(punyaDelegasi).map((item) => {
                 const Icon = item.icon;
                 return (
                   <button key={item.key} type="button" disabled={item.soon}

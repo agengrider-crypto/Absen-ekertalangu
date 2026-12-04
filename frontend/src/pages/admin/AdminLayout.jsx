@@ -1,5 +1,5 @@
 // Navigasi Admin/Pengurus: sidebar desktop dan menu bottom-sheet di ponsel.
-import { useState, useRef, useEffect, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useMemo, lazy, Suspense } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, CalendarDays, FileBarChart2, ScrollText,
@@ -11,6 +11,7 @@ import {
   Activity, Link2, CalendarPlus, DatabaseBackup,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { api } from "@/lib/api";
 import { K1Mark } from "@/components/Logo";
 import { SidebarShell } from "@/components/SidebarShell";
 import ProfileMenu from "@/components/ProfileMenu";
@@ -47,6 +48,7 @@ const MaintenanceSettings = lazy(() => import("./MaintenanceSettings"));
 const PeriksaAplikasiView = lazy(() => import("./PeriksaAplikasiView"));
 const CadanganDataView = lazy(() => import("./CadanganDataView"));
 const PendataanView = lazy(() => import("./PendataanView"));
+const PenjagaAbsen = lazy(() => import("@/pages/peserta/PenjagaAbsen"));
 const PendaftaranKegiatanView = lazy(() => import("./PendaftaranKegiatanView"));
 
 /** Indikator muat sederhana untuk panel menu. */
@@ -76,6 +78,7 @@ const MENU = [
     items: [
       { key: "kegiatan", label: "Daftar Kegiatan", icon: ClipboardList, roles: ["admin", "pengurus"] },
       { key: "scan-presensi", label: "Scan Presensi", icon: ScanLine, roles: ["admin", "pengurus"] },
+      { key: "penjaga-absensi", label: "Penjaga absensi", icon: ClipboardList, roles: ["pengurus"] },
       { key: "pengumuman", label: "Pengumuman", icon: Megaphone, roles: ["admin", "pengurus"] },
     ],
   },
@@ -131,6 +134,7 @@ const TRAIL_LABEL = {
   kelompok: "Kelompok Sambung",
   kegiatan: "Kegiatan",
   "scan-presensi": "Scan Presensi",
+  "penjaga-absensi": "Penjaga absensi",
   pengumuman: "Pengumuman",
   "laporan-peserta": "Laporan per Peserta",
   "rekap-bulanan": "Rekap Bulanan",
@@ -154,6 +158,7 @@ const TRAIL_LABEL = {
 /** Menu induk untuk jejak tiga tingkat (mis. Kegiatan / Tambah Kegiatan). */
 const TRAIL_PARENT = {
   "scan-presensi": "kegiatan",
+  "penjaga-absensi": "kegiatan",
   pengumuman: "kegiatan",
   "kartu-nama": "peserta",
   "peserta-bulk": "peserta",
@@ -182,11 +187,11 @@ function adminTestId(item) {
   return `nav-${item.key}`;
 }
 
-function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu }) {
+function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi = false }) {
   const sections = {
     dashboard: ["dashboard"],
     peserta: ["peserta", "kartu-nama", "peserta-bulk", "peserta-duplikat", "pendataan", "kelompok"],
-    kegiatan: ["kegiatan", "scan-presensi", "pengumuman"],
+    kegiatan: ["kegiatan", "scan-presensi", "penjaga-absensi", "pengumuman"],
     rekap: ["laporan-peserta", "rekap-bulanan", "rekap-harian", "musyawarah", "pengaduan"],
   };
   const activeSection = Object.keys(sections).find((key) => sections[key].includes(active));
@@ -203,7 +208,7 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu }) {
       aria-label="Navigasi utama"
       data-ek-bottomnav
       style={{ "--ek-nav-total": "6.5rem" }}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(20,32,26,0.06)] backdrop-blur lg:hidden"
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(20,32,26,0.06)] backdrop-blur lg:hidden ${tersembunyi ? "hidden" : ""}`}
     >
       <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
         {items.map((item) => {
@@ -237,7 +242,22 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
-  const menu = buildMenu(role);
+  // Menu "Penjaga absensi" hanya muncul bila akun ini ditunjuk sebagai petugas
+  // presensi pada kegiatan yang masih berjalan — sama seperti di area peserta.
+  const [punyaDelegasi, setPunyaDelegasi] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api.get("/me/delegations")
+      .then(({ data }) => { if (alive) setPunyaDelegasi((data || []).length > 0); })
+      .catch(() => { if (alive) setPunyaDelegasi(false); });
+    return () => { alive = false; };
+  }, []);
+  const menu = useMemo(
+    () => buildMenu(role).map((m) => (m.items
+      ? { ...m, items: m.items.filter((i) => i.key !== "penjaga-absensi" || punyaDelegasi) }
+      : m)).filter((m) => !m.items || m.items.length > 0),
+    [role, punyaDelegasi],
+  );
   const [active, setActive] = useState(() => {
     const params = new URLSearchParams(location.search);
     if (params.has("laporanPesertaId")) return "laporan-peserta";
@@ -245,6 +265,8 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
     const valid = menu.flatMap((m) => (m.items ? m.items.map((i) => i.key) : [m.key]));
     // Alamat lama "kalender" dialihkan ke Daftar Kegiatan tampilan kalender.
     if (tab === "kalender" || alamatLamaKalender) return "kegiatan";
+    // "penjaga-absensi" diterima walau daftar delegasi belum selesai dimuat.
+    if (tab === "penjaga-absensi" && role === "pengurus") return tab;
     return tab && valid.includes(tab) ? tab : "dashboard";
   });
   // Alamat lama /area/admin/kalender → Daftar Kegiatan tampilan kalender.
@@ -261,7 +283,15 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
   const [rekapHarianDate, setRekapHarianDate] = useState(null);
   const [kegiatanSubPage, setKegiatanSubPage] = useState(null);
 
+  // Layar Absensi/Scan penjaga punya bar navigasi sendiri → sembunyikan bar admin.
+  const penjagaSubLayar = active === "penjaga-absensi"
+    && Boolean(new URLSearchParams(location.search).get("jaga"))
+    && Boolean(new URLSearchParams(location.search).get("layar"));
+
   const allKeys = menu.flatMap((m) => (m.items ? m.items.map((i) => i.key) : [m.key]));
+  // Pengurus boleh membuka "penjaga-absensi" lewat ?tab= walau menu belum tampil
+  // (mis. dari tautan notifikasi). Halaman tetap memeriksa delegasi di server.
+  if (role === "pengurus" && !allKeys.includes("penjaga-absensi")) allKeys.push("penjaga-absensi");
 
   // Dukung navigasi dari luar (mis. tombol "Coba Sekarang" di Update Terbaru)
   // lewat query `?tab=<key>`. Setelah dipakai, query dibersihkan agar refresh
@@ -443,6 +473,7 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
           {active === "cadangan" && role === "admin" && <CadanganDataView />}
           {active === "periksa-aplikasi" && role === "admin" && <PeriksaAplikasiView />}
           {active === "scan-presensi" && <ScanPresensiView />}
+          {active === "penjaga-absensi" && <PenjagaAbsen />}
           {active === "musyawarah" && <MusyawarahView />}
           {active === "pengumuman" && <PengumumanView />}
           {active === "pengaduan" && <RuangTeduhView />}
@@ -477,16 +508,19 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
         menuOpen={drawer}
         onNavigate={go}
         onOpenMenu={() => setDrawer(true)}
+        tersembunyi={penjagaSubLayar}
       />
       {/* Tips dirender ke dalam blok bar navigasi (baris terakhir). */}
-      <TipsBar
-        peran={role}
-        konteks={{
-          profilLengkap: user?.profile_complete !== false,
-          pernahJadiPenjaga: true,
-          adaTutorialVideo: true,
-        }}
-      />
+      {!penjagaSubLayar && (
+        <TipsBar
+          peran={role}
+          konteks={{
+            profilLengkap: user?.profile_complete !== false,
+            pernahJadiPenjaga: true,
+            adaTutorialVideo: true,
+          }}
+        />
+      )}
     </div>
   );
 }

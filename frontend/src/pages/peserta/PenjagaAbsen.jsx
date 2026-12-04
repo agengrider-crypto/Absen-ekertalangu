@@ -49,7 +49,7 @@ const STATUS_META = {
 };
 
 /**
- * Area "Penjaga Absen" untuk peserta yang menerima delegasi dari pengurus.
+ * Area "Penjaga absensi" untuk peserta/pengurus yang menerima delegasi dari pengurus.
  *
  * Dua jalur terpisah langsung dari kartu kegiatan:
  *   - Absensi  → layar daftar absen (Manual / Tamu / Laporan)
@@ -90,7 +90,7 @@ export default function PenjagaAbsen() {
     <div className="space-y-4" data-testid="penjaga-absen-tab">
       <div>
         <h1 className="font-heading text-2xl font-bold text-[#14201A] flex items-center gap-2">
-          <ClipboardList size={22} className="text-[#14633F]" /> Penjaga Absen
+          <ClipboardList size={22} className="text-[#14633F]" /> Penjaga absensi
         </h1>
         <p className="text-sm text-[#5F6B63] mt-1">
           Anda dipercaya mengisi absen kegiatan berikut.

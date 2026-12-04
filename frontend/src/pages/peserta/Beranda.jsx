@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
-import { Loader2, Pin, AlertCircle, CalendarDays, Clock, MapPin, ClipboardList, Search, QrCode, ScanLine, ChevronRight, UserCog } from "lucide-react";
-import { toast } from "sonner";
+﻿import { useEffect, useState } from "react";
+import { Loader2, Pin, AlertCircle, CalendarDays, Clock, MapPin, QrCode, ScanLine, ChevronRight, UserCog } from "lucide-react";
 import Modal from "@/components/Modal";
 import ReportHeader from "@/components/ReportHeader";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from "recharts";
-import { api, formatApiErrorDetail } from "@/lib/api";
+import { api } from "@/lib/api";
 import { tanggalPanjang } from "@/pages/admin/kegiatanUtils";
 import KesanPesan from "./KesanPesan";
 import AnakSaya from "./AnakSaya";
@@ -31,89 +30,14 @@ function Ring({ value }) {
   );
 }
 
-/* Modal isi absensi delegasi */
-function DelegasiFill({ deleg, onClose }) {
-  const kid = deleg.kegiatan_id;
-  const [data, setData] = useState(null);
-  const [q, setQ] = useState("");
-  const [busy, setBusy] = useState(null);
-
-  const load = async () => {
-    try { const { data } = await api.get(`/delegate/kegiatan/${kid}`); setData(data); }
-    catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); onClose(); }
-  };
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [kid]);
-
-  const mark = async (uid, status) => {
-    setBusy(uid + status);
-    try {
-      await api.post(`/delegate/kegiatan/${kid}/absen`, { user_id: uid, status });
-      setData((prev) => ({ ...prev, peserta: prev.peserta.map((p) => p.id === uid ? { ...p, status } : p) }));
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
-    setBusy(null);
-  };
-
-  const rows = (data?.peserta || []).filter((p) => p.name?.toLowerCase().includes(q.toLowerCase()));
-  const activity = data?.kegiatan;
-  const alphaAllowed = Boolean(activity && (
-    activity.status !== "open"
-    || Date.now() >= Date.parse(`${activity.date}T${activity.end_time}:00+08:00`)
-  ));
-  const btn = (uid, st, label, cls) => (
-    <button data-testid={`deleg-mark-${st}-${uid}`} onClick={() => mark(uid, st)}
-      disabled={busy === uid + st || (st === "alpha" && !alphaAllowed)}
-      title={st === "alpha" && !alphaAllowed ? "Alpha tersedia setelah kegiatan berakhir" : label}
-      className={`h-8 px-2.5 rounded-lg text-xs font-semibold border ${cls}`}>{label}</button>
-  );
-
-  return (
-    <Modal
-      onClose={onClose}
-      title="Isi Absensi (Delegasi)"
-      subtitle={deleg.kegiatan_name}
-      testid="modal-delegasi-fill"
-      maxWidth={640}
-      bodyClassName="p-4"
-    >
-          <div className="relative mb-3">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama…" className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F]" />
-          </div>
-          {data === null ? (
-            <div className="p-10 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={26} /></div>
-          ) : (
-            <div className="space-y-1.5">
-              {rows.map((p) => (
-                <div key={p.id} className="flex items-center justify-between gap-2 py-2 border-b border-[#F0EEE6]">
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-[#14201A] truncate">{p.name}</div>
-                    <div className="text-xs text-[#5F6B63]">{p.status}</div>
-                  </div>
-                  <div className="flex gap-1.5 shrink-0">
-                    {btn(p.id, "hadir", "H", p.status === "hadir" ? "bg-[#14633F] text-white border-[#14633F]" : "bg-white text-[#14633F] border-[#14633F]")}
-                    {btn(p.id, "izin", "I", p.status === "izin" ? "bg-[#8A5A00] text-white border-[#8A5A00]" : "bg-white text-[#6B4500] border-[#8A5A00]")}
-                    {btn(p.id, "sakit", "S", p.status === "sakit" ? "bg-[#1D4F91] text-white border-[#1D4F91]" : "bg-white text-[#1D4F91] border-[#1D4F91]")}
-                    {btn(p.id, "alpha", "A", p.status === "alpha" ? "bg-[#A32A2A] text-white border-[#A32A2A]" : "bg-white text-[#A32A2A] border-[#A32A2A]")}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-    </Modal>
-  );
-}
-
 export default function Beranda({ user, onGoto }) {
   const [data, setData] = useState(null);
-  const [delegs, setDelegs] = useState([]);
-  const [fill, setFill] = useState(null);
   const [history, setHistory] = useState(null);
   const [kelas, setKelas] = useState([]);
   const [bukaPeng, setBukaPeng] = useState(null);
 
   useEffect(() => {
     api.get("/me/dashboard").then(({ data }) => setData(data)).catch(() => setData(false));
-    api.get("/me/delegations").then(({ data }) => setDelegs(data || [])).catch(() => {});
     api.get("/me/attendance-history?months=6").then(({ data }) => setHistory(data)).catch(() => {});
     api.get("/me/pengumuman-kelas").then(({ data }) => setKelas((data.items || []).slice(0, 2))).catch(() => setKelas([]));
   }, []);
@@ -142,14 +66,14 @@ export default function Beranda({ user, onGoto }) {
         <p className="text-[#5F6B63] text-sm mt-1">{greeting}. Semoga harimu lancar.</p>
       </div>
 
-      {/* Kegiatan berikutnya — disembunyikan bila tidak ada */}
+      {/* Kegiatan berikutnya â€” disembunyikan bila tidak ada */}
       {next && (
         <div className="rounded-2xl border border-[#E7E3D8] bg-white p-4" data-testid={`upcoming-${next.id}`}>
           <div className="text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Kegiatan berikutnya</div>
           <h2 className="font-heading font-bold text-[#14201A] mt-1">{next.name}</h2>
           <div className="text-sm text-[#5F6B63] mt-1 flex flex-col gap-1">
             <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} /> {tanggalPanjang(next.date)}</span>
-            <span className="inline-flex items-center gap-1.5"><Clock size={14} /> {next.start_time}–{next.end_time} WITA</span>
+            <span className="inline-flex items-center gap-1.5"><Clock size={14} /> {next.start_time}â€“{next.end_time} WITA</span>
             {next.location && <span className="inline-flex items-center gap-1.5"><MapPin size={14} /> {next.location}</span>}
           </div>
         </div>
@@ -215,7 +139,7 @@ export default function Beranda({ user, onGoto }) {
         </div>
       </button>
 
-      {/* Pengumuman kelas — dua terbaru yang masih berlaku */}
+      {/* Pengumuman kelas â€” dua terbaru yang masih berlaku */}
       {kelas.length > 0 && (
         <div className="rounded-2xl border border-[#E7E3D8] bg-white p-4" data-testid="peserta-pengumuman-kelas">
           <div className="text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Pengumuman kelas</div>
@@ -226,7 +150,7 @@ export default function Beranda({ user, onGoto }) {
                 <div className="text-sm font-semibold text-[#14201A]">{p.judul}</div>
                 <p className="mt-0.5 line-clamp-2 text-xs text-[#5F6B63]">{p.isi}</p>
                 <div className="mt-1 text-[11px] text-[#5F6B63]">
-                  {p.guru_nama} · {tanggalPanjang(String(p.dibuat_at || "").slice(0, 10))}
+                  {p.guru_nama} Â· {tanggalPanjang(String(p.dibuat_at || "").slice(0, 10))}
                 </div>
               </button>
             ))}
@@ -240,13 +164,13 @@ export default function Beranda({ user, onGoto }) {
           <>
             <TeksPengumuman text={bukaPeng.isi} className="text-sm leading-relaxed text-[#14201A]" />
             <div className="mt-3 text-[11px] text-[#5F6B63]">
-              {bukaPeng.guru_nama} · {tanggalPanjang(String(bukaPeng.dibuat_at || "").slice(0, 10))}
+              {bukaPeng.guru_nama} Â· {tanggalPanjang(String(bukaPeng.dibuat_at || "").slice(0, 10))}
             </div>
           </>
         )}
       </Modal>
 
-      {/* Anak saya — hanya tampil bila akun ini wali dari anak tertaut */}
+      {/* Anak saya â€” hanya tampil bila akun ini wali dari anak tertaut */}
       <AnakSaya />
 
       {/* Pinned announcements */}
@@ -264,7 +188,7 @@ export default function Beranda({ user, onGoto }) {
 
       {/* ===== Kolom kanan (layar lebar): kehadiran, profil, riwayat ===== */}
       <div className="space-y-4">
-      {/* Kelengkapan profil — disembunyikan bila 100% */}
+      {/* Kelengkapan profil â€” disembunyikan bila 100% */}
       {completion.percent < 100 && (
         <button
           type="button"
@@ -277,18 +201,6 @@ export default function Beranda({ user, onGoto }) {
           <ChevronRight size={16} className="ml-auto text-[#5F6B63]" />
         </button>
       )}
-
-      {/* Delegation banner */}
-      {delegs.map((d) => (
-        <div key={d.id} className="bg-[#E3EEFB] border border-[#E3EEFB] rounded-2xl p-4" data-testid={`deleg-banner-${d.id}`}>
-          <div className="flex items-center gap-2 text-[#1D4F91] font-semibold text-sm"><ClipboardList size={18} /> Anda penjaga absen hari ini</div>
-          <p className="text-sm text-[#1D4F91] mt-1">{d.kegiatan_name}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button data-testid={`deleg-open-${d.id}`} onClick={() => onGoto?.("penjaga")} className="h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31]">Mulai jaga absen</button>
-            <button data-testid={`deleg-fill-${d.id}`} onClick={() => setFill(d)} className="h-11 px-4 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm hover:bg-[#E3F3EA]">Isi cepat</button>
-          </div>
-        </div>
-      ))}
 
       <KesanPesan />
 
@@ -354,8 +266,6 @@ export default function Beranda({ user, onGoto }) {
         )}
       </div>
       </div>{/* /kolom kanan */}
-
-      {fill && <DelegasiFill deleg={fill} onClose={() => setFill(null)} />}
     </div>
   );
 }
