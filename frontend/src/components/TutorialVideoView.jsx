@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Play, Clock, X, Plus, Pencil, Trash2, Loader2, Video, ShieldCheck, Users, UserCheck, GraduationCap,
+  MessageCircle, Link2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -18,23 +19,90 @@ function youtubeId(url) {
   return m ? m[1] : "";
 }
 
+/** Kode tautan publik acak 24 karakter (crypto, aman URL). */
+function buatKodePublik() {
+  const bytes = new Uint8Array(18);
+  if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  const b64 = btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return b64.slice(0, 24);
+}
+
+/** Tautan publik absolut untuk sebuah kode. */
+function tautanPublik(kode) {
+  const asal = typeof window !== "undefined" ? window.location.origin : "";
+  return `${asal}/tutorial/${kode}`;
+}
+
+/** Pesan WhatsApp untuk sebuah tutorial. */
+function pesanWhatsApp(judul, kode) {
+  return `Halo, ada tutorial baru di E-Kertalangu: ${judul}.\n`
+    + `Tonton di sini: ${tautanPublik(kode)}\n\n`
+    + "Tutorial dan bantuan lainnya ada di E-Kertalangu.";
+}
+
+/** Daftar peran tutorial (mendukung data lama yang hanya punya satu peran). */
+function peranDari(v) {
+  if (Array.isArray(v?.peran_list) && v.peran_list.length) return v.peran_list;
+  return v?.peran ? [v.peran] : [];
+}
+
 const fld = "w-full h-12 px-3.5 rounded-xl border border-[#8A948D] text-[15px] outline-none focus:border-[#14633F] bg-white";
 const lbl = "block text-[13px] font-semibold text-[#14201A] mb-1.5";
 
 function VideoForm({ initial, onClose, onSaved }) {
   const editing = Boolean(initial?.id);
   const [judul, setJudul] = useState(initial?.judul || "");
-  const [peran, setPeran] = useState(initial?.peran || "admin");
+  const [peranList, setPeranList] = useState(() => {
+    const awal = peranDari(initial);
+    return awal.length ? awal : ["admin"];
+  });
   const [durasi, setDurasi] = useState(initial?.durasi || "");
   const [url, setUrl] = useState(initial?.url || "");
+  const [tautanOn, setTautanOn] = useState(Boolean(initial?.tautan_publik));
+  const [kode, setKode] = useState(initial?.kode_publik || "");
   const [saving, setSaving] = useState(false);
+  const [pesanPeran, setPesanPeran] = useState("");
+
+  const semuaPeran = peranList.length === ROLE_OPTIONS.length;
+
+  const togglePeran = (r) => {
+    setPesanPeran("");
+    setPeranList((p) => (p.includes(r) ? p.filter((x) => x !== r) : [...p, r]));
+  };
+
+  const toggleSemua = () => {
+    setPesanPeran("");
+    setPeranList((p) => (p.length === ROLE_OPTIONS.length ? [] : [...ROLE_OPTIONS]));
+  };
+
+  const toggleTautan = () => {
+    setTautanOn((on) => {
+      if (on) { setKode(""); return false; }
+      setKode((k) => k || buatKodePublik());
+      return true;
+    });
+  };
 
   const submit = async () => {
     if (!judul.trim()) { toast.error("Judul tutorial wajib diisi."); return; }
     if (!youtubeId(url)) { toast.error("Tautan harus berupa tautan YouTube."); return; }
+    if (peranList.length === 0) { setPesanPeran("Pilih minimal satu peran"); return; }
     setSaving(true);
     try {
-      const body = { judul: judul.trim(), peran, durasi: durasi.trim(), url: url.trim() };
+      const body = {
+        judul: judul.trim(),
+        peran_list: peranList,
+        peran: peranList[0],
+        durasi: durasi.trim(),
+        url: url.trim(),
+        tautan_publik: tautanOn,
+        kode_publik: tautanOn ? kode : null,
+      };
       if (editing) await api.patch(`/admin/tutorial-video/${initial.id}`, body);
       else await api.post("/admin/tutorial-video", body);
       toast.success(editing ? "Tutorial diperbarui." : "Tutorial ditambahkan.");
@@ -44,11 +112,17 @@ function VideoForm({ initial, onClose, onSaved }) {
     } finally { setSaving(false); }
   };
 
+  const teksPeran = semuaPeran
+    ? "Tampil untuk semua peran. Ketuk untuk memilih sebagian saja."
+    : peranList.length
+      ? `Tampil untuk: ${peranList.map((r) => ROLE_LABEL[r] || r).join(", ")}.`
+      : "Belum ada peran dipilih.";
+
   return (
     <Modal
       onClose={onClose}
       title={editing ? "Ubah tutorial" : "Tambah tutorial"}
-      subtitle="Video panduan singkat untuk satu peran."
+      subtitle="Video panduan singkat untuk satu atau beberapa peran."
       testid="modal-tutorial-video"
       maxWidth={520}
       footer={(
@@ -71,13 +145,44 @@ function VideoForm({ initial, onClose, onSaved }) {
             onChange={(e) => setJudul(e.target.value)} className={fld} autoFocus
             placeholder="mis. Membuat kegiatan baru" />
         </div>
+
         <div>
-          <label className={lbl} htmlFor="tutorial-peran">Untuk peran</label>
-          <select id="tutorial-peran" data-testid="tutorial-peran" value={peran}
-            onChange={(e) => setPeran(e.target.value)} className={fld}>
-            {ROLE_OPTIONS.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-          </select>
+          <span className={lbl}>Untuk peran</span>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Untuk peran">
+            <button type="button" data-testid="tutorial-peran-semua"
+              aria-pressed={semuaPeran} onClick={toggleSemua}
+              className={`h-11 rounded-full border-2 px-4 text-sm font-semibold transition-colors ${
+                semuaPeran
+                  ? "border-transparent bg-[#14633F] text-white"
+                  : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F] hover:text-[#0E4E31]"
+              }`}>
+              Semua
+            </button>
+            {ROLE_OPTIONS.map((r) => {
+              const on = peranList.includes(r);
+              return (
+                <button key={r} type="button" data-testid={`tutorial-peran-${r}`}
+                  aria-pressed={on} onClick={() => togglePeran(r)}
+                  className={`h-11 rounded-full border-2 px-4 text-sm font-semibold transition-colors ${
+                    on
+                      ? "border-transparent bg-[#14633F] text-white"
+                      : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F] hover:text-[#0E4E31]"
+                  }`}>
+                  {ROLE_LABEL[r]}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#5F6B63]" data-testid="tutorial-peran-teks">
+            {teksPeran}
+          </p>
+          {pesanPeran && (
+            <p className="mt-1 text-xs font-semibold text-[#A32A2A]" data-testid="tutorial-peran-error">
+              {pesanPeran}
+            </p>
+          )}
         </div>
+
         <div>
           <label className={lbl} htmlFor="tutorial-durasi">Durasi (opsional)</label>
           <input id="tutorial-durasi" data-testid="tutorial-durasi" value={durasi}
@@ -89,6 +194,45 @@ function VideoForm({ initial, onClose, onSaved }) {
             onChange={(e) => setUrl(e.target.value)} className={fld}
             placeholder="https://youtu.be/…" />
         </div>
+
+        <div className="rounded-xl border border-[#E7E3D8] bg-white p-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-[#14201A]">Tautan publik</div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[#5F6B63]">
+                Siapa saja yang punya tautan bisa menonton tanpa login.
+              </p>
+            </div>
+            <button type="button" role="switch" data-testid="tutorial-tautan-publik"
+              aria-checked={tautanOn} aria-label="Tautan publik"
+              onClick={toggleTautan}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none ${tautanOn ? "bg-[#14633F]" : "bg-[#D9D4C5]"}`}>
+              <span className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform motion-reduce:transition-none ${tautanOn ? "translate-x-5" : "translate-x-0.5"}`} />
+            </button>
+          </div>
+        </div>
+
+        {tautanOn && (
+          <div className="space-y-2.5" data-testid="tutorial-pesan-wa">
+            <div className="rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] p-3">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Pesan WhatsApp</div>
+              <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#14201A]">
+                {pesanWhatsApp(judul.trim() || "{judul}", kode)}
+              </p>
+            </div>
+            {editing ? (
+              <a href={`https://wa.me/?text=${encodeURIComponent(pesanWhatsApp(judul.trim(), kode))}`}
+                target="_blank" rel="noreferrer" data-testid="tutorial-bagikan-wa"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0B6B52] text-sm font-semibold text-white hover:brightness-110">
+                <MessageCircle size={16} /> Bagikan ke WhatsApp
+              </a>
+            ) : (
+              <p className="text-xs text-[#5F6B63]" data-testid="tutorial-bagikan-note">
+                Tombol bagikan muncul setelah disimpan.
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </Modal>
   );
@@ -116,11 +260,21 @@ export default function TutorialVideoView({ role = "admin" }) {
   const videos = useMemo(() => {
     const list = items || [];
     if (isAdmin && pick === "semua") return list;
-    return list.filter((v) => v.peran === (isAdmin ? pick : role));
+    const target = isAdmin ? pick : role;
+    return list.filter((v) => peranDari(v).includes(target));
   }, [items, isAdmin, pick, role]);
 
-  const remove = async () => {
-    if (!confirmDelete) return;
+  const salinTautan = async (v) => {
+    const link = tautanPublik(v.kode_publik);
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Tautan disalin.");
+    } catch {
+      toast.error("Tautan gagal disalin. Salin manual dari kotak pesan.");
+    }
+  };
+
+  const remove = async () => {    if (!confirmDelete) return;
     setDeleting(true);
     try {
       await api.delete(`/admin/tutorial-video/${confirmDelete.id}`);
@@ -200,7 +354,8 @@ export default function TutorialVideoView({ role = "admin" }) {
           )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {videos.map((v) => {
-              const Icon = ROLE_ICON[v.peran] || Users;
+              const daftarPeran = peranDari(v);
+              const Icon = ROLE_ICON[daftarPeran[0]] || Users;
               const vid = youtubeId(v.url);
               return (
                 <div key={v.id} className="overflow-hidden rounded-2xl border border-[#E7E3D8] bg-white" data-testid={`tutorial-card-${v.id}`}>
@@ -222,7 +377,7 @@ export default function TutorialVideoView({ role = "admin" }) {
                     </span>
                     <span className="block p-3.5">
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">
-                        <Icon size={12} /> {ROLE_LABEL[v.peran] || v.peran}
+                        <Icon size={12} /> {daftarPeran.map((r) => ROLE_LABEL[r] || r).join(", ")}
                       </span>
                       <span className="mt-1 block text-sm font-semibold text-[#14201A]">{v.judul}</span>
                       {v.durasi && (
@@ -233,7 +388,7 @@ export default function TutorialVideoView({ role = "admin" }) {
                     </span>
                   </button>
                   {canManage && (
-                    <div className="flex gap-1.5 border-t border-[#F0EEE6] px-3 py-2">
+                    <div className="flex flex-wrap gap-1.5 border-t border-[#F0EEE6] px-3 py-2">
                       <button type="button" data-testid={`tutorial-edit-${v.id}`} onClick={() => setForm(v)}
                         className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#0E4E31] hover:bg-[#F6F4EE]">
                         <Pencil size={13} /> Ubah
@@ -242,6 +397,22 @@ export default function TutorialVideoView({ role = "admin" }) {
                         className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#A32A2A] hover:bg-[#FBE5E3]">
                         <Trash2 size={13} /> Hapus
                       </button>
+                      {v.tautan_publik && v.kode_publik && (
+                        <>
+                          <a href={`https://wa.me/?text=${encodeURIComponent(pesanWhatsApp(v.judul, v.kode_publik))}`}
+                            target="_blank" rel="noreferrer" data-testid={`tutorial-bagikan-${v.id}`}
+                            aria-label={`Bagikan ${v.judul} ke WhatsApp`}
+                            className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
+                            <MessageCircle size={13} /> Bagikan
+                          </a>
+                          <button type="button" data-testid={`tutorial-salin-${v.id}`}
+                            onClick={() => salinTautan(v)}
+                            aria-label={`Salin tautan ${v.judul}`}
+                            className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#5F6B63] hover:bg-[#F6F4EE]">
+                            <Link2 size={13} /> Salin tautan
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

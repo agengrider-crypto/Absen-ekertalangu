@@ -8346,18 +8346,45 @@ TUTORIAL_ROLES = ("admin", "guru", "pengurus", "peserta")
 YOUTUBE_RE = re.compile(
     r"^https?://(www\.|m\.)?(youtube\.com/(watch\?v=|embed/|shorts/)|youtu\.be/)[\w-]{6,}",
     re.IGNORECASE)
+# Kode tautan publik: 22-64 karakter aman URL (dibuat di klien dengan crypto).
+KODE_PUBLIK_RE = re.compile(r"^[A-Za-z0-9_-]{22,64}$")
+YOUTUBE_ID_RE = re.compile(r"(?:v=|youtu\.be/|embed/|shorts/)([A-Za-z0-9_-]{6,})")
 
 
 class TutorialVideoInput(BaseModel):
     judul: str
-    peran: str = "admin"
+    # Daftar peran (field baru). `peran` tunggal tetap diterima untuk data lama.
+    peran_list: Optional[List[str]] = None
+    peran: Optional[str] = None
     durasi: Optional[str] = None
     url: str
+    tautan_publik: bool = False
+    kode_publik: Optional[str] = None
+
+
+def youtube_id_of(url: str) -> str:
+    m = YOUTUBE_ID_RE.search(str(url or ""))
+    return m.group(1) if m else ""
+
+
+def peran_list_of(v: dict) -> list:
+    """Daftar peran tutorial. Data lama yang hanya punya `peran` dianggap satu peran."""
+    raw = v.get("peran_list")
+    if isinstance(raw, list) and raw:
+        return [r for r in raw if r in TUTORIAL_ROLES]
+    single = v.get("peran")
+    return [single] if single in TUTORIAL_ROLES else []
 
 
 def serialize_tutorial(v: dict) -> dict:
-    return {"id": v["_id"], "judul": v.get("judul"), "peran": v.get("peran"),
+    daftar = peran_list_of(v)
+    tautan = bool(v.get("tautan_publik"))
+    return {"id": v["_id"], "judul": v.get("judul"),
+            "peran_list": daftar,
+            "peran": (daftar or ["admin"])[0],
             "durasi": v.get("durasi") or "", "url": v.get("url"),
+            "tautan_publik": tautan,
+            "kode_publik": (v.get("kode_publik") or None) if tautan else None,
             "urutan": v.get("urutan", 0), "dibuat": v.get("dibuat")}
 
 
@@ -8365,13 +8392,34 @@ def validate_tutorial(body: TutorialVideoInput) -> dict:
     judul = (body.judul or "").strip()
     if not judul:
         raise HTTPException(status_code=400, detail="Judul tutorial wajib diisi")
-    if body.peran not in TUTORIAL_ROLES:
-        raise HTTPException(status_code=400, detail="Peran tutorial tidak valid")
+    mentah = body.peran_list if isinstance(body.peran_list, list) else (
+        [body.peran] if body.peran else [])
+    daftar = [r for r in dict.fromkeys(mentah) if r in TUTORIAL_ROLES]
+    if not daftar:
+        raise HTTPException(status_code=400, detail="Pilih minimal satu peran")
     url = (body.url or "").strip()
     if not YOUTUBE_RE.match(url):
         raise HTTPException(status_code=400, detail="Tautan harus berupa tautan YouTube")
-    return {"judul": judul, "peran": body.peran,
-            "durasi": (body.durasi or "").strip() or None, "url": url}
+    kode = (body.kode_publik or "").strip()
+    if body.tautan_publik:
+        if not KODE_PUBLIK_RE.match(kode):
+            raise HTTPException(status_code=400, detail="Kode tautan publik tidak valid")
+    else:
+        kode = ""
+    return {"judul": judul, "peran_list": daftar, "peran": daftar[0],
+            "durasi": (body.durasi or "").strip() or None, "url": url,
+            "tautan_publik": bool(body.tautan_publik),
+            "kode_publik": kode or None}
+
+
+async def pastikan_kode_publik_unik(kode: str, video_id: str = "") -> None:
+    if not kode:
+        return
+    lain = await db.tutorial_video.find_one(
+        {"kode_publik": kode, "_id": {"$ne": video_id}})
+    if lain:
+        raise HTTPException(status_code=409,
+                            detail="Kode tautan publik sudah dipakai. Coba simpan lagi.")
 
 
 @api_router.get("/tutorial-video")
@@ -8380,17 +8428,34 @@ async def list_tutorial_video(user: dict = Depends(get_current_user)):
     roles = user.get("roles") or []
     q = {}
     if not ({"admin", "pengurus", "guru"} & set(roles)):
-        q = {"peran": "peserta"}
+        q = {"$or": [{"peran_list": "peserta"}, {"peran": "peserta"}]}
     elif "guru" in roles and not ({"admin", "pengurus"} & set(roles)):
-        q = {"peran": "guru"}
+        q = {"$or": [{"peran_list": "guru"}, {"peran": "guru"}]}
     items = await db.tutorial_video.find(q).sort([("urutan", 1), ("dibuat", 1)]).to_list(500)
     return {"items": [serialize_tutorial(v) for v in items],
             "can_manage": "admin" in roles}
 
 
+@api_router.get("/publik/tutorial/{kode}")
+async def publik_tutorial(kode: str):
+    """Halaman publik tutorial: hanya judul dan ID video untuk kode yang cocok."""
+    if not KODE_PUBLIK_RE.match(kode or ""):
+        raise HTTPException(status_code=404, detail="Tutorial tidak ditemukan")
+    row = await db.tutorial_video.find_one(
+        {"kode_publik": kode, "tautan_publik": True})
+    if not row:
+        raise HTTPException(status_code=404, detail="Tutorial tidak ditemukan")
+    return JSONResponse(content={
+        "judul": row.get("judul"),
+        "video_id": youtube_id_of(row.get("url")),
+    }, headers={"X-Robots-Tag": "noindex, nofollow",
+                "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+
+
 @api_router.post("/admin/tutorial-video")
 async def create_tutorial_video(body: TutorialVideoInput, admin: dict = Depends(require_admin)):
     data = validate_tutorial(body)
+    await pastikan_kode_publik_unik(data.get("kode_publik") or "")
     last = await db.tutorial_video.find_one({}, sort=[("urutan", -1)])
     doc = {"_id": str(uuid.uuid4()), **data,
            "urutan": (last.get("urutan", 0) + 1) if last else 1,
@@ -8407,6 +8472,7 @@ async def update_tutorial_video(video_id: str, body: TutorialVideoInput,
     if not existing:
         raise HTTPException(status_code=404, detail="Tutorial tidak ditemukan")
     data = validate_tutorial(body)
+    await pastikan_kode_publik_unik(data.get("kode_publik") or "", video_id)
     await db.tutorial_video.update_one({"_id": video_id}, {"$set": data})
     doc = await db.tutorial_video.find_one({"_id": video_id})
     return serialize_tutorial(doc)
@@ -12272,6 +12338,9 @@ async def _run_init():
     await db.delegations.create_index([("kegiatan_id", 1), ("grantee_id", 1), ("active", 1)])
     await db.delegations.create_index("grantee_id")
     await db.tutorial_video.create_index([("peran", 1), ("urutan", 1)])
+    await db.tutorial_video.create_index("peran_list")
+    await db.tutorial_video.create_index("kode_publik", unique=True,
+                                         partialFilterExpression={"kode_publik": {"$type": "string"}})
     # Pendataan: tautan publik + isian menunggu tinjauan.
     await db.pendataan_tautan.create_index("token", unique=True)
     await db.pendataan_tautan.create_index([("aktif", 1), ("dibuat_pada", -1)])

@@ -24,6 +24,7 @@ const PublicLaporanPeserta = lazy(() => import("@/pages/PublicLaporanPeserta"));
 const PublicPendataan = lazy(() => import("@/pages/PublicPendataan"));
 const PublicIzin = lazy(() => import("@/pages/PublicIzin"));
 const PublicKartu = lazy(() => import("@/pages/PublicKartu"));
+const PublicTutorial = lazy(() => import("@/pages/PublicTutorial"));
 const SelfAbsen = lazy(() => import("@/pages/SelfAbsen"));
 const PublicAbsensi = lazy(() => import("@/pages/PublicAbsensi"));
 const PublicHadir = lazy(() => import("@/pages/PublicHadir"));
@@ -173,6 +174,7 @@ function AppRoutes() {
         <Route path="/data/:token" element={<PublicPendataan />} />
         <Route path="/izin/:token" element={<PublicIzin />} />
         <Route path="/kartu/:token" element={<PublicKartu />} />
+        <Route path="/tutorial/:kode" element={<PublicTutorial />} />
         {/* Absen mandiri: wajib login & fokus 1 peserta (halaman menangani sesinya sendiri) */}
         <Route path="/absen/:token" element={<SelfAbsen />} />
         <Route path="/absensi/:token" element={<PublicAbsensi />} />
