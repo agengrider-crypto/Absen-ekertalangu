@@ -1357,6 +1357,8 @@ function IzinPanel({ kegiatanId }) {
 function TamuPanel({ kegiatanId, guests, onReload }) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [hapusTamu, setHapusTamu] = useState(null);
+  const [menghapus, setMenghapus] = useState(false);
 
   const add = async (e) => {
     e.preventDefault();
@@ -1372,13 +1374,16 @@ function TamuPanel({ kegiatanId, guests, onReload }) {
     } finally { setSaving(false); }
   };
 
-  const remove = async (g) => {
-    if (!window.confirm(`Hapus tamu "${g.name}" dari daftar hadir?`)) return;
+  const remove = async () => {
+    if (!hapusTamu) return;
+    setMenghapus(true);
     try {
-      await api.delete(`/admin/kegiatan/${kegiatanId}/guest/${g.id}`);
+      await api.delete(`/admin/kegiatan/${kegiatanId}/guest/${hapusTamu.id}`);
       toast.success("Data tamu dihapus.");
+      setHapusTamu(null);
       onReload();
     } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
+    finally { setMenghapus(false); }
   };
 
   return (
@@ -1423,7 +1428,8 @@ function TamuPanel({ kegiatanId, guests, onReload }) {
                 </div>
                 <button
                   data-testid={`tamu-delete-${g.id}`}
-                  onClick={() => remove(g)}
+                  onClick={() => setHapusTamu(g)}
+                  aria-label={`Hapus tamu ${g.name}`}
                   className="h-9 w-9 rounded-lg border border-[#FBE5E3] text-[#A32A2A] flex items-center justify-center hover:bg-[#FBE5E3]"
                 >
                   <Trash2 size={16} />
@@ -1433,6 +1439,45 @@ function TamuPanel({ kegiatanId, guests, onReload }) {
           </div>
         )}
       </div>
+
+      {hapusTamu && (
+        <Modal
+          onClose={menghapus ? () => {} : () => setHapusTamu(null)}
+          title="Hapus tamu?"
+          testid="hapus-tamu-dialog"
+          maxWidth={440}
+          zIndex={80}
+          footer={(
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="hapus-tamu-batal"
+                onClick={() => setHapusTamu(null)}
+                disabled={menghapus}
+                className="h-12 rounded-xl border-2 border-[#E7E3D8] font-semibold text-[#5F6B63] hover:border-[#14633F] disabled:opacity-50"
+              >
+                Batalkan
+              </button>
+              <button
+                type="button"
+                data-testid="hapus-tamu-konfirmasi"
+                onClick={remove}
+                disabled={menghapus}
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#A32A2A] font-semibold text-white hover:brightness-95 disabled:opacity-50"
+              >
+                {menghapus ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Hapus
+              </button>
+            </div>
+          )}
+        >
+          <p className="text-sm leading-relaxed text-[#14201A]">
+            Peserta tamu ini akan dihapus dari daftar hadir kegiatan.
+          </p>
+          <p className="mt-2 rounded-xl bg-[#F6F4EE] px-3 py-2 text-sm font-semibold text-[#14201A]">
+            {hapusTamu.name}
+          </p>
+        </Modal>
+      )}
     </div>
   );
 }
