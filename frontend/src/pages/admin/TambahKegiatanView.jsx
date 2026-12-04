@@ -11,6 +11,7 @@ import { api, formatApiErrorDetail } from "@/lib/api";
 import KegiatanQuickAddModal from "./KegiatanQuickAddModal";
 import AbsenSebelumnyaModal from "./AbsenSebelumnyaModal";
 import KegiatanFormModal from "./KegiatanFormModal";
+import TombolCaraPakai from "@/components/TombolCaraPakai";
 
 const MENU = [
   { key: "cepat", label: "Absen cepat", desc: "Mulai absen sekarang, jadwal otomatis.", icon: Zap, testId: "add-menu-absen-cepat" },
@@ -18,7 +19,7 @@ const MENU = [
   { key: "terjadwal", label: "Kegiatan terjadwal", desc: "Form lengkap: info, jadwal, peserta, tinjau. Bisa untuk beberapa sesi dalam sehari.", icon: CalendarPlus, testId: "add-menu-terjadwal" },
 ];
 
-export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan }) {
+export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan, roles = [], onBukaTutorial }) {
   const [items, setItems] = useState(null);
   const [quickMode, setQuickMode] = useState(null); // null | "cepat"
   const [sebelumnyaOpen, setSebelumnyaOpen] = useState(false);
@@ -74,10 +75,15 @@ export default function TambahKegiatanView({ onBack, onDone, onOpenKegiatan }) {
         <ArrowLeft size={16} /> Daftar Kegiatan
       </button>
 
-      <h1 className="font-heading text-[22px] font-semibold text-[#14201A]">
-        Tambah <span className="text-[#14633F]">Kegiatan</span>
-      </h1>
-      <p className="mt-1 text-sm text-[#5F6B63]">Pilih cara memulai.</p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="font-heading text-[22px] font-semibold text-[#14201A]">
+            Tambah <span className="text-[#14633F]">Kegiatan</span>
+          </h1>
+          <p className="mt-1 text-sm text-[#5F6B63]">Pilih cara memulai.</p>
+        </div>
+        <TombolCaraPakai halaman="tambah_kegiatan" roles={roles} onBukaTutorial={onBukaTutorial} />
+      </div>
 
       <div className="mt-4 space-y-2.5">
         {MENU.map((m) => {

@@ -156,7 +156,9 @@ export default function PesertaArea({ user }) {
         </div>
       )}
       {tab === "curhat" && <RuangTeduh />}
-      {tab === "penjaga" && <PenjagaAbsen />}
+      {tab === "penjaga" && (
+        <PenjagaAbsen roles={user?.roles || []} onBukaTutorial={() => setTab("bantuan")} />
+      )}
       {tab === "bantuan" && <BantuanView />}
       {tab === "profil" && <ProfilTab user={user} />}
     </Suspense>

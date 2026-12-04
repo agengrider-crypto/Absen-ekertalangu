@@ -47,6 +47,8 @@ export default function KegiatanView({
   onAddRequestHandled,
   onInitialDetailHandled,
   onSubPageChange,
+  roles = [],
+  onBukaTutorial,
 }) {
   const handledAddRequest = useRef(0);
   const handledInitialDetailId = useRef(null);
@@ -284,6 +286,8 @@ export default function KegiatanView({
         onBack={() => setShowAddPage(false)}
         onDone={() => { setShowAddPage(false); load(); }}
         onOpenKegiatan={(id) => { setShowAddPage(false); setDetailId(id); }}
+        roles={roles}
+        onBukaTutorial={onBukaTutorial}
       />
     );
   }
@@ -301,6 +305,8 @@ export default function KegiatanView({
           onReminder={(k) => setReminderItem(k)}
           onToggleStatus={toggleStatus}
           onDelete={removeKegiatan}
+          roles={roles}
+          onBukaTutorial={onBukaTutorial}
           onRekapGabungan={(k) => setGabunganId(k.id)}
           onSalinJadwal={(k) => {
             const grp = (items || []).filter((x) => k.session_group_id && x.session_group_id === k.session_group_id);

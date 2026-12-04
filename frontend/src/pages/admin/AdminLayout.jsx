@@ -465,6 +465,8 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
               onAddRequestHandled={() => setAddKegiatanRequest(0)}
               onInitialDetailHandled={() => setKegiatanIdToOpen(null)}
               onSubPageChange={setKegiatanSubPage}
+              roles={user?.roles || []}
+              onBukaTutorial={() => go("tutorial-video")}
             />
           )}
           {active === "bantuan" && <BantuanView role={role} />}
@@ -473,7 +475,9 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
           {active === "cadangan" && role === "admin" && <CadanganDataView />}
           {active === "periksa-aplikasi" && role === "admin" && <PeriksaAplikasiView />}
           {active === "scan-presensi" && <ScanPresensiView />}
-          {active === "penjaga-absensi" && <PenjagaAbsen />}
+          {active === "penjaga-absensi" && (
+            <PenjagaAbsen roles={user?.roles || []} onBukaTutorial={() => go("tutorial-video")} />
+          )}
           {active === "musyawarah" && <MusyawarahView />}
           {active === "pengumuman" && <PengumumanView />}
           {active === "pengaduan" && <RuangTeduhView />}

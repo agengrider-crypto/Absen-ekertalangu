@@ -8349,6 +8349,8 @@ YOUTUBE_RE = re.compile(
 # Kode tautan publik: 22-64 karakter aman URL (dibuat di klien dengan crypto).
 KODE_PUBLIK_RE = re.compile(r"^[A-Za-z0-9_-]{22,64}$")
 YOUTUBE_ID_RE = re.compile(r"(?:v=|youtu\.be/|embed/|shorts/)([A-Za-z0-9_-]{6,})")
+# Halaman yang boleh memasang tombol "Cara pakai".
+TUTORIAL_HALAMAN = ("tambah_kegiatan", "detail_kegiatan", "penjaga_absensi")
 
 
 class TutorialVideoInput(BaseModel):
@@ -8360,6 +8362,8 @@ class TutorialVideoInput(BaseModel):
     url: str
     tautan_publik: bool = False
     kode_publik: Optional[str] = None
+    # Daftar kunci halaman tempat tombol "Cara pakai" dipasang (opsional).
+    halaman_list: Optional[List[str]] = None
 
 
 def youtube_id_of(url: str) -> str:
@@ -8379,12 +8383,14 @@ def peran_list_of(v: dict) -> list:
 def serialize_tutorial(v: dict) -> dict:
     daftar = peran_list_of(v)
     tautan = bool(v.get("tautan_publik"))
+    halaman = [h for h in (v.get("halaman_list") or []) if h in TUTORIAL_HALAMAN]
     return {"id": v["_id"], "judul": v.get("judul"),
             "peran_list": daftar,
             "peran": (daftar or ["admin"])[0],
             "durasi": v.get("durasi") or "", "url": v.get("url"),
             "tautan_publik": tautan,
             "kode_publik": (v.get("kode_publik") or None) if tautan else None,
+            "halaman_list": halaman,
             "urutan": v.get("urutan", 0), "dibuat": v.get("dibuat")}
 
 
@@ -8406,10 +8412,25 @@ def validate_tutorial(body: TutorialVideoInput) -> dict:
             raise HTTPException(status_code=400, detail="Kode tautan publik tidak valid")
     else:
         kode = ""
+    halaman = [h for h in dict.fromkeys(body.halaman_list or []) if h in TUTORIAL_HALAMAN]
     return {"judul": judul, "peran_list": daftar, "peran": daftar[0],
             "durasi": (body.durasi or "").strip() or None, "url": url,
             "tautan_publik": bool(body.tautan_publik),
-            "kode_publik": kode or None}
+            "kode_publik": kode or None,
+            "halaman_list": halaman}
+
+
+async def lepas_halaman_dari_tutorial_lain(halaman: list, video_id: str = "") -> None:
+    """Satu halaman hanya boleh dipasang pada satu tutorial.
+
+    Halaman yang dipakai tutorial lain dilepas dari tutorial lama, sehingga
+    pemasangan berpindah ke tutorial yang baru disimpan.
+    """
+    if not halaman:
+        return
+    await db.tutorial_video.update_many(
+        {"_id": {"$ne": video_id}, "halaman_list": {"$in": halaman}},
+        {"$pull": {"halaman_list": {"$in": halaman}}})
 
 
 async def pastikan_kode_publik_unik(kode: str, video_id: str = "") -> None:
@@ -8456,6 +8477,7 @@ async def publik_tutorial(kode: str):
 async def create_tutorial_video(body: TutorialVideoInput, admin: dict = Depends(require_admin)):
     data = validate_tutorial(body)
     await pastikan_kode_publik_unik(data.get("kode_publik") or "")
+    await lepas_halaman_dari_tutorial_lain(data.get("halaman_list") or [])
     last = await db.tutorial_video.find_one({}, sort=[("urutan", -1)])
     doc = {"_id": str(uuid.uuid4()), **data,
            "urutan": (last.get("urutan", 0) + 1) if last else 1,
@@ -8473,6 +8495,7 @@ async def update_tutorial_video(video_id: str, body: TutorialVideoInput,
         raise HTTPException(status_code=404, detail="Tutorial tidak ditemukan")
     data = validate_tutorial(body)
     await pastikan_kode_publik_unik(data.get("kode_publik") or "", video_id)
+    await lepas_halaman_dari_tutorial_lain(data.get("halaman_list") or [], video_id)
     await db.tutorial_video.update_one({"_id": video_id}, {"$set": data})
     doc = await db.tutorial_video.find_one({"_id": video_id})
     return serialize_tutorial(doc)
@@ -12339,6 +12362,7 @@ async def _run_init():
     await db.delegations.create_index("grantee_id")
     await db.tutorial_video.create_index([("peran", 1), ("urutan", 1)])
     await db.tutorial_video.create_index("peran_list")
+    await db.tutorial_video.create_index("halaman_list")
     await db.tutorial_video.create_index("kode_publik", unique=True,
                                          partialFilterExpression={"kode_publik": {"$type": "string"}})
     # Pendataan: tautan publik + isian menunggu tinjauan.

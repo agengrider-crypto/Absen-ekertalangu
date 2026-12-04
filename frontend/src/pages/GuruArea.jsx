@@ -110,7 +110,7 @@ export default function GuruArea({ user }) {
     if (tab === "catatan") return <GuruCatatan />;
     if (tab === "pengumuman") return <GuruPengumuman />;
     if (tab === "program") return <ProgramPembelajaran />;
-    if (tab === "penjaga") return <PenjagaAbsen />;
+    if (tab === "penjaga") return <PenjagaAbsen roles={user?.roles || []} onBukaTutorial={() => go("bantuan")} />;
     if (tab === "bantuan") return <BantuanView role="guru" />;
     return null;
   };
