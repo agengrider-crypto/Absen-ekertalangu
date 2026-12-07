@@ -48,6 +48,7 @@ export default function KegiatanView({
   onInitialDetailHandled,
   onSubPageChange,
   onBukaTutorial,
+  onBukaMejaPresensi,
 }) {
   const handledAddRequest = useRef(0);
   const handledInitialDetailId = useRef(null);
@@ -304,6 +305,7 @@ export default function KegiatanView({
           onToggleStatus={toggleStatus}
           onDelete={removeKegiatan}
           onBukaTutorial={onBukaTutorial}
+          onBukaMejaPresensi={onBukaMejaPresensi}
           onRekapGabungan={(k) => setGabunganId(k.id)}
           onSalinJadwal={(k) => {
             const grp = (items || []).filter((x) => k.session_group_id && x.session_group_id === k.session_group_id);

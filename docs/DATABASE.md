@@ -306,6 +306,42 @@ Index: `at`. Baris lama tidak dibersihkan otomatis (sama seperti `izin_laju`).
 
 ---
 
+## `presensi_tautan`
+
+Tautan perangkat "Meja presensi" — **koleksi terpisah** dari `kegiatans` agar tautan
+bisa dicabut tanpa menyentuh data kegiatan.
+
+```js
+{
+  _id: "<uuid>",
+  kegiatan_id: "<id kegiatan>",
+  kode: "<token_urlsafe(24)>",        // 32 karakter, tidak bisa ditebak
+  dibuat_oleh: "Nama Pengurus",
+  dibuat_oleh_id: "<id user>",
+  dibuat_pada: "<ISO WITA>",
+  berlaku_sampai: "<ISO WITA>",       // jam selesai kegiatan | +3 jam | +1 hari
+  dicabut_pada: null,                 // terisi = tidak aktif
+  dicabut_oleh: null,
+}
+```
+
+Index: `kode` (unique), `(kegiatan_id, dicabut_pada)`.
+
+Tautan dianggap **tidak aktif** bila `dicabut_pada` terisi, `berlaku_sampai` sudah lewat,
+kegiatan berstatus bukan `open`, atau jam selesai kegiatan sudah lewat.
+
+## `presensi_laju`
+
+Pembatas laju halaman perangkat (per IP & per tautan / 10 menit).
+
+```js
+{ ip: "103.x.x.x", kode: "<kode tautan>", at: "<ISO WITA>" }
+```
+
+Index: `at`, `(kode, at)`.
+
+---
+
 ## `app_settings`
 
 Collection kunci–nilai dengan `_id` tetap.

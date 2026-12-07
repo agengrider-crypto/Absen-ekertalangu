@@ -11244,6 +11244,426 @@ async def publik_kartu(token: str):
 
 
 # ---------------------------------------------------------------------------
+# MEJA PRESENSI — tautan perangkat tanpa login untuk mencatat kehadiran.
+#
+# Koleksi TERPISAH `presensi_tautan` (tidak mencampur `kegiatans`), sehingga
+# tautan bisa dicabut tanpa menyentuh data kegiatan. Semua endpoint publik di
+# sini divalidasi lewat kode DAN hanya menyentuh kegiatan milik kode itu.
+# ---------------------------------------------------------------------------
+PRESENSI_DURASI = ("selesai", "3jam", "1hari")
+PRESENSI_LAJU_MAKS = 600        # permintaan per IP per 10 menit
+PRESENSI_LAJU_TOKEN = 1200      # permintaan per tautan per 10 menit
+PRESENSI_LAJU_JENDELA = 600     # detik
+PRESENSI_PESERTA_MAKS = 1000    # batas daftar nama yang dikirim ke perangkat
+PRESENSI_TIDAK_AKTIF = "Tautan presensi tidak aktif. Hubungi pengurus."
+PRESENSI_HEADER = {"X-Robots-Tag": "noindex, nofollow",
+                   "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
+
+
+def _presensi_berlaku_sampai(k: dict, durasi: str) -> Optional[str]:
+    """Batas waktu tautan: jam selesai kegiatan, atau 3 jam / 1 hari dari sekarang."""
+    now = now_wita()
+    if durasi == "3jam":
+        return (now + timedelta(hours=3)).isoformat()
+    if durasi == "1hari":
+        return (now + timedelta(days=1)).isoformat()
+    end = kegiatan_end_dt(k.get("date"), k.get("end_time"))
+    if not end:
+        return end_of_day_iso(k.get("date"))
+    # Jam selesai sudah lewat → tautan "sampai kegiatan selesai" tidak ada artinya.
+    return end.isoformat() if end > now else None
+
+
+def _presensi_tautan_aktif(row: Optional[dict], k: Optional[dict]) -> bool:
+    """Tautan hidup bila belum dicabut dan belum lewat `berlaku_sampai`.
+
+    Untuk pilihan "Sampai kegiatan selesai", `berlaku_sampai` = jam selesai
+    kegiatan, jadi tautan otomatis mati saat kegiatan selesai. Pilihan 3 jam /
+    1 hari tetap hidup sampai batas waktunya walau kegiatan sudah ditutup
+    (mis. untuk absen susulan di perangkat yang sama).
+    """
+    if not row or row.get("dicabut_pada"):
+        return False
+    if not k:
+        return False
+    if (row.get("durasi") or "selesai") == "selesai":
+        if (k.get("status") or "open") != "open":
+            return False
+        # Jam selesai sudah lewat = kegiatan selesai (tanpa menunggu penutupan lazy).
+        end = kegiatan_end_dt(k.get("date"), k.get("end_time"))
+        if end and now_wita() > end:
+            return False
+    batas = row.get("berlaku_sampai")
+    if not batas:
+        return False
+    try:
+        dt = datetime.fromisoformat(str(batas))
+    except Exception:
+        return False
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=WITA)
+    return now_wita() <= dt
+
+
+async def _presensi_laju_ok(ip: Optional[str], kode: str) -> bool:
+    """Pembatas laju per alamat IP DAN per tautan."""
+    batas = (now_wita() - timedelta(seconds=PRESENSI_LAJU_JENDELA)).isoformat()
+    if ip:
+        jumlah = await db.presensi_laju.count_documents(
+            {"ip": ip, "at": {"$gte": batas}})
+        if jumlah >= PRESENSI_LAJU_MAKS:
+            return False
+    jumlah_kode = await db.presensi_laju.count_documents(
+        {"kode": kode, "at": {"$gte": batas}})
+    if jumlah_kode >= PRESENSI_LAJU_TOKEN:
+        return False
+    await db.presensi_laju.insert_one(
+        {"ip": ip, "kode": kode, "at": now_wita().isoformat()})
+    return True
+
+
+def serialize_presensi_tautan(row: dict, request: Optional[Request],
+                              k: Optional[dict] = None) -> dict:
+    """Bentuk aman tautan meja presensi untuk panel pengurus."""
+    k = k or {}
+    return {
+        "id": row["_id"],
+        "kegiatan_id": row.get("kegiatan_id"),
+        "kegiatan": k.get("name"),
+        "tanggal": k.get("date"),
+        "mulai": k.get("start_time"),
+        "selesai": k.get("end_time"),
+        "berlaku_sampai": row.get("berlaku_sampai"),
+        "durasi": row.get("durasi") or "selesai",
+        "link": f"{resolve_base_url(request)}/presensi/{row.get('kode')}",
+        "dibuat_oleh": row.get("dibuat_oleh"),
+        "dibuat_pada": row.get("dibuat_pada"),
+        "dicabut_pada": row.get("dicabut_pada"),
+    }
+
+
+async def _presensi_guard(kode: str) -> tuple:
+    """(tautan, kegiatan) untuk kode yang masih aktif; 410 bila tidak."""
+    row = await db.presensi_tautan.find_one({"kode": kode})
+    if not row:
+        raise HTTPException(status_code=410, detail=PRESENSI_TIDAK_AKTIF)
+    k = await db.kegiatans.find_one({"_id": row.get("kegiatan_id")})
+    if not _presensi_tautan_aktif(row, k):
+        raise HTTPException(status_code=410, detail=PRESENSI_TIDAK_AKTIF)
+    return row, k
+
+
+def _presensi_peserta_rows(peserta: list, absens: list) -> list:
+    """Hanya id, nama, dan status — tanpa data pribadi lain."""
+    amap = {a.get("user_id"): a for a in absens}
+    rows = []
+    for p in peserta:
+        pid = str(p["_id"])
+        a = amap.get(pid) or {}
+        status = a.get("status")
+        rows.append({
+            "id": pid,
+            "nama": p.get("name"),
+            "status": status if status in ABSEN_STATUS else None,
+        })
+    rows.sort(key=lambda r: (r.get("nama") or "").lower())
+    return rows
+
+
+def _presensi_counts(peserta: list, absens: list, tamu: int,
+                     skip_ids: Optional[set] = None, k: Optional[dict] = None) -> dict:
+    """Empat angka halaman perangkat: Hadir, Izin, Sakit, Belum absen.
+
+    Memakai `compute_counts` (satu-satunya fungsi hitung rekap) agar angkanya
+    selalu sama dengan rekap kegiatan.
+    """
+    c = compute_counts(peserta, absens, tamu, skip_ids or set(), k)
+    return {"hadir": c["hadir"], "izin": c["izin"],
+            "sakit": c["sakit"], "belum": c["belum_diabsen"]}
+
+
+async def _presensi_counts_now(k: dict) -> dict:
+    """Angka terbaru setelah satu pencatatan (dipakai respons scan/absen/tamu)."""
+    peserta = await peserta_for_kegiatan(k)
+    absens = await db.absensis.find({"kegiatan_id": k["_id"]}).to_list(10000)
+    tamu = await db.guest_absens.count_documents({"kegiatan_id": k["_id"]})
+    skip = set(await attended_other_sessions(k))
+    return _presensi_counts(peserta, absens, tamu, skip, k)
+
+
+class PresensiTautanInput(BaseModel):
+    kegiatan_id: str
+    durasi: str = "selesai"      # selesai | 3jam | 1hari
+
+
+class PresensiScanInput(BaseModel):
+    content: Optional[str] = ""
+
+
+class PresensiAbsenInput(BaseModel):
+    user_id: str
+    status: str
+    reason: Optional[str] = None
+    note: Optional[str] = None
+
+
+class PresensiTamuInput(BaseModel):
+    name: str
+
+
+@api_router.get("/staff/presensi/kegiatan")
+async def presensi_kegiatan_list(staff: dict = Depends(require_staff), q: str = ""):
+    """Langkah 1 meja presensi: cari kegiatan (mendatang/hari ini lebih dulu)."""
+    query: dict = {}
+    teks = _bersih_teks(q, 60)
+    if teks:
+        pola = re.escape(teks).replace(r"\ ", r"\s+")
+        query["name"] = {"$regex": pola, "$options": "i"}
+    rows = await db.kegiatans.find(query).sort([("date", 1), ("start_time", 1)]).to_list(400)
+    today = now_wita().strftime("%Y-%m-%d")
+    depan = [k for k in rows if (k.get("date") or "") >= today]
+    lalu = [k for k in rows if (k.get("date") or "") < today]
+    lalu.sort(key=lambda k: (k.get("date") or "", k.get("start_time") or ""), reverse=True)
+    urut = (depan + lalu)[:200]
+    return {"items": [{
+        "id": k["_id"], "name": k.get("name"),
+        "base_name": k.get("base_name") or k.get("name"),
+        "session_label": k.get("session_label"),
+        "date": k.get("date"), "start_time": k.get("start_time"),
+        "end_time": k.get("end_time"), "location": k.get("location"),
+        "status": k.get("status", "open"), "phase": kegiatan_phase(k),
+    } for k in urut]}
+
+
+@api_router.post("/staff/presensi/tautan")
+async def presensi_tautan_buat(body: PresensiTautanInput, request: Request,
+                               staff: dict = Depends(require_staff)):
+    """Buat tautan perangkat; tautan aktif yang sudah ada dipakai ulang."""
+    if body.durasi not in PRESENSI_DURASI:
+        raise HTTPException(status_code=400, detail="Masa berlaku tidak valid")
+    k = await db.kegiatans.find_one({"_id": body.kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    # Tautan aktif yang sudah ada dipakai ulang (walau kegiatan baru saja ditutup).
+    ada = await db.presensi_tautan.find(
+        {"kegiatan_id": k["_id"], "dicabut_pada": None}).sort("dibuat_pada", -1).to_list(20)
+    for row in ada:
+        if _presensi_tautan_aktif(row, k):
+            return serialize_presensi_tautan(row, request, k)
+    if (k.get("status") or "open") != "open":
+        raise HTTPException(status_code=400,
+                            detail="Kegiatan ini sudah selesai sehingga tidak bisa dibuka.")
+    batas = _presensi_berlaku_sampai(k, body.durasi)
+    if not batas:
+        raise HTTPException(
+            status_code=400,
+            detail="Jam kegiatan sudah lewat. Pilih masa berlaku 3 jam atau 1 hari.")
+    sekarang = now_wita().isoformat()
+    row = {
+        "_id": str(uuid.uuid4()),
+        "kegiatan_id": k["_id"],
+        "kode": secrets.token_urlsafe(24),
+        "durasi": body.durasi,
+        "dibuat_oleh": staff.get("name"),
+        "dibuat_oleh_id": str(staff["_id"]),
+        "dibuat_pada": sekarang,
+        "berlaku_sampai": batas,
+        "dicabut_pada": None,
+        "dicabut_oleh": None,
+    }
+    await db.presensi_tautan.insert_one(row)
+    await log_activity(staff, "presensi_tautan",
+                       f"Membuat tautan meja presensi '{k.get('name')}'", k["_id"])
+    return serialize_presensi_tautan(row, request, k)
+
+
+@api_router.get("/staff/presensi/tautan")
+async def presensi_tautan_daftar(request: Request, staff: dict = Depends(require_staff)):
+    """Semua tautan meja presensi yang masih aktif."""
+    rows = await db.presensi_tautan.find({"dicabut_pada": None}) \
+        .sort("dibuat_pada", -1).to_list(200)
+    if not rows:
+        return {"items": []}
+    ids = list({r.get("kegiatan_id") for r in rows if r.get("kegiatan_id")})
+    keg = {k["_id"]: k async for k in db.kegiatans.find({"_id": {"$in": ids}})}
+    items = []
+    for row in rows:
+        k = keg.get(row.get("kegiatan_id"))
+        if _presensi_tautan_aktif(row, k):
+            items.append(serialize_presensi_tautan(row, request, k))
+    return {"items": items}
+
+
+@api_router.post("/staff/presensi/tautan/{tautan_id}/cabut")
+async def presensi_tautan_cabut(tautan_id: str, staff: dict = Depends(require_staff)):
+    """Cabut tautan. Hanya pembuat atau Administrator."""
+    row = await db.presensi_tautan.find_one({"_id": tautan_id})
+    if not row:
+        raise HTTPException(status_code=404, detail="Tautan tidak ditemukan")
+    if not is_admin(staff) and row.get("dibuat_oleh_id") != str(staff["_id"]):
+        raise HTTPException(
+            status_code=403,
+            detail="Hanya pembuat tautan atau Administrator yang bisa mencabut.")
+    if row.get("dicabut_pada"):
+        return {"ok": True, "dicabut_pada": row.get("dicabut_pada")}
+    sekarang = now_wita().isoformat()
+    await db.presensi_tautan.update_one(
+        {"_id": tautan_id},
+        {"$set": {"dicabut_pada": sekarang, "dicabut_oleh": staff.get("name")}})
+    k = await db.kegiatans.find_one({"_id": row.get("kegiatan_id")}, {"name": 1})
+    await log_activity(staff, "presensi_tautan_cabut",
+                       f"Mencabut tautan meja presensi '{(k or {}).get('name')}'",
+                       row.get("kegiatan_id") or "")
+    return {"ok": True, "dicabut_pada": sekarang}
+
+
+@api_router.get("/presensi/{kode}")
+async def presensi_info(kode: str, request: Request):
+    """Info halaman perangkat: nama kegiatan, angka, nama peserta + status saja."""
+    row, k = await _presensi_guard(kode)
+    if not await _presensi_laju_ok(client_ip(request), kode):
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
+    peserta = await peserta_for_kegiatan(k)
+    absens = await db.absensis.find({"kegiatan_id": k["_id"]}).to_list(10000)
+    tamu_rows = await db.guest_absens.find({"kegiatan_id": k["_id"]}) \
+        .sort("created_at", 1).to_list(2000)
+    skip = set(await attended_other_sessions(k))
+    info = await ensure_absen_token(k["_id"], request)
+    return JSONResponse(content={
+        "kegiatan": {
+            "nama": k.get("name"),
+            "tanggal": k.get("date"),
+            "mulai": k.get("start_time"),
+            "selesai": k.get("end_time"),
+        },
+        "berlaku_sampai": row.get("berlaku_sampai"),
+        "counts": _presensi_counts(peserta, absens, len(tamu_rows), skip, k),
+        "peserta": _presensi_peserta_rows(peserta, absens)[:PRESENSI_PESERTA_MAKS],
+        "tamu": [{"id": g["_id"], "nama": g.get("name"),
+                  "jam": g.get("arrival_time")} for g in tamu_rows],
+        "barcode": {"link": info["link"], "image": make_qr_data_url(info["link"])},
+    }, headers=PRESENSI_HEADER)
+
+
+@api_router.post("/presensi/{kode}/scan")
+async def presensi_scan(kode: str, body: PresensiScanInput, request: Request):
+    """Scan QR peserta dari perangkat tautan (jalur sama dengan scan kamera)."""
+    row, k = await _presensi_guard(kode)
+    if not await _presensi_laju_ok(client_ip(request), kode):
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
+
+    def tolak(pesan: str, nama=None, status_code: int = 400):
+        raise HTTPException(status_code=status_code,
+                            detail={"kode": "DITOLAK", "pesan": pesan, "nama": nama})
+
+    jam = f"{k.get('start_time') or '-'}-{k.get('end_time') or '-'} WITA"
+    now = now_wita()
+    if not kegiatan_sudah_berlangsung(k, now):
+        tolak(f"Kegiatan belum dimulai ({jam})")
+    # Batas waktu pencatatan = masa berlaku tautan (bukan jam selesai kegiatan),
+    # supaya pilihan "3 jam"/"1 hari" tetap bisa dipakai untuk absen susulan.
+    # Tautan "sampai kegiatan selesai" sudah mati sendiri di `_presensi_tautan_aktif`.
+    content = (body.content or "").strip()
+    kartu = content.startswith("EKT:")
+    if kartu:
+        user_id = content[4:].strip()
+        if not ObjectId.is_valid(user_id):
+            tolak("QR tidak dikenal")
+    else:
+        if content.startswith("EKP:"):
+            content = content[4:]
+        user_id = verify_personal_token(content)
+        if not user_id:
+            tolak("QR tidak dikenal")
+    u = await db.users.find_one({"_id": ObjectId(user_id)}) if ObjectId.is_valid(user_id) else None
+    if not u or "peserta" not in (u.get("roles") or []):
+        tolak("QR tidak dikenal")
+    if (u.get("status") or "") in ("nonaktif", "pindah"):
+        tolak("Peserta nonaktif", u.get("name"))
+    if not match_gender_filter(k, u):
+        tolak("Tidak terdaftar di kegiatan ini", u.get("name"))
+    existing = await db.absensis.find_one(
+        {"kegiatan_id": k["_id"], "user_id": user_id})
+    if existing and existing.get("status") == "hadir":
+        return {"nama": u.get("name"), "user_id": user_id, "status": "hadir",
+                "already": True,
+                "arrival_time": existing.get("arrival_time"),
+                "pesan": f"{u.get('name')} sudah tercatat tadi.",
+                "counts": await _presensi_counts_now(k)}
+    arrival = now_wita().isoformat()
+    await db.absensis.update_one(
+        {"kegiatan_id": k["_id"], "user_id": user_id},
+        {"$set": {"kegiatan_id": k["_id"], "user_id": user_id, "status": "hadir",
+                  "arrival_time": arrival,
+                  "marked_by": "Perangkat presensi",
+                  "marked_by_id": row["_id"],
+                  "sumber": "perangkat_presensi", "tautan_id": row["_id"],
+                  "updated_at": arrival}},
+        upsert=True)
+    await notif_kehadiran_dari_status(user_id, "hadir", k)
+    await tempatkan_peserta_hadir(k, u)
+    _rekap_cache_buang(k["_id"])
+    return {"nama": u.get("name"), "user_id": user_id, "status": "hadir",
+            "already": False, "arrival_time": arrival,
+            "pesan": f"Kehadiran {u.get('name')} tercatat.",
+            "counts": await _presensi_counts_now(k)}
+
+
+@api_router.post("/presensi/{kode}/absen")
+async def presensi_absen(kode: str, body: PresensiAbsenInput, request: Request):
+    """Absen manual H/I/S/A dari perangkat tautan."""
+    row, k = await _presensi_guard(kode)
+    if not await _presensi_laju_ok(client_ip(request), kode):
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
+    validate_absen_status(k, body.status)
+    u = await db.users.find_one({"_id": _oid(body.user_id)})
+    if not u or "peserta" not in (u.get("roles") or []):
+        raise HTTPException(status_code=404, detail="Peserta tidak ditemukan")
+    assert_gender_eligible(k, u)
+    await assert_not_attended_other_session(k, body.user_id, u.get("name") or "Peserta")
+    arrival = now_wita().isoformat() if body.status == "hadir" else None
+    reason = (body.reason or "").strip() or None
+    note = (body.note or "").strip() or None
+    await db.absensis.update_one(
+        {"kegiatan_id": k["_id"], "user_id": body.user_id},
+        {"$set": {"kegiatan_id": k["_id"], "user_id": body.user_id,
+                  "status": body.status, "arrival_time": arrival,
+                  "reason": reason, "note": note,
+                  "marked_by": "Perangkat presensi",
+                  "marked_by_id": row["_id"],
+                  "sumber": "perangkat_presensi", "tautan_id": row["_id"],
+                  "updated_at": now_wita().isoformat()}},
+        upsert=True)
+    await notif_kehadiran_dari_status(body.user_id, body.status, k)
+    if body.status == "hadir":
+        await tempatkan_peserta_hadir(k, u)
+    _rekap_cache_buang(k["_id"])
+    return {"user_id": body.user_id, "status": body.status,
+            "arrival_time": arrival, "nama": u.get("name"),
+            "counts": await _presensi_counts_now(k)}
+
+
+@api_router.post("/presensi/{kode}/tamu")
+async def presensi_tamu(kode: str, body: PresensiTamuInput, request: Request):
+    """Catat tamu (tanpa akun) sebagai hadir dari perangkat tautan."""
+    row, k = await _presensi_guard(kode)
+    if not await _presensi_laju_ok(client_ip(request), kode):
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
+    clean = _bersih_teks(body.name, 80)
+    if len(clean) < 2:
+        raise HTTPException(status_code=400, detail="Nama tamu minimal 2 huruf.")
+    now = now_wita().isoformat()
+    doc = {"_id": str(uuid.uuid4()), "kegiatan_id": k["_id"], "name": clean,
+           "arrival_time": now, "added_by": "Perangkat presensi",
+           "tautan_id": row["_id"], "created_at": now}
+    await db.guest_absens.insert_one(doc)
+    _rekap_cache_buang(k["_id"])
+    return {"id": doc["_id"], "nama": clean, "jam": now,
+            "pesan": f"Tamu {clean} tercatat hadir.",
+            "counts": await _presensi_counts_now(k)}
+
+
+# ---------------------------------------------------------------------------
 # PENDAFTARAN KEGIATAN — konfirmasi peserta lewat tautan publik WhatsApp.
 #
 # Modul TERPISAH dari absensi: rute publik di sini TIDAK PERNAH menulis ke
@@ -12543,6 +12963,11 @@ async def _run_init():
     await db.izin_laju.create_index("at")
     await db.tautan_kartu.create_index("token", unique=True)
     await db.tautan_kartu.create_index("peserta_id")
+    # Meja presensi: tautan perangkat tanpa login (koleksi terpisah).
+    await db.presensi_tautan.create_index("kode", unique=True)
+    await db.presensi_tautan.create_index([("kegiatan_id", 1), ("dicabut_pada", 1)])
+    await db.presensi_laju.create_index("at")
+    await db.presensi_laju.create_index([("kode", 1), ("at", -1)])
     # Pendaftaran kegiatan — konfirmasi peserta lewat tautan publik WhatsApp.
     await db.pendaftaran_kegiatan.create_index("token", unique=True)
     await db.pendaftaran_kegiatan.create_index([("status", 1), ("tanggal", -1)])

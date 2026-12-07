@@ -23,6 +23,7 @@ const PublicLaporan = lazy(() => import("@/pages/PublicLaporan"));
 const PublicLaporanPeserta = lazy(() => import("@/pages/PublicLaporanPeserta"));
 const PublicPendataan = lazy(() => import("@/pages/PublicPendataan"));
 const PublicIzin = lazy(() => import("@/pages/PublicIzin"));
+const PresensiPerangkat = lazy(() => import("@/pages/PresensiPerangkat"));
 const PublicKartu = lazy(() => import("@/pages/PublicKartu"));
 const PublicTutorial = lazy(() => import("@/pages/PublicTutorial"));
 const SelfAbsen = lazy(() => import("@/pages/SelfAbsen"));
@@ -75,6 +76,7 @@ const MAINTENANCE_EXEMPT = [
   "/laporan-peserta",
   "/data",
   "/izin",
+  "/presensi",
   "/kartu",
   "/absen",
   "/absensi",
@@ -173,6 +175,8 @@ function AppRoutes() {
         <Route path="/laporan-peserta/:token" element={<PublicLaporanPeserta />} />
         <Route path="/data/:token" element={<PublicPendataan />} />
         <Route path="/izin/:token" element={<PublicIzin />} />
+        {/* Perangkat presensi tanpa login: satu kegiatan, tanpa sidebar aplikasi */}
+        <Route path="/presensi/:kode" element={<PresensiPerangkat />} />
         <Route path="/kartu/:token" element={<PublicKartu />} />
         <Route path="/tutorial/:kode" element={<PublicTutorial />} />
         {/* Absen mandiri: wajib login & fokus 1 peserta (halaman menangani sesinya sendiri) */}

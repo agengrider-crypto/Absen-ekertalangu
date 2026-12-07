@@ -4,6 +4,35 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 5 Desember 2026 (Meja presensi)
+
+- **Menu baru "Meja presensi"** di grup Kegiatan (Administrator & Pengurus, dicek di
+  server). Menu "Scan Presensi" dihapus dari sidebar; alamat lama `?tab=scan-presensi`
+  dialihkan ke Meja presensi. Menu "Penjaga absensi" dan fitur Petugas presensi tidak
+  berubah.
+- **Detail Kegiatan**: tombol "Scan Barcode" dan "Mode pos scan" diganti satu tombol
+  **Buka meja presensi** (membuka Meja presensi dengan kegiatan itu sudah terpilih).
+  Tombol lain (Bagikan rekap, Aksi kegiatan, dll) tetap. Komponen scan lama
+  (`ScanTabPanel`, `PosScan`, `QrScanner`) tidak dihapus karena masih dipakai Penjaga
+  absensi.
+- **Halaman `/presensi/{kode}`** (tanpa login, tanpa sidebar): header logo K + nama
+  kegiatan, tombol Layar besar, empat angka (Hadir/Izin/Sakit/Belum absen), kartu Scan QR
+  (Kamera | Scanner USB | Mode pos di laptop; hanya Kamera di HP), Barcode kegiatan,
+  Manual kehadiran (H/I/S/A), dan "Belum punya akun?" untuk mencatat tamu.
+- **Scanner USB** (baru, hanya laptop): kolom isian tak terlihat selalu fokus, menerima
+  ketikan cepat (< 50 ms antar karakter) diakhiri Enter, abaikan kode sama dalam 3 detik,
+  bunyi singkat sukses/gagal, ingat mode terakhir di perangkat.
+- **Koleksi baru `presensi_tautan`** (terpisah dari `kegiatans`): `kegiatan_id`, `kode`,
+  `dibuat_oleh`, `berlaku_sampai`, `dicabut_pada`. Tautan tidak aktif bila dicabut,
+  lewat `berlaku_sampai`, atau kegiatan sudah selesai. Halaman tidak aktif hanya
+  menampilkan "Tautan presensi tidak aktif. Hubungi pengurus." (tanpa info kegiatan),
+  dengan header noindex & no-store.
+- Absen dari perangkat menyimpan `marked_by = "Perangkat presensi"` + id tautan sebagai
+  pencatat. Respons halaman perangkat hanya berisi nama + status (tanpa data pribadi).
+  Rate limit per IP & per tautan. Log Aktivitas: tautan dibuat & dicabut.
+
+---
+
 ## Pembaruan 4 Desember 2026 (Mengetik nama kegiatan tidak lagi gagal tampil)
 
 - **Penyebab**: dropdown saran nama di langkah Dasar memanggil `tanggalSingkat()` untuk

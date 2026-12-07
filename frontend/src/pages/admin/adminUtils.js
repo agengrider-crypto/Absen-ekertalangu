@@ -232,6 +232,8 @@ export const ACTION_LABELS = {
   pindah_absen_sesi: "Memindahkan absen antar sesi",
   atur_tautan_harian: "Atur Tautan Rekap Harian",
   hapus_tautan_harian: "Hapus Tautan Rekap Harian",
+  presensi_tautan: "Meja presensi: buat tautan",
+  presensi_tautan_cabut: "Meja presensi: cabut tautan",
 };
 
 export function todayIndo() {

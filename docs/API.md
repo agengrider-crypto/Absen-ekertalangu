@@ -230,6 +230,30 @@ kegiatan tanpa menampilkan data kontak.
 **Respons `/api/laporan/{token}`** — sama seperti `/api/admin/laporan` ditambah
 `title`, `mode` (`harian|bulanan|custom`), `created_by`, `created_at`.
 
+### Meja presensi (tautan perangkat)
+
+Koleksi terpisah `presensi_tautan` (`kegiatan_id`, `kode`, `dibuat_oleh`,
+`berlaku_sampai`, `dicabut_pada`). Kode acak 24+ karakter (`secrets.token_urlsafe(24)`).
+
+| Method | Path | Guard | Keterangan |
+|---|---|---|---|
+| GET | `/api/staff/presensi/kegiatan?q=` | `require_staff` | Cari kegiatan (mendatang/hari ini lebih dulu) |
+| POST | `/api/staff/presensi/tautan` | `require_staff` | `{kegiatan_id, durasi}` — `durasi`: `selesai` (default), `3jam`, `1hari`. Tautan aktif yang sudah ada dipakai ulang |
+| GET | `/api/staff/presensi/tautan` | `require_staff` | Semua tautan yang masih aktif |
+| POST | `/api/staff/presensi/tautan/{tautan_id}/cabut` | `require_staff` | Hanya pembuat atau Administrator |
+| GET | `/api/presensi/{kode}` | — | Info perangkat: nama kegiatan, 4 angka, nama peserta + status, QR kegiatan |
+| POST | `/api/presensi/{kode}/scan` | — | `{content}` — QR peserta (`EKP:`/`EKT:`), jalur sama dengan scan kamera |
+| POST | `/api/presensi/{kode}/absen` | — | `{user_id, status, reason?, note?}` — H/I/S/A |
+| POST | `/api/presensi/{kode}/tamu` | — | `{name}` — tamu tanpa akun tercatat hadir |
+
+Validasi server: kode harus ada, belum dicabut, belum lewat `berlaku_sampai`, dan
+kegiatan masih terbuka serta belum lewat jam selesai. Semua endpoint hanya menyentuh
+kegiatan milik kode itu. Respons halaman perangkat hanya berisi **nama + status**
+(tanpa nomor HP, alamat, tanggal lahir, atau data pribadi lain). Absen yang dicatat
+menyimpan `marked_by = "Perangkat presensi"`, `marked_by_id = <id tautan>`,
+`sumber = "perangkat_presensi"`, `tautan_id`. Rate limit per IP dan per tautan
+(`presensi_laju`). Log Aktivitas: `presensi_tautan` (dibuat), `presensi_tautan_cabut`.
+
 ---
 
 ## 8. Delegasi (Penjaga Absen)

@@ -59,11 +59,13 @@ const FOLLOWUP_META = {
 export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
                                         onReminder, onToggleStatus, onDelete,
                                         onRekapGabungan, onSalinJadwal,
-                                        onBukaTutorial }) {
+                                        onBukaTutorial, onBukaMejaPresensi }) {
   const [tab, setTab] = useState("manual");
   const [showActions, setShowActions] = useState(false);
   const [delegasiOpen, setDelegasiOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
+  // Mode pos lama tetap tersimpan (tidak dihapus) — perangkat presensi sekarang
+  // dibuka lewat menu "Meja presensi", bukan dari Detail Kegiatan.
   const [posOpen, setPosOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [data, setData] = useState(null);
@@ -129,14 +131,10 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
         <BackBar onBack={onBack} title={k.name} />
         <TombolCaraPakai halaman="detail_kegiatan" onBukaTutorial={onBukaTutorial} />
         {/* Tombol header hanya di laptop; di HP dipindah ke BarAksiMelayang. */}
-        <button type="button" data-testid={ACTIVITIES.scanToggle} aria-expanded={scanOpen}
-          onClick={() => setScanOpen((open) => !open)}
-          className="ml-auto hidden h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm lg:inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]">
-          <ScanLine size={17} /> {scanOpen ? "Tutup Scan" : "Scan Barcode"}
-        </button>
-        <button type="button" onClick={() => setPosOpen(true)}
-          className="hidden h-10 px-3.5 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm lg:inline-flex items-center gap-2 hover:bg-[#E3F3EA]">
-          <MonitorSmartphone size={17} /> Mode pos scan
+        <button type="button" data-testid="detail-buka-meja-presensi"
+          onClick={() => onBukaMejaPresensi && onBukaMejaPresensi(kegiatanId)}
+          className="ml-auto hidden h-10 px-3.5 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm lg:inline-flex items-center gap-2 hover:bg-[#E3F3EA]">
+          <MonitorSmartphone size={17} /> Buka meja presensi
         </button>
         <button type="button" onClick={() => setShareOpen(true)}
           className="hidden h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm lg:inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]">
@@ -288,12 +286,13 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
               icon: k.status === "open" ? CircleCheck : RotateCcw,
               onClick: () => onToggleStatus && onToggleStatus(k),
             },
-            // Di laptop tombol "Mode pos scan" sudah ada di header, jadi item menu
-            // ini hanya ditampilkan di HP.
+            // Di laptop tombol "Buka meja presensi" sudah ada di header, jadi item
+            // menu ini hanya ditampilkan di HP.
             layarLebar ? null : {
-              key: "pos", testid: "detail-opsi-pos", label: "Mode pos scan",
-              desc: "Pakai perangkat ini sebagai pos pemindaian", icon: MonitorSmartphone,
-              onClick: () => setPosOpen(true),
+              key: "meja-presensi", testid: "detail-opsi-meja-presensi",
+              label: "Buka meja presensi",
+              desc: "Siapkan perangkat untuk mencatat kehadiran", icon: MonitorSmartphone,
+              onClick: () => onBukaMejaPresensi && onBukaMejaPresensi(kegiatanId),
             },
             {
               key: "salin", testid: "detail-opsi-salin", label: "Salin ke tanggal lain",

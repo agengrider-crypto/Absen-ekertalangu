@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Users, CalendarDays, FileBarChart2, ScrollText,
   ShieldCheck, X, LogOut, MessagesSquare, Megaphone, UserCog, Layers,
-  MonitorSmartphone, ListPlus, CopyCheck, ScanLine,
+  MonitorSmartphone, ListPlus, CopyCheck,
   ClipboardList, HeartHandshake, LifeBuoy, QrCode,
   Calendar1,
   PanelLeftClose, PanelLeftOpen, Wrench, PlayCircle, BarChart3, LayoutGrid, Home,
@@ -33,7 +33,7 @@ const KartuNamaView = lazy(() => import("./KartuNamaView"));
 const PesertaBulkView = lazy(() => import("./PesertaBulkView"));
 const PesertaDuplikat = lazy(() => import("./PesertaDuplikat"));
 const KegiatanView = lazy(() => import("./KegiatanView"));
-const ScanPresensiView = lazy(() => import("./ScanPresensiView"));
+const MejaPresensiView = lazy(() => import("./MejaPresensiView"));
 const LaporanPesertaView = lazy(() => import("./LaporanPesertaView"));
 const LogAktivitas = lazy(() => import("./LogAktivitas"));
 const HakAkses = lazy(() => import("./HakAkses"));
@@ -78,7 +78,7 @@ const MENU = [
     group: "grup-kegiatan", label: "Kegiatan", icon: CalendarDays, roles: ["admin", "pengurus"],
     items: [
       { key: "kegiatan", label: "Daftar Kegiatan", icon: ClipboardList, roles: ["admin", "pengurus"] },
-      { key: "scan-presensi", label: "Scan Presensi", icon: ScanLine, roles: ["admin", "pengurus"] },
+      { key: "meja-presensi", label: "Meja presensi", icon: MonitorSmartphone, roles: ["admin", "pengurus"] },
       { key: "penjaga-absensi", label: "Penjaga absensi", icon: ClipboardList, roles: ["pengurus"] },
       { key: "pengumuman", label: "Pengumuman", icon: Megaphone, roles: ["admin", "pengurus"] },
     ],
@@ -135,7 +135,7 @@ const TRAIL_LABEL = {
   pendataan: "Pendataan",
   kelompok: "Kelompok Sambung",
   kegiatan: "Kegiatan",
-  "scan-presensi": "Scan Presensi",
+  "meja-presensi": "Meja presensi",
   "penjaga-absensi": "Penjaga absensi",
   pengumuman: "Pengumuman",
   "laporan-peserta": "Laporan per Peserta",
@@ -160,7 +160,7 @@ const TRAIL_LABEL = {
 
 /** Menu induk untuk jejak tiga tingkat (mis. Kegiatan / Tambah Kegiatan). */
 const TRAIL_PARENT = {
-  "scan-presensi": "kegiatan",
+  "meja-presensi": "kegiatan",
   "penjaga-absensi": "kegiatan",
   pengumuman: "kegiatan",
   "kartu-nama": "peserta",
@@ -194,7 +194,7 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi
   const sections = {
     dashboard: ["dashboard"],
     peserta: ["peserta", "kartu-nama", "peserta-bulk", "peserta-duplikat", "pendataan", "kelompok"],
-    kegiatan: ["kegiatan", "scan-presensi", "penjaga-absensi", "pengumuman"],
+    kegiatan: ["kegiatan", "meja-presensi", "penjaga-absensi", "pengumuman"],
     rekap: ["laporan-peserta", "rekap-bulanan", "rekap-harian", "musyawarah", "pengaduan"],
   };
   const activeSection = Object.keys(sections).find((key) => sections[key].includes(active));
@@ -268,6 +268,8 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
     const valid = menu.flatMap((m) => (m.items ? m.items.map((i) => i.key) : [m.key]));
     // Alamat lama "kalender" dialihkan ke Daftar Kegiatan tampilan kalender.
     if (tab === "kalender" || alamatLamaKalender) return "kegiatan";
+    // Alamat lama "scan-presensi" dialihkan ke Meja presensi.
+    if (tab === "scan-presensi") return "meja-presensi";
     // "penjaga-absensi" diterima walau daftar delegasi belum selesai dimuat.
     if (tab === "penjaga-absensi" && role === "pengurus") return tab;
     return tab && valid.includes(tab) ? tab : "dashboard";
@@ -281,6 +283,7 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
   const [addPesertaRequest, setAddPesertaRequest] = useState(0);
   const [addKegiatanRequest, setAddKegiatanRequest] = useState(0);
   const [kegiatanIdToOpen, setKegiatanIdToOpen] = useState(null);
+  const [mejaKegiatanId, setMejaKegiatanId] = useState(null);
   const [pesertaIdToOpen, setPesertaIdToOpen] = useState(null);
   const [monthlyRecapFilter, setMonthlyRecapFilter] = useState("semua");
   const [rekapHarianDate, setRekapHarianDate] = useState(null);
@@ -307,6 +310,9 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
       // Alamat lama: buka Daftar Kegiatan dengan tampilan kalender.
       setActive("kegiatan");
       setKegiatanAwalKalender(true);
+    } else if (tab === "scan-presensi") {
+      // Alamat lama: dialihkan ke Meja presensi.
+      setActive("meja-presensi");
     } else if (allKeys.includes(tab)) setActive(tab);
     params.delete("tab");
     const qs = params.toString();
@@ -324,7 +330,8 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
 
   /** Rute halaman (mis. "/area/admin/kalender") → kunci menu. */  const goRute = (rute) => {
     const key = String(rute || "").replace(/^\/area\/(admin|pengurus)\/?/, "").replace(/\/+$/, "");
-    go(key || "dashboard");
+    // Alamat lama "scan-presensi" dialihkan ke Meja presensi.
+    go(key === "scan-presensi" ? "meja-presensi" : (key || "dashboard"));
   };
 
   const doLogout = async () => {    await logout();
@@ -469,6 +476,7 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
               onInitialDetailHandled={() => setKegiatanIdToOpen(null)}
               onSubPageChange={setKegiatanSubPage}
               onBukaTutorial={() => go("tutorial-video")}
+              onBukaMejaPresensi={(id) => { setMejaKegiatanId(id); go("meja-presensi"); }}
             />
           )}
           {active === "bantuan" && <BantuanView role={role} />}
@@ -477,7 +485,12 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
           {active === "cara-pakai" && role === "admin" && <CaraPakaiSettings />}
           {active === "cadangan" && role === "admin" && <CadanganDataView />}
           {active === "periksa-aplikasi" && role === "admin" && <PeriksaAplikasiView />}
-          {active === "scan-presensi" && <ScanPresensiView />}
+          {active === "meja-presensi" && (
+            <MejaPresensiView
+              initialKegiatanId={mejaKegiatanId}
+              onInitialHandled={() => setMejaKegiatanId(null)}
+            />
+          )}
           {active === "penjaga-absensi" && (
             <PenjagaAbsen onBukaTutorial={() => go("tutorial-video")} />
           )}
