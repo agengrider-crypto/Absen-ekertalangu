@@ -11346,10 +11346,12 @@ async def _presensi_guard(kode: str) -> tuple:
     """(tautan, kegiatan) untuk kode yang masih aktif; 410 bila tidak."""
     row = await db.presensi_tautan.find_one({"kode": kode})
     if not row:
-        raise HTTPException(status_code=410, detail=PRESENSI_TIDAK_AKTIF)
+        raise HTTPException(status_code=410, detail=PRESENSI_TIDAK_AKTIF,
+                            headers=PRESENSI_HEADER)
     k = await db.kegiatans.find_one({"_id": row.get("kegiatan_id")})
     if not _presensi_tautan_aktif(row, k):
-        raise HTTPException(status_code=410, detail=PRESENSI_TIDAK_AKTIF)
+        raise HTTPException(status_code=410, detail=PRESENSI_TIDAK_AKTIF,
+                            headers=PRESENSI_HEADER)
     return row, k
 
 
