@@ -9,6 +9,7 @@ export const ADMIN_SIDEBAR = {
     peserta: "admin-mobile-nav-peserta",
     kegiatan: "admin-mobile-nav-kegiatan",
     rekap: "admin-mobile-nav-rekap",
+    "penjaga-absensi": "admin-mobile-nav-penjaga-absensi",
     menu: "admin-mobile-nav-menu",
   },
 };

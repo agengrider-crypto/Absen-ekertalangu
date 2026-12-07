@@ -190,7 +190,8 @@ function adminTestId(item) {
   return `nav-${item.key}`;
 }
 
-function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi = false }) {
+function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi = false,
+                          penjagaAktif = false, role = "admin" }) {
   const sections = {
     dashboard: ["dashboard"],
     peserta: ["peserta", "kartu-nama", "peserta-bulk", "peserta-duplikat", "pendataan", "kelompok"],
@@ -198,11 +199,18 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi
     rekap: ["laporan-peserta", "rekap-bulanan", "rekap-harian", "musyawarah", "pengaduan"],
   };
   const activeSection = Object.keys(sections).find((key) => sections[key].includes(active));
+  // Item "Penjaga absensi" hanya untuk Pengurus yang sedang ditunjuk sebagai
+  // petugas presensi (penugasan aktif) — sama seperti tab di area peserta.
+  const tampilPenjaga = role === "pengurus" && penjagaAktif;
   const items = [
     { key: "dashboard", label: "Beranda", icon: Home, action: () => onNavigate("dashboard") },
     { key: "peserta", label: "Peserta", icon: Users, action: () => onNavigate("peserta") },
     { key: "kegiatan", label: "Kegiatan", icon: CalendarDays, action: () => onNavigate("kegiatan") },
     { key: "rekap", label: "Rekap", icon: BarChart3, action: () => onNavigate("rekap-bulanan") },
+    ...(tampilPenjaga ? [{
+      key: "penjaga-absensi", label: "Penjaga absensi", icon: ClipboardList,
+      action: () => onNavigate("penjaga-absensi"), duaBaris: true, titik: true,
+    }] : []),
     { key: "menu", label: "Lainnya", icon: LayoutGrid, action: onOpenMenu },
   ];
 
@@ -213,7 +221,8 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi
       style={{ "--ek-nav-total": "6.5rem" }}
       className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(20,32,26,0.06)] backdrop-blur lg:hidden ${tersembunyi ? "hidden" : ""}`}
     >
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
+      <div className="mx-auto grid h-16 max-w-lg"
+        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = item.key === "menu" ? menuOpen || !activeSection : activeSection === item.key;
@@ -221,18 +230,25 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi
             <button
               key={item.key}
               type="button"
-              data-testid={ADMIN_SIDEBAR.mobileNav[item.key]}
+              data-testid={ADMIN_SIDEBAR.mobileNav[item.key] || `admin-mobile-nav-${item.key}`}
               onClick={item.action}
               aria-label={item.label}
               aria-current={isActive ? "page" : undefined}
               aria-expanded={item.key === "menu" ? menuOpen : undefined}
               aria-controls={item.key === "menu" ? "admin-mobile-menu" : undefined}
-              className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs font-medium leading-none transition-colors ${
-                isActive ? "text-[#0E4E31]" : "text-[#5F6B63] hover:text-[#0E4E31]"
-              }`}
+              className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 font-medium leading-none transition-colors ${
+                item.duaBaris ? "text-[9.5px]" : "text-xs"
+              } ${isActive ? "text-[#0E4E31]" : "text-[#5F6B63] hover:text-[#0E4E31]"}`}
             >
-              <Icon size={20} strokeWidth={isActive ? 2.4 : 2} />
-              <span className="w-full truncate text-center">{item.label}</span>
+              <span className="relative flex items-center justify-center">
+                <Icon size={20} strokeWidth={isActive ? 2.4 : 2} />
+                {item.titik && (
+                  <span className="absolute -right-1 -top-0.5 h-1.5 w-1.5 rounded-full bg-[#14633F] ring-2 ring-white" aria-hidden="true" />
+                )}
+              </span>
+              <span className={`w-full text-center ${item.duaBaris ? "leading-[1.15]" : "truncate"}`}>
+                {item.label}
+              </span>
             </button>
           );
         })}
@@ -260,6 +276,14 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
       ? { ...m, items: m.items.filter((i) => i.key !== "penjaga-absensi" || punyaDelegasi) }
       : m)).filter((m) => !m.items || m.items.length > 0),
     [role, punyaDelegasi],
+  );
+  // "Semua Menu" versi HP tidak menampilkan Penjaga absensi (semua role);
+  // sidebar laptop tetap memakai `menu` apa adanya.
+  const menuMobile = useMemo(
+    () => menu.map((m) => (m.items
+      ? { ...m, items: m.items.filter((i) => i.key !== "penjaga-absensi") }
+      : m)).filter((m) => !m.items || m.items.length > 0),
+    [menu],
   );
   const [active, setActive] = useState(() => {
     const params = new URLSearchParams(location.search);
@@ -387,7 +411,7 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
             className="relative flex h-[86dvh] max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl"
           >
             <SidebarShell
-              active={active} onNav={go} onLogout={doLogout} menu={menu}
+              active={active} onNav={go} onLogout={doLogout} menu={menuMobile}
               collapsed={false} onToggleCollapse={() => {}} onClose={() => setDrawer(false)}
               mobile panelLabel={role === "pengurus" ? "Panel Pengurus" : "Panel Admin"}
               testIdFor={adminTestId}
@@ -529,6 +553,8 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
         onNavigate={go}
         onOpenMenu={() => setDrawer(true)}
         tersembunyi={penjagaSubLayar}
+        penjagaAktif={punyaDelegasi}
+        role={role}
       />
       {/* Tips dirender ke dalam blok bar navigasi (baris terakhir). */}
       {!penjagaSubLayar && (
