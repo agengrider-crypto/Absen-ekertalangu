@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Users, Search, Loader2, UserPlus, Trash2, X, Eye, AlertTriangle,
-  ClipboardList, CalendarDays, Heart, Printer, QrCode, CheckCircle2, ChevronLeft, ChevronRight,
-  MoreHorizontal, User as UserIcon, History, SlidersHorizontal, GraduationCap, Clock,
+  Users, Search, Loader2, UserPlus, X, Eye, AlertTriangle,
+  ClipboardList, CalendarDays, Heart, Printer, QrCode, ChevronLeft, ChevronRight,
+  MoreHorizontal, User as UserIcon, History, SlidersHorizontal, Clock,
   Link2, RefreshCw, Power, CheckSquare,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ import { DateField } from "@/components/DateField";
 import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import ListFab, { ListPagination } from "@/components/ListFab";
+import ListFab from "@/components/ListFab";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import PesertaDetailModal from "./PesertaDetailModal";
@@ -54,6 +54,18 @@ function normalizeParticipantDob(value) {
   const normalized = `${year}-${month}-${day}`;
   const date = new Date(`${normalized}T00:00:00Z`);
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== normalized ? null : normalized;
+}
+
+function paginationItems(current, total) {
+  const items = [];
+  for (let number = 1; number <= total; number += 1) {
+    if (number === 1 || number === total || Math.abs(number - current) <= 1) {
+      items.push(number);
+    } else if (items[items.length - 1] !== "…") {
+      items.push("…");
+    }
+  }
+  return items;
 }
 
 function PesertaAvatar({ user, size = "md" }) {
@@ -217,30 +229,28 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
     roleTabRefs.current[roleFilter]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
   }, [roleFilter]);
 
-  const selectedParticipants = (users || []).filter((u) =>
-    selected.has(u.id) && u.roles?.includes("peserta"));
-  const pureParticipants = selectedParticipants.filter((u) => u.roles?.length === 1);
-  const deletableSelected = pureParticipants;
+  const selectableParticipants = (users || []).filter((u) =>
+    u.roles?.length === 1 && u.roles.includes("peserta"));
+  const selectedParticipants = selectableParticipants.filter((u) => selected.has(u.id));
+  const deletableSelected = selectedParticipants;
   const activationEligible = filtered.filter((u) =>
     u.roles?.length === 1 && u.roles.includes("peserta") &&
     u.status === "pending" && !!normalizeParticipantDob(u.dob));
-  const activatableSelected = activationEligible.filter((u) => selected.has(u.id));
-  const pendingWithoutDobSelected = pureParticipants.filter((u) =>
-    u.status === "pending" && !normalizeParticipantDob(u.dob));
+  const activatableSelected = selectedParticipants.filter((u) =>
+    u.status === "pending" && !!normalizeParticipantDob(u.dob));
   const detailUser = (users || []).find((u) => u.id === detailId);
+  const pageItems = paginationItems(safePage, pageCount);
+  const resultFrom = filtered.length ? (safePage - 1) * PAGE_SIZE + 1 : 0;
+  const resultTo = Math.min(safePage * PAGE_SIZE, filtered.length);
 
-  const allChecked = activationEligible.length > 0 && activationEligible.every((u) => selected.has(u.id));
-  const toggleAll = () => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (allChecked) activationEligible.forEach((u) => next.delete(u.id));
-      else activationEligible.forEach((u) => next.add(u.id));
-      return next;
-    });
-  };
   const toggleOne = (id) => setSelected((prev) => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const selectActivatable = () => setSelected((prev) => {
+    const next = new Set(prev);
+    activationEligible.forEach((u) => next.add(u.id));
     return next;
   });
 
@@ -402,32 +412,6 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        {pilihMode && activatableSelected.length > 0 && (
-          <button data-testid={PARTICIPANTS.bulkActivateButton} onClick={requestBulkActivate}
-            className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31]">
-            <CheckCircle2 size={16} /> Aktifkan Terpilih ({activatableSelected.length})
-          </button>
-        )}
-        {pilihMode && deletableSelected.length > 0 && (
-          <button data-testid="button-bulk-delete" onClick={requestBulkDelete}
-            className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#A32A2A] text-white font-semibold text-sm hover:bg-[#A32A2A]">
-            <Trash2 size={16} /> Hapus Peserta ({deletableSelected.length})
-          </button>
-        )}
-        {pilihMode && selectedParticipants.length > 0 && (
-          <button data-testid="button-bulk-jenjang" onClick={() => setBulkJenjang(true)}
-            className="inline-flex items-center gap-2 h-11 px-4 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm hover:bg-[#E3F3EA]">
-            <GraduationCap size={16} /> Atur jenjang ({selectedParticipants.length})
-          </button>
-        )}
-        {pilihMode && pendingWithoutDobSelected.length > 0 && (
-          <span data-testid={PARTICIPANTS.pendingNoDobNotice} className="text-sm font-medium text-[#6B4500]">
-            {pendingWithoutDobSelected.length} akun perlu tanggal lahir valid sebelum diaktifkan.
-          </span>
-        )}
-      </div>
-
       {/* Filter status aktivasi dipindah ke FAB (bottom bar) */}
 
       {/* FASE 10 — Kelengkapan data (tanggal lahir & status pernikahan) */}
@@ -462,7 +446,61 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-[#E7E3D8] bg-white" data-testid="peserta-table">
+      <div className="relative rounded-2xl border border-[#E7E3D8] bg-white" data-testid="peserta-table">
+        {pilihMode && (
+          <div
+            className="sticky z-20 flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-[#B9DEC9] bg-[#E3F3EA] p-3 shadow-sm sm:p-4"
+            style={{ top: "calc(8px + env(safe-area-inset-top))" }}
+            data-testid={PARTICIPANTS.selectionToolbar}
+          >
+            <div className="min-w-[140px] flex-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <strong className="text-sm text-[#0E4E31]">
+                  Peserta terpilih: {selectedParticipants.length}/{selectableParticipants.length}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => setSelected(new Set())}
+                  disabled={!selectedParticipants.length}
+                  data-testid={PARTICIPANTS.selectionClear}
+                  className="text-xs font-semibold text-[#14633F] underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Lepas semua
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-[#5F6B63]">Dipakai untuk Aktifkan, Atur jenjang, dan Hapus</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid={PARTICIPANTS.bulkActivateButton}
+                onClick={requestBulkActivate}
+                disabled={!activatableSelected.length}
+                className="min-h-9 rounded-lg bg-[#14633F] px-3 text-sm font-semibold text-white hover:bg-[#0E4E31] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Aktifkan ({activatableSelected.length})
+              </button>
+              <button
+                type="button"
+                data-testid={PARTICIPANTS.bulkJenjangButton}
+                onClick={() => setBulkJenjang(true)}
+                disabled={!selectedParticipants.length}
+                className="min-h-9 rounded-lg border border-[#14633F] bg-white px-3 text-sm font-semibold text-[#14633F] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Atur jenjang ({selectedParticipants.length})
+              </button>
+              <button
+                type="button"
+                data-testid={PARTICIPANTS.bulkDeleteButton}
+                onClick={requestBulkDelete}
+                disabled={!deletableSelected.length}
+                className="min-h-9 rounded-lg bg-[#A32A2A] px-3 text-sm font-semibold text-white hover:bg-[#8C2323] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Hapus ({deletableSelected.length})
+              </button>
+            </div>
+          </div>
+        )}
         {users === null ? (
           <div className="flex justify-center p-10"><Loader2 className="animate-spin text-[#0E4E31]" size={28} /></div>
         ) : users === false ? (
@@ -475,23 +513,21 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
         ) : (
           <>
             <div className="flex items-center justify-between gap-3 border-b border-[#E7E3D8] bg-[#F6F4EE] px-4 py-2.5">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#5F6B63]" title="Pilih semua peserta yang memenuhi syarat aktivasi">
-                <input
-                  aria-label={`Pilih semua peserta yang bisa diaktifkan (${activationEligible.length})`}
-                  type="checkbox"
-                  className="h-4 w-4 accent-[#14633F]"
-                  checked={allChecked}
-                  disabled={activationEligible.length === 0}
-                  onChange={toggleAll}
+              {pilihMode ? (
+                <button
+                  type="button"
+                  onClick={selectActivatable}
+                  disabled={!activationEligible.length}
                   data-testid={PARTICIPANTS.selectAllActivatable}
-                />
-                Pilih yang bisa diaktifkan
-                <span className="rounded-full bg-[#E3F3EA] px-1.5 py-0.5 text-[11px] font-bold text-[#14201A]">{activationEligible.length}</span>
-              </label>
+                  className="text-xs font-semibold text-[#14633F] underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Pilih yang bisa diaktifkan ({activationEligible.length})
+                </button>
+              ) : <span />}
               <span className="text-xs text-[#5F6B63]">{filtered.length} akun</span>
             </div>
 
-            <ul className="divide-y divide-[#F0EEE6]">
+            <ul className="divide-y divide-[#F0EEE6] pb-3">
               {paged.map((u) => {
                 const b = statusBadge(u.status, u.needs_completion);
                 const miss = dataMissing(u);
@@ -511,7 +547,7 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
                         isSelected ? "bg-[#F6F4EE]" : ""
                       }`}
                     >
-                      {pilihMode && (
+                      {pilihMode && u.roles?.length === 1 && u.roles.includes("peserta") ? (
                         <label
                           className="flex h-11 w-11 shrink-0 items-center justify-center"
                           onClick={(e) => e.stopPropagation()}
@@ -526,7 +562,7 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
                             data-testid={`checkbox-${u.id}`}
                           />
                         </label>
-                      )}
+                      ) : pilihMode ? <span className="w-11 shrink-0" aria-hidden="true" /> : null}
 
                       <span data-testid={`button-avatar-${u.id}`} className="shrink-0">
                         <PesertaAvatar user={u} />
@@ -561,14 +597,47 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
                 );
               })}
             </ul>
-            <ListPagination
-              page={safePage}
-              pageCount={pageCount}
-              onPrev={() => setPage((p) => Math.max(1, p - 1))}
-              onNext={() => setPage((p) => Math.min(pageCount, p + 1))}
-              total={filtered.length}
-              pageSize={PAGE_SIZE}
-            />
+            <nav className="flex flex-col gap-2 border-t border-[#E7E3D8] px-3 py-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Halaman daftar peserta">
+              <span className="text-xs text-[#5F6B63]">Menampilkan {resultFrom}–{resultTo} dari {filtered.length} peserta</span>
+              <div className="flex items-center justify-between gap-1 sm:justify-start">
+                <button
+                  type="button"
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  disabled={safePage <= 1}
+                  aria-label="Halaman sebelumnya"
+                  data-testid={PARTICIPANTS.pagePrevious}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E7E3D8] text-[#5F6B63] disabled:opacity-35"
+                >
+                  <ChevronLeft size={17} />
+                </button>
+                {pageItems.map((number, index) => number === "…" ? (
+                  <span key={`ellipsis-${index}`} className="px-1 text-sm text-[#5F6B63]" aria-hidden="true">…</span>
+                ) : (
+                  <button
+                    key={number}
+                    type="button"
+                    onClick={() => setPage(number)}
+                    aria-current={number === safePage ? "page" : undefined}
+                    data-testid={`${PARTICIPANTS.pagePrefix}-${number}`}
+                    className={`h-9 min-w-9 rounded-lg px-2 text-sm font-semibold ${
+                      number === safePage ? "bg-[#14633F] text-white" : "text-[#5F6B63] hover:bg-[#F0EEE6]"
+                    }`}
+                  >
+                    {number}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+                  disabled={safePage >= pageCount}
+                  aria-label="Halaman berikutnya"
+                  data-testid={PARTICIPANTS.pageNext}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E7E3D8] text-[#5F6B63] disabled:opacity-35"
+                >
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+            </nav>
           </>
         )}
       </div>
@@ -690,20 +759,20 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
       {bulkJenjang && (
         <BulkJenjangModal
           ids={selectedParticipants.map((u) => u.id)}
-          onClose={() => setBulkJenjang(false)}
+          onClose={() => { setBulkJenjang(false); setSelected(new Set()); }}
           onDone={() => { setBulkJenjang(false); setSelected(new Set()); load(); }}
         />
       )}
       {confirmAction && (
         <ConfirmDialog
-          title={confirmAction.type === "delete" ? "Hapus peserta terpilih?" : "Aktifkan akun peserta?"}
+          title={confirmAction.type === "delete" ? `Hapus ${deletableSelected.length} peserta?` : "Aktifkan akun peserta?"}
           description={confirmAction.type === "delete"
-            ? `Hapus ${deletableSelected.length} peserta terpilih? Tindakan ini tidak bisa dibatalkan.`
+            ? `${deletableSelected.slice(0, 3).map((u) => u.name).join(", ")}${deletableSelected.length > 3 ? ` dan ${deletableSelected.length - 3} lainnya` : ""}. Tindakan ini tidak bisa dibatalkan.`
             : `Aktifkan ${activatableSelected.length} akun peserta terpilih? Kata sandi sementara memakai tanggal lahir format DDMMYYYY dan wajib diganti saat pertama masuk.${confirmAction.skippedCount ? ` ${confirmAction.skippedCount} peserta terpilih tidak bisa diaktifkan dan akan dilewati.` : ""}`}
-          confirmLabel={confirmAction.type === "delete" ? "Hapus peserta" : "Aktifkan akun"}
+          confirmLabel={confirmAction.type === "delete" ? `Hapus ${deletableSelected.length} peserta` : "Aktifkan akun"}
           danger={confirmAction.type === "delete"}
           testid={confirmAction.type === "delete" ? CONFIRM_DIALOG.participantBulkDelete : CONFIRM_DIALOG.participantBulkActivate}
-          onClose={() => setConfirmAction(null)}
+          onClose={() => { setConfirmAction(null); setSelected(new Set()); }}
           onConfirm={confirmAction.type === "delete" ? bulkDelete : bulkActivate}
         />
       )}
