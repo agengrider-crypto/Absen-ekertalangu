@@ -1,8 +1,8 @@
 // Popup "Pembaruan terbaru": daftar baris yang bisa digulir di dalam modal.
 // Sumber data changelog ada di @/lib/appInfo (dipakai juga oleh Tentang Aplikasi).
 // Status "sudah dibuka" disimpan per akun di localStorage (kunci memuat id pengguna).
-import { useEffect, useMemo, useState } from "react";
-import { X, MessageCircle, ArrowRight } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { X, MessageCircle, ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import {
   CHANGELOG, formatChangelogDateShort, jenisEntri,
 } from "@/lib/appInfo";
@@ -68,6 +68,46 @@ const JENIS_META = {
   fitur: { label: "Fitur baru", cls: "bg-[#E3F3EA] text-[#0E4E31]" },
   perbaikan: { label: "Perbaikan", cls: "bg-[#FBF1D6] text-[#6B4500]" },
 };
+
+function ExpandableDescription({ id, text }) {
+  const textRef = useRef(null);
+  const [expanded, setExpanded] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+
+  useLayoutEffect(() => {
+    const node = textRef.current;
+    if (!node) return undefined;
+    if (expanded) return undefined;
+    const measure = () => setHasMore(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [expanded, text]);
+
+  return (
+    <div className="mt-0.5">
+      <p
+        ref={textRef}
+        className={`break-words text-[12.5px] leading-snug text-[#5F6B63] ${expanded ? "" : "line-clamp-2"}`}
+      >
+        {text}
+      </p>
+      {hasMore && (
+        <button
+          type="button"
+          data-testid={`update-expand-${id}`}
+          onClick={() => setExpanded((value) => !value)}
+          className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0E4E31] hover:underline"
+        >
+          {expanded ? "Lebih sedikit" : "Selengkapnya"}
+          {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function UpdateModal({ onNavigate, forceOpen = false, onClose, user, role }) {
   const [open, setOpen] = useState(forceOpen);
@@ -165,13 +205,11 @@ export default function UpdateModal({ onNavigate, forceOpen = false, onClose, us
                   {formatChangelogDateShort(u.date)}
                 </span>
               </div>
-              <p className="mt-1.5 truncate text-[13.5px] font-semibold text-[#14201A]">
+              <p className="mt-1.5 break-words text-[13.5px] font-semibold leading-snug text-[#14201A]">
                 {u.title}
               </p>
               {teks && (
-                <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-[#5F6B63]">
-                  {teks}
-                </p>
+                <ExpandableDescription id={u.id} text={teks} />
               )}
               {u.tujuan && (
                 <button

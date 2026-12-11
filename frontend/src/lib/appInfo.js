@@ -17,7 +17,7 @@ export const APP_INFO = {
     "laporan per peserta — ringkas, ramah lansia, dan bisa dipakai dari HP.",
 };
 
-export const CHANGELOG = [
+const CHANGELOG_SOURCE = [
   {
     id: "2026-12-11-bulk-data-peserta",
     date: "2026-12-11",
@@ -871,6 +871,86 @@ export const CHANGELOG = [
     ],
   },
 ];
+
+const CHANGELOG_SUMMARY = {
+  "2026-12-11-bulk-data-peserta": ["Bulk data peserta lebih ringkas", "Tambah banyak peserta lewat tabel sederhana. Bisa tempel data dari Excel."],
+  "2026-12-11-simpan-manual-musyawarah": ["Musyawarah: simpan lewat tombol", "Catatan kini disimpan lewat tombol Simpan, bukan otomatis saat mengetik."],
+  "2026-12-11-tutorial-video-peserta": ["Tutorial video untuk peserta", "Peserta dapat membuka video panduan yang memang ditujukan untuk mereka."],
+  "2026-12-11-modal-pindah-peran": ["Pindah peran lebih mudah dipilih", "Pilihan peran tampil di jendela, lengkap dengan tanda peran yang aktif."],
+  "2026-12-04-saran-nama-tidak-error": ["Saran nama kegiatan tampil normal", "Daftar saran nama kini tampil tanpa error saat langkah Dasar."],
+  "2026-12-03-hapus-kegiatan-dialog": ["Hapus kegiatan lebih aman", "Hapus kegiatan memakai dialog konfirmasi, bukan kotak bawaan browser."],
+  "2026-12-03-kalender-terpadu": ["Kalender kegiatan lebih ringkas", "Kalender bulanan kini tampil tanpa daftar kegiatan di bawahnya."],
+  "2026-12-03-pilihan-dan-absen-cepat": ["Tambah kegiatan lebih sederhana", "Tambah kegiatan dan Absen cepat kini memakai pilihan yang lebih ringkas."],
+  "2026-12-03-wizard-rapi-saran-nama": ["Wizard kegiatan lebih rapi", "Form wizard lebih ringkas, dengan saran nama, jadwal sesi, dan pengaturan lanjutan."],
+  "2026-12-03-tinjau-tidak-menyimpan-otomatis": ["Simpan kegiatan lewat tombol", "Kegiatan hanya tersimpan setelah tombol Simpan ditekan."],
+  "2026-12-02-absen-satu-kali-sesi": ["Absen satu kali per kegiatan", "Peserta tercatat di satu sesi; Alpha diberikan setelah sesi terakhir."],
+  "2026-12-02-kalender-terpadu": ["Kalender di Daftar Kegiatan", "Pilih tanggal di kalender untuk melihat kegiatan hari itu."],
+  "2026-12-02-regu-undian-tab-pesan-anonim": ["Regu, undian, dan pesan anonim", "Atur regu dan nomor undian; nama pengirim kesan dapat disembunyikan."],
+  "2026-12-02-wizard-kegiatan": ["Wizard kegiatan dan fitur tambahan", "Form kegiatan punya empat langkah dan pilihan regu, undian, serta kesan."],
+  "2026-12-02-pendaftaran-jenis-kelamin-grup": ["Pendaftaran: gender dan grup", "Form meminta jenis kelamin; grup putra dan putri diacak terpisah."],
+  "2026-12-02-rapi-hp": ["Aksi kegiatan lebih rapi di HP", "Aksi kegiatan, modal, dan Absen Manual kini lebih ringkas di HP."],
+  "2026-12-02-bar-aksi-melayang": ["Bar aksi di HP", "Bar aksi HP menyediakan cari, filter, tambah, halaman, bagikan, dan aksi."],
+  "2026-12-02-petugas-presensi": ["Atur petugas presensi lebih mudah", "Cari petugas, tugaskan dengan ketukan, dan cabut tugas dari menu kegiatan."],
+  "2026-12-02-cadangan-pendaftaran": ["Unduh cadangan pendaftaran pulih", "Unduhan cadangan data pendaftaran kembali berfungsi."],
+  "2026-11-29-tips-dan-sidebar-peserta": ["Tips dan sidebar peserta lebih rapi", "Tips menu lebih mudah dibaca; sidebar peserta dikelompokkan."],
+  "2026-11-29-kegiatan-dari-pendaftaran": ["Kegiatan hanya berisi yang ikut", "Kegiatan dari pendaftaran hanya memuat orang yang memilih ikut."],
+  "2026-11-29-tips-pasang-aplikasi": ["Tips dan pasang aplikasi", "Tips berganti sesuai peran; aplikasi bisa dipasang dari HP."],
+  "2026-11-29-tampilan-peserta-laptop": ["Tampilan peserta di laptop", "Area peserta memakai sidebar di laptop; tampilan HP tetap."],
+  "2026-11-26-rekap-pendaftaran-lengkap": ["Rekap pendaftaran lebih lengkap", "Rekap mencakup yang tidak ikut; alasan bisa dibuka lewat tautan."],
+  "2026-11-26-penjaga-rapi": ["Penjaga absen lebih rapi", "Absensi dan scan QR dibuka dari kartu kegiatan; kode akses dihapus."],
+  "2026-11-26-penjaga-absen": ["Penjaga absen", "Pengurus menunjuk petugas yang mencatat kehadiran dan izin."],
+  "2026-11-26-pendaftaran-izin": ["Pendaftaran dan izin lebih mudah", "Peserta mendaftar atau mengajukan izin dengan mencari nama."],
+  "2026-11-25-pendaftaran-sederhana": ["Pendaftaran lebih fleksibel", "Satu daftar, rekap WhatsApp, nomor HP opsional, dan formulir tanpa logo."],
+  "2026-11-25-login": ["Login lebih lancar", "Format sandi awal mendukung DDMMYY atau DDMMYYYY; pesan gagal lebih jelas."],
+  "2026-11-23-pendataan-massal": ["Setujui pendataan sekaligus", "Beberapa pengajuan bisa disetujui atau ditolak sekaligus."],
+  "2026-11-23-pendaftaran-kegiatan": ["Pendaftaran jadi kegiatan berabsen", "Pendaftar yang ikut otomatis masuk ke kegiatan berabsen."],
+  "2026-11-23-acak-regu-fix": ["Acak regu tidak error lagi", "Pesan jelas muncul jika peserta kosong atau regu terlalu banyak."],
+  "2026-11-23-acak-regu": ["Acak regu dan nomor undian", "Bagi peserta secara acak ke regu dan beri nomor undian."],
+  "2026-11-23-ganti-password": ["Ganti password saat login pertama", "Password awal wajib diganti agar akun lebih aman."],
+  "2026-11-23-cadangan-data": ["Cadangan data", "Unduh salinan data peserta, kegiatan, absensi, dan pendaftaran."],
+  "2026-11-23-rekap-bulanan-info": ["Rekap bulanan lebih informatif", "Lihat rincian kehadiran, riwayat peserta, dan sembunyikan nama."],
+  "2026-11-23-modal-daftar": ["Pembaruan berbentuk daftar", "Kartu pembaruan menampilkan label, tanggal, dan tombol Coba sekarang."],
+  "2026-11-23-scan-pesan": ["Pesan Scan Presensi lebih jelas", "Alasan penolakan scan, seperti di luar jam kegiatan, kini lebih jelas."],
+  "2026-11-23-kategori-generus": ["Kategori ikut status pernikahan", "Tab Generus/Dewasa mengikuti status pernikahan; jenjang untuk Generus."],
+  "2026-11-23-modal-pembaruan": ["Pembaruan terbaru lebih sederhana", "Modal pembaruan kini lebih sederhana dan punya tombol WhatsApp admin."],
+  "2026-11-23-kalender-lebar": ["Kalender kegiatan lebih lebar", "Pilih tanggal untuk membuka Absensi atau detail sesi kegiatan."],
+  "2026-11-23-dashboard-ringkas": ["Dashboard lebih sederhana", "Dashboard dibuat lebih sederhana dan ringkas."],
+  "2026-11-23-halaman-user": ["Halaman User lebih sederhana", "Daftar nama, filter status, mode Pilih, dan kategori otomatis."],
+  "2026-11-23-perbaikan-notifikasi": ["Notifikasi dan tanggal lahir pulih", "Notifikasi dan maintenance kembali normal; tanggal lahir bisa dipilih."],
+  "2026-11-19-masuk-akun": ["Masuk akun lebih ringkas", "Masuk dengan nomor HP, email, username, atau nama."],
+  "2026-11-18-rekap-rapi": ["Rekap lebih rapi, tautan lebih aman", "Setiap tautan rekap kini menampilkan satu kegiatan."],
+  "2026-11-18-pendataan": ["Pendataan peserta", "Pengurus membuat tautan agar peserta melengkapi datanya sendiri."],
+  "2026-11-18-kartu-kategori": ["Kartu Nama dengan kategori", "Kartu menampilkan kategori peserta dan QR tetap untuk presensi."],
+  "2026-11-18-alamat-baru": ["Alamat baru aplikasi", "Alamat aplikasi kini ekertalangu.vercel.app."],
+  "2026-11-16-kartu-nama": ["Kartu nama diperbarui", "Tombol cetak tetap terlihat saat daftar digulir."],
+  "2026-11-16-presensi-kartu": ["Presensi dengan kartu", "Peserta absen dengan kartu; kamera lebih besar dan hasil lebih jelas."],
+  "2026-11-16-rekap-bulanan": ["Rekap bulanan baru", "Hitungan hanya mencakup kegiatan yang sudah berlangsung."],
+  "2026-11-16-laporan-masuk": ["Laporan masuk", "Laporan kini menampilkan status dan catatan pengurus."],
+  "2026-11-16-peserta": ["Jenjang dan nomor WA wali", "Data peserta kini mencakup jenjang dan nomor WhatsApp wali."],
+  "2026-11-16-menu-hp": ["Menu bawah di HP", "Navigasi HP berisi Beranda, Peserta, Kegiatan, Rekap, dan Lainnya."],
+  "2026-11-16-laporan-peserta": ["Laporan per peserta", "Hitung kegiatan yang berlangsung dan bagikan beberapa tautan sekaligus."],
+  "2026-11-16-kalender": ["Kalender kegiatan lebih lega", "Sel hari lebih besar dan judul kegiatan lebih mudah dibaca."],
+  "2026-11-16-tambah-kegiatan": ["Tambah kegiatan jadi halaman", "Mulai lewat Absen cepat, salin kegiatan, jadwal, atau multi-sesi."],
+  "2026-11-16-ruang-teduh": ["Ruang Teduh baru", "Tampilan lebih sederhana; cerita dapat dikirim tanpa nama."],
+  "2026-11-16-anak-saya": ["Anak saya", "Orang tua melihat kehadiran dan tugas anak dari Beranda."],
+  "2026-11-11-logo": ["Logo baru K1", "Logo K1 tampil di aplikasi, laporan, ikon, dan layar pemasangan."],
+  "2026-11-09-tema": ["Warna dan maintenance baru", "Aplikasi memakai palet warna seragam dan halaman maintenance baru."],
+  "2026-11-09-profil": ["Profil dan WhatsApp lebih ringkas", "Pembaruan punya tombol coba; profil dan pesan WhatsApp diringkas."],
+  "2026-11-09-filter-fab": ["Filter status pindah ke FAB", "Filter status ada di tombol melayang; daftar lebih ringkas."],
+  "2026-11-09-rapi": ["Aksi berpindah ke bottom bar", "Tombol tambah dan navigasi kini tersedia di bar bawah."],
+  "2026-11-09-bottom-bar": ["Bottom action bar di ponsel", "Bar aksi ponsel memuat cari, filter, navigasi, dan tambah data."],
+  "2026-11-09-fab": ["Tombol melayang di User & Kegiatan", "Tombol melayang memuat cari, filter, tambah, dan navigasi halaman."],
+  "2026-11-09-aktivasi": ["QR aktivasi akun di Dashboard", "Peserta mengaktifkan akun dengan QR atau bantuan admin."],
+  "2026-11-09-tentang": ["Tentang aplikasi dan tour", "Tentang Aplikasi memuat identitas; tour panduan tersedia terpisah."],
+  "2026-11-08-user": ["Halaman User lebih rapi", "Daftar user berupa kartu; ketuk nama untuk melihat detail dan aksi."],
+  "2026-11-07-absensi": ["Absensi lebih cepat dan lengkap", "Hadirkan semua peserta sekaligus; izin dan sakit memuat alasan."],
+  "2026-11-06-rekap": ["Rekap dan laporan", "Rekap bisa menyembunyikan peserta; laporan juga dapat dibagikan."],
+};
+
+export const CHANGELOG = CHANGELOG_SOURCE.map((entry) => {
+  const [title, keterangan] = CHANGELOG_SUMMARY[entry.id] || [entry.title, entry.keterangan || entry.items?.[0] || ""];
+  return { ...entry, title, keterangan };
+});
 
 export const LATEST_CHANGELOG = CHANGELOG[0];
 
