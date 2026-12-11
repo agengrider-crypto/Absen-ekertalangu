@@ -74,6 +74,8 @@ export default function UpdateModal({ onNavigate, forceOpen = false, onClose, us
 
   const activeRole = role || (user?.roles || [])[0] || "peserta";
   const rows = useMemo(() => updatesForRole(activeRole).slice(0, MAKS_ENTRI), [activeRole]);
+  const latestDate = rows[0]?.date;
+  const latestCount = latestDate ? rows.filter((entry) => entry.date === latestDate).length : 0;
 
   useEffect(() => {
     if (forceOpen) { setOpen(true); return; }
@@ -96,9 +98,17 @@ export default function UpdateModal({ onNavigate, forceOpen = false, onClose, us
 
   const header = (
     <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5">
-      <h2 className="min-w-0 font-heading text-base font-bold leading-tight text-[#14201A]">
-        Pembaruan terbaru
-      </h2>
+      <div className="flex min-w-0 items-center gap-2">
+        <h2 className="min-w-0 font-heading text-base font-bold leading-tight text-[#14201A]">
+          Pembaruan terbaru
+        </h2>
+        {latestCount > 0 && (
+          <span data-testid="update-latest-count"
+            className="shrink-0 rounded-full bg-[#E3F3EA] px-2 py-0.5 text-[10px] font-bold text-[#0E4E31]">
+            {latestCount} pembaruan
+          </span>
+        )}
+      </div>
       <div className="flex shrink-0 items-center gap-1">
         <a
           href={adminWaLink()}

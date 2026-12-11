@@ -19,6 +19,59 @@ export const APP_INFO = {
 
 export const CHANGELOG = [
   {
+    id: "2026-12-11-bulk-data-peserta",
+    date: "2026-12-11",
+    jenis: "fitur",
+    peran: ["admin", "pengurus"],
+    title: "Bulk data peserta lebih ringkas",
+    keterangan:
+      "Tambah peserta lewat tabel yang lebih sederhana, tempel data dari Excel, dan periksa tanggal lahir serta nomor HP sebelum menyimpan.",
+    items: [
+      "Tabel peserta dimulai dengan tiga baris dan bisa menambah atau menyembunyikan kolom tempat lahir.",
+      "Tempel data dari Excel mengisi beberapa baris sekaligus.",
+      "Tanggal lahir dan nomor HP ditandai jika formatnya tidak sesuai.",
+    ],
+  },
+  {
+    id: "2026-12-11-simpan-manual-musyawarah",
+    date: "2026-12-11",
+    jenis: "fitur",
+    peran: ["admin", "pengurus"],
+    title: "Catatan musyawarah tersimpan saat diminta",
+    keterangan:
+      "Catatan kini disimpan lewat tombol Simpan. Perubahan yang belum disimpan dapat disimpan, dibuang, atau dibatalkan sebelum berpindah.",
+    items: [
+      "Editor memiliki judul, daftar catatan, dan status penyimpanan.",
+      "Ekspor PDF tersedia lewat pilihan rentang tanggal.",
+    ],
+  },
+  {
+    id: "2026-12-11-tutorial-video-peserta",
+    date: "2026-12-11",
+    jenis: "fitur",
+    peran: ["peserta"],
+    title: "Tutorial video tersedia untuk peserta",
+    keterangan:
+      "Peserta dapat membuka video yang memang ditujukan untuk peserta dari menu area peserta.",
+    items: [
+      "Menu tutorial hanya muncul jika ada video untuk peserta.",
+      "Label Baru akan hilang setelah halaman tutorial dibuka.",
+    ],
+  },
+  {
+    id: "2026-12-11-modal-pindah-peran",
+    date: "2026-12-11",
+    jenis: "perbaikan",
+    peran: ["admin", "guru", "pengurus", "peserta"],
+    title: "Pindah peran lebih mudah dipilih",
+    keterangan:
+      "Pilihan peran kini tampil di jendela modal dengan keterangan, penanda peran aktif, dan navigasi yang sesuai dengan akses akun.",
+    items: [
+      "Modal dapat ditutup dengan tombol tutup, Escape, atau klik di luar.",
+      "Peran yang sedang aktif mendapat fokus awal.",
+    ],
+  },
+  {
     id: "2026-12-04-saran-nama-tidak-error",
     date: "2026-12-04",
     jenis: "perbaikan",
