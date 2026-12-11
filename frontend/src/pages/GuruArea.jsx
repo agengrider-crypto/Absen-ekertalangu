@@ -11,6 +11,7 @@ import TipsBar from "@/components/TipsBar";
 import InstallAppButton from "@/components/InstallAppButton";
 import BantuanView from "@/components/BantuanView";
 import DemoBanner from "@/components/DemoBanner";
+import AnnouncementPopupHost from "@/components/AnnouncementPopupHost";
 import ProgramPembelajaran from "@/pages/admin/ProgramPembelajaran";
 import { K1Mark } from "@/components/Logo";
 import GuruBeranda from "./guru/GuruBeranda";
@@ -101,6 +102,9 @@ export default function GuruArea({ user }) {
     setTab(key);
     setMore(false);
   };
+  const navigateAnnouncement = (destination) => {
+    go(destination === "beranda" ? "beranda" : "jadwal");
+  };
 
   const openAbsen = (id) => { setAbsenId(id || null); setTab("absen"); setMore(false); };
 
@@ -119,6 +123,7 @@ export default function GuruArea({ user }) {
 
   return (
     <div className="min-h-screen bg-[#F6F4EE] pb-[calc(8rem_+_env(safe-area-inset-bottom))] lg:pb-0" data-testid="guru-area">
+      <AnnouncementPopupHost user={user} role="guru" onNavigate={navigateAnnouncement} />
       <header className="sticky top-0 z-30 border-b border-[#E7E3D8] bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-2.5">

@@ -11,6 +11,11 @@ import { CONFIRM_DIALOG } from "@/constants/testIds";
 
 const ROLE_LABEL = { admin: "Admin", pengurus: "Pengurus", peserta: "Peserta" };
 const MAX_PINNED = 3;
+const POPUP_DESTINATIONS = [
+  ["beranda", "Beranda"],
+  ["kegiatan", "Kegiatan"],
+  ["pendaftaran-aktif", "Pendaftaran kegiatan"],
+];
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
   "Agustus", "September", "Oktober", "November", "Desember"];
@@ -19,6 +24,10 @@ function tglIndo(ymd) {
   const p = String(ymd || "").slice(0, 10).split("-");
   if (p.length !== 3) return ymd || "-";
   return `${parseInt(p[2], 10)} ${BULAN[parseInt(p[1], 10) - 1]} ${p[0]}`;
+}
+
+function hariIni() {
+  return new Date().toLocaleDateString("sv-SE");
 }
 
 /** Template pengumuman siap pakai berdasarkan kegiatan yang dipilih. */
@@ -96,20 +105,53 @@ function FormModal({ initial, kegiatanOptions, pinnedCount, onClose, onDone }) {
     important: initial?.important || false,
     pinned: initial?.pinned || false,
     pin_roles: initial?.pin_roles || ["peserta"],
+    popup: initial?.popup || false,
+    popup_mulai: initial?.popup_mulai || hariIni(),
+    popup_selesai: initial?.popup_selesai || "",
+    popup_tombol_teks: initial?.popup_tombol_teks || "",
+    popup_tombol_tujuan: initial?.popup_tombol_tujuan || "",
+    popup_untuk: initial?.popup_untuk?.length ? initial.popup_untuk : ["semua"],
   });
   const [saving, setSaving] = useState(false);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const toggleRole = (r) => set("pin_roles", f.pin_roles.includes(r) ? f.pin_roles.filter((x) => x !== r) : [...f.pin_roles, r]);
+  const togglePopupAudience = (r) => {
+    if (r === "semua") {
+      set("popup_untuk", ["semua"]);
+      return;
+    }
+    const roles = f.popup_untuk.filter((x) => x !== "semua");
+    set("popup_untuk", roles.includes(r) ? roles.filter((x) => x !== r) : [...roles, r]);
+  };
+  const popupAudience = f.pinned ? f.pin_roles : f.popup_untuk;
 
   const pinLimitReached = !editing && !initial?.pinned && pinnedCount >= MAX_PINNED;
 
   const submit = async () => {
     if (!f.title.trim()) { toast.error("Judul wajib diisi"); return; }
+    if (f.popup) {
+      if (!f.popup_mulai) { toast.error("Tanggal mulai pop-up wajib diisi."); return; }
+      if (f.popup_selesai && f.popup_selesai < f.popup_mulai) {
+        toast.error("Tanggal selesai tidak boleh sebelum tanggal mulai.");
+        return;
+      }
+      if (!popupAudience.length) { toast.error("Pilih role yang akan menerima pop-up."); return; }
+      if (f.popup_tombol_teks.trim() && !f.popup_tombol_tujuan) {
+        toast.error("Pilih halaman yang dibuka oleh tombol pop-up.");
+        return;
+      }
+    }
     setSaving(true);
     const payload = {
       title: f.title.trim(), body: f.body, kegiatan_id: f.kegiatan_id || null,
       pengajar: f.pengajar || null, important: f.important, pinned: f.pinned,
       pin_roles: f.pinned ? f.pin_roles : [],
+      popup: f.popup,
+      popup_mulai: f.popup ? f.popup_mulai : null,
+      popup_selesai: f.popup && f.popup_selesai ? f.popup_selesai : null,
+      popup_tombol_teks: f.popup ? f.popup_tombol_teks.trim() : "",
+      popup_tombol_tujuan: f.popup && f.popup_tombol_teks.trim() ? f.popup_tombol_tujuan : null,
+      popup_untuk: f.popup ? popupAudience : [],
     };
     try {
       if (editing) await api.patch(`/staff/pengumuman/${initial.id}`, payload);
@@ -123,10 +165,11 @@ function FormModal({ initial, kegiatanOptions, pinnedCount, onClose, onDone }) {
   return (
     <Modal
       onClose={onClose}
-      title={editing ? "Edit Pengumuman" : "Pengumuman Baru"}
+      title={editing ? "Edit pengumuman" : "Pengumuman baru"}
       testid="modal-pengumuman-form"
       maxWidth={640}
       bodyClassName="p-5 space-y-4"
+      maxHeight="90vh"
       footer={(
         <button data-testid="peng-submit" onClick={submit} disabled={saving} className="w-full h-12 rounded-xl bg-[#0B6B52] text-white font-semibold hover:bg-[#0E4E31] disabled:opacity-60 inline-flex items-center justify-center gap-2">
           {saving && <Loader2 className="animate-spin" size={18} />} {editing ? "Simpan Perubahan" : "Terbitkan"}
@@ -170,7 +213,7 @@ function FormModal({ initial, kegiatanOptions, pinnedCount, onClose, onDone }) {
           <Field label="Judul">
             <input data-testid="peng-title" value={f.title} onChange={(e) => set("title", e.target.value)} className="w-full h-11 px-3.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F]" />
           </Field>
-          <Field label="Isi Pengumuman">
+          <Field label="Isi pengumuman">
             <textarea data-testid="peng-body" value={f.body} onChange={(e) => set("body", e.target.value)} rows={9} className="w-full px-3.5 py-2.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] resize-none leading-relaxed" />
           </Field>
           <Field label="Pengajar">
@@ -201,6 +244,110 @@ function FormModal({ initial, kegiatanOptions, pinnedCount, onClose, onDone }) {
                     {ROLE_LABEL[r]}
                   </button>
                 ))}
+              </div>
+            )}
+          </div>
+          <div className="border border-[#E7E3D8] rounded-xl p-3 space-y-3">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                data-testid="peng-popup"
+                type="checkbox"
+                checked={f.popup}
+                onChange={(e) => set("popup", e.target.checked)}
+                className="h-4 w-4 accent-[#14633F]"
+              />
+              <span className="text-sm text-[#14201A]">Tampilkan juga sebagai pop-up saat membuka aplikasi</span>
+            </label>
+            {f.popup && (
+              <div className="space-y-3 pl-7">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Mulai tampil">
+                    <input
+                      data-testid="peng-popup-mulai"
+                      type="date"
+                      value={f.popup_mulai}
+                      onChange={(e) => set("popup_mulai", e.target.value)}
+                      className="h-10 w-full rounded-lg border border-[#8A948D] px-3 text-sm outline-none focus:border-[#14633F]"
+                    />
+                  </Field>
+                  <Field label="Selesai tampil (opsional)">
+                    <input
+                      data-testid="peng-popup-selesai"
+                      type="date"
+                      value={f.popup_selesai}
+                      onChange={(e) => set("popup_selesai", e.target.value)}
+                      className="h-10 w-full rounded-lg border border-[#8A948D] px-3 text-sm outline-none focus:border-[#14633F]"
+                    />
+                  </Field>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Teks tombol (opsional)">
+                    <input
+                      data-testid="peng-popup-button-text"
+                      value={f.popup_tombol_teks}
+                      onChange={(e) => set("popup_tombol_teks", e.target.value)}
+                      placeholder="Misalnya, Lihat kegiatan"
+                      className="h-10 w-full rounded-lg border border-[#8A948D] px-3 text-sm outline-none focus:border-[#14633F]"
+                    />
+                  </Field>
+                  <Field label="Tombol membuka">
+                    <select
+                      data-testid="peng-popup-destination"
+                      value={f.popup_tombol_tujuan}
+                      onChange={(e) => set("popup_tombol_tujuan", e.target.value)}
+                      className="h-10 w-full rounded-lg border border-[#8A948D] bg-white px-3 text-sm outline-none focus:border-[#14633F]"
+                    >
+                      <option value="">Pilih halaman</option>
+                      {POPUP_DESTINATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </Field>
+                </div>
+                <Field label="Tampil untuk">
+                  {f.pinned ? (
+                    <p className="text-xs leading-relaxed text-[#5F6B63]">
+                      Mengikuti role yang dipilih pada “Pin ke dashboard role”.
+                      {popupAudience.length === 0 && <span className="block text-[#A32A2A]">Pilih minimal satu role di atas.</span>}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {["semua", "peserta", "pengurus"].map((r) => (
+                        <button
+                          key={r}
+                          data-testid={`peng-popup-role-${r}`}
+                          type="button"
+                          aria-pressed={popupAudience.includes(r)}
+                          onClick={() => togglePopupAudience(r)}
+                          className={`h-8 rounded-lg border px-3 text-xs font-semibold ${
+                            popupAudience.includes(r)
+                              ? "border-[#14633F] bg-[#14633F] text-white"
+                              : "border-[#E7E3D8] bg-white text-[#5F6B63]"
+                          }`}
+                        >
+                          {r === "semua" ? "Semua" : ROLE_LABEL[r]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Field>
+                <div className="hidden overflow-hidden rounded-xl border border-[#D1E8D9] bg-white sm:block" data-testid="peng-popup-preview">
+                  <div className="flex items-center gap-2 bg-[#0B6B52] px-3 py-2 text-xs font-semibold text-white">
+                    <Megaphone size={14} /> Pratinjau pop-up
+                  </div>
+                  <div className="p-3">
+                    <div className={`text-[10px] font-bold uppercase tracking-wide ${f.important ? "text-[#A32A2A]" : "text-[#0E4E31]"}`}>
+                      {f.important ? "Penting" : "Pengumuman"}
+                    </div>
+                    <div className="mt-1 truncate text-sm font-bold text-[#14201A]">{f.title || "Judul pengumuman"}</div>
+                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs leading-relaxed text-[#5F6B63]">
+                      {f.body || "Isi pengumuman akan tampil di sini."}
+                    </p>
+                    {f.popup_tombol_teks.trim() && (
+                      <span className="mt-2 inline-flex rounded-lg bg-[#14633F] px-2.5 py-1.5 text-[11px] font-semibold text-white">
+                        {f.popup_tombol_teks}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>

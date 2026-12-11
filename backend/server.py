@@ -5521,7 +5521,13 @@ class PengumumanInput(BaseModel):
     pengajar: Optional[str] = None
     important: bool = False
     pinned: bool = False
-    pin_roles: List[str] = []
+    pin_roles: List[str] = Field(default_factory=list)
+    popup: bool = False
+    popup_mulai: Optional[str] = None
+    popup_selesai: Optional[str] = None
+    popup_tombol_teks: Optional[str] = None
+    popup_tombol_tujuan: Optional[str] = None
+    popup_untuk: List[str] = Field(default_factory=list)
 
 
 class PengumumanUpdate(BaseModel):
@@ -5532,6 +5538,32 @@ class PengumumanUpdate(BaseModel):
     important: Optional[bool] = None
     pinned: Optional[bool] = None
     pin_roles: Optional[List[str]] = None
+    popup: Optional[bool] = None
+    popup_mulai: Optional[str] = None
+    popup_selesai: Optional[str] = None
+    popup_tombol_teks: Optional[str] = None
+    popup_tombol_tujuan: Optional[str] = None
+    popup_untuk: Optional[List[str]] = None
+
+
+POPUP_DESTINATIONS = {"beranda", "kegiatan", "pendaftaran-aktif"}
+
+
+def _validate_popup_window(start: Optional[str], end: Optional[str]) -> None:
+    if not start:
+        raise HTTPException(status_code=400, detail="Tanggal mulai pop-up wajib diisi")
+    try:
+        start_date = datetime.strptime(start, "%Y-%m-%d").date()
+        end_date = datetime.strptime(end, "%Y-%m-%d").date() if end else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Tanggal pop-up tidak valid")
+    if end_date and end_date < start_date:
+        raise HTTPException(status_code=400, detail="Tanggal selesai tidak boleh sebelum tanggal mulai")
+
+
+def _popup_roles(value: Optional[List[str]]) -> List[str]:
+    roles = [role for role in (value or []) if role == "semua" or role in VALID_ROLES]
+    return ["semua"] if "semua" in roles else list(dict.fromkeys(roles))
 
 
 def serialize_pengumuman(p: dict) -> dict:
@@ -5539,6 +5571,11 @@ def serialize_pengumuman(p: dict) -> dict:
             "kegiatan_id": p.get("kegiatan_id"), "kegiatan_name": p.get("kegiatan_name"),
             "pengajar": p.get("pengajar"), "important": bool(p.get("important")),
             "pinned": bool(p.get("pinned")), "pin_roles": p.get("pin_roles", []),
+            "popup": bool(p.get("popup")), "popup_mulai": p.get("popup_mulai"),
+            "popup_selesai": p.get("popup_selesai"),
+            "popup_tombol_teks": p.get("popup_tombol_teks", ""),
+            "popup_tombol_tujuan": p.get("popup_tombol_tujuan"),
+            "popup_untuk": p.get("popup_untuk", []),
             "created_by": p.get("created_by_name"), "created_at": p.get("created_at")}
 
 
@@ -5560,6 +5597,15 @@ async def create_pengumuman(body: PengumumanInput, staff: dict = Depends(require
     title = (body.title or "").strip()
     if not title:
         raise HTTPException(status_code=400, detail="Judul wajib diisi")
+    popup_roles = _popup_roles(body.popup_untuk)
+    popup_text = (body.popup_tombol_teks or "").strip()
+    popup_destination = body.popup_tombol_tujuan if body.popup_tombol_tujuan in POPUP_DESTINATIONS else None
+    if body.popup:
+        _validate_popup_window(body.popup_mulai, body.popup_selesai)
+        if not popup_roles:
+            raise HTTPException(status_code=400, detail="Role penerima pop-up wajib dipilih")
+        if popup_text and not popup_destination:
+            raise HTTPException(status_code=400, detail="Tujuan tombol pop-up tidak valid")
     if body.pinned and await _count_pinned() >= MAX_PINNED:
         raise HTTPException(status_code=400, detail=f"Maksimal {MAX_PINNED} pengumuman yang bisa di-pin")
     pin_roles = [r for r in (body.pin_roles or []) if r in VALID_ROLES]
@@ -5571,6 +5617,12 @@ async def create_pengumuman(body: PengumumanInput, staff: dict = Depends(require
            "kegiatan_id": body.kegiatan_id, "kegiatan_name": keg_name,
            "pengajar": body.pengajar, "important": bool(body.important),
            "pinned": bool(body.pinned), "pin_roles": pin_roles if body.pinned else [],
+           "popup": bool(body.popup),
+           "popup_mulai": body.popup_mulai if body.popup else None,
+           "popup_selesai": body.popup_selesai if body.popup else None,
+           "popup_tombol_teks": popup_text if body.popup else "",
+           "popup_tombol_tujuan": popup_destination if body.popup and popup_text else None,
+           "popup_untuk": popup_roles if body.popup else [],
            "created_by_id": str(staff["_id"]), "created_by_name": staff.get("name"),
            "created_at": now_wita().isoformat()}
     await db.pengumumans.insert_one(doc)
@@ -5602,6 +5654,42 @@ async def update_pengumuman(peng_id: str, body: PengumumanUpdate, staff: dict = 
         updates["pin_roles"] = [r for r in body.pin_roles if r in VALID_ROLES]
     if not want_pinned:
         updates["pin_roles"] = []
+    changed = body.model_fields_set
+    popup_fields = {
+        "popup", "popup_mulai", "popup_selesai", "popup_tombol_teks",
+        "popup_tombol_tujuan", "popup_untuk",
+    }
+    if changed & popup_fields:
+        popup_enabled = body.popup if body.popup is not None else bool(p.get("popup"))
+        if popup_enabled:
+            popup_start = body.popup_mulai if "popup_mulai" in changed else p.get("popup_mulai")
+            popup_end = body.popup_selesai if "popup_selesai" in changed else p.get("popup_selesai")
+            popup_text = (body.popup_tombol_teks if "popup_tombol_teks" in changed else p.get("popup_tombol_teks") or "").strip()
+            popup_target = body.popup_tombol_tujuan if "popup_tombol_tujuan" in changed else p.get("popup_tombol_tujuan")
+            popup_target = popup_target if popup_target in POPUP_DESTINATIONS else None
+            popup_roles = _popup_roles(body.popup_untuk if "popup_untuk" in changed else p.get("popup_untuk"))
+            _validate_popup_window(popup_start, popup_end)
+            if not popup_roles:
+                raise HTTPException(status_code=400, detail="Role penerima pop-up wajib dipilih")
+            if popup_text and not popup_target:
+                raise HTTPException(status_code=400, detail="Tujuan tombol pop-up tidak valid")
+            updates.update({
+                "popup": True,
+                "popup_mulai": popup_start,
+                "popup_selesai": popup_end or None,
+                "popup_tombol_teks": popup_text,
+                "popup_tombol_tujuan": popup_target if popup_text else None,
+                "popup_untuk": popup_roles,
+            })
+        else:
+            updates.update({
+                "popup": False,
+                "popup_mulai": None,
+                "popup_selesai": None,
+                "popup_tombol_teks": "",
+                "popup_tombol_tujuan": None,
+                "popup_untuk": [],
+            })
     await db.pengumumans.update_one({"_id": peng_id}, {"$set": updates})
     p = await db.pengumumans.find_one({"_id": peng_id})
     return serialize_pengumuman(p)
@@ -5612,6 +5700,69 @@ async def delete_pengumuman(peng_id: str, staff: dict = Depends(require_staff)):
     res = await db.pengumumans.delete_one({"_id": peng_id})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Pengumuman tidak ditemukan")
+    return {"ok": True}
+
+
+@api_router.get("/me/announcement-popups")
+async def my_announcement_popups(role: str, user: dict = Depends(get_current_user)):
+    user_roles = user.get("roles", [])
+    if role not in user_roles:
+        raise HTTPException(status_code=403, detail="Role aktif tidak dimiliki pengguna")
+    if role not in VALID_ROLES:
+        return []
+
+    docs = await db.pengumumans.find({"popup": True}).sort("created_at", -1).to_list(2000)
+    candidate_ids = [str(p["_id"]) for p in docs]
+    if not candidate_ids:
+        return []
+    user_id = str(user["_id"])
+    seen_keys = [f"{user_id}:{announcement_id}" for announcement_id in candidate_ids]
+    seen_docs = await db.pengumuman_popup_seen.find(
+        {"_id": {"$in": seen_keys}}, {"_id": 1}
+    ).to_list(len(seen_keys))
+    seen = {doc["_id"].split(":", 1)[1] for doc in seen_docs}
+    today = now_wita().date().isoformat()
+
+    visible = []
+    for p in docs:
+        announcement_id = str(p["_id"])
+        if announcement_id in seen:
+            continue
+        audiences = p.get("popup_untuk") or []
+        if "semua" not in audiences and role not in audiences:
+            continue
+        start = p.get("popup_mulai") or today
+        end = p.get("popup_selesai")
+        if start > today or (end and end < today):
+            continue
+        item = serialize_pengumuman(p)
+        if p.get("kegiatan_id"):
+            activity = await db.kegiatans.find_one({"_id": p["kegiatan_id"]})
+            if activity:
+                item.update({
+                    "kegiatan_date": activity.get("date"),
+                    "kegiatan_start_time": activity.get("start_time"),
+                    "kegiatan_end_time": activity.get("end_time"),
+                })
+        visible.append(item)
+    return visible
+
+
+@api_router.post("/me/announcement-popups/{peng_id}/seen")
+async def mark_announcement_popup_seen(peng_id: str, user: dict = Depends(get_current_user)):
+    announcement = await db.pengumumans.find_one({"_id": peng_id, "popup": True}, {"_id": 1})
+    if not announcement:
+        raise HTTPException(status_code=404, detail="Pengumuman pop-up tidak ditemukan")
+    user_id = str(user["_id"])
+    await db.pengumuman_popup_seen.update_one(
+        {"_id": f"{user_id}:{peng_id}"},
+        {"$setOnInsert": {
+            "user_id": user_id,
+            "pengumuman_id": peng_id,
+            "seen_at": now_wita().isoformat(),
+        }},
+        upsert=True,
+    )
     return {"ok": True}
 
 

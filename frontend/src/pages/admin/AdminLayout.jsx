@@ -22,6 +22,7 @@ import PageTrail from "@/components/PageTrail";
 import TipsBar from "@/components/TipsBar";
 import InstallAppButton from "@/components/InstallAppButton";
 import UpdateModal from "@/components/UpdateModal";
+import AnnouncementPopupHost from "@/components/AnnouncementPopupHost";
 import DemoBanner from "@/components/DemoBanner";
 import BantuanView from "@/components/BantuanView";
 import TutorialVideoView from "@/components/TutorialVideoView";
@@ -353,6 +354,7 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
     setActive(key);
     setDrawer(false);
   };
+  const navigateAnnouncement = (destination) => go(destination === "beranda" ? "dashboard" : destination);
 
   /** Rute halaman (mis. "/area/admin/kalender") → kunci menu. */  const goRute = (rute) => {
     const key = String(rute || "").replace(/^\/area\/(admin|pengurus)\/?/, "").replace(/\/+$/, "");
@@ -382,6 +384,7 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
   return (
     <div className="min-h-screen bg-[#F6F4EE]">
       <UpdateModal onNavigate={goRute} user={user} role={role} />
+      <AnnouncementPopupHost user={user} role={role} onNavigate={navigateAnnouncement} />
       {/* Sidebar desktop */}
       <aside className={`hidden lg:flex fixed inset-y-0 left-0 ${collapsed ? "w-[76px]" : "w-[264px]"} bg-white border-r border-[#E7E3D8] flex-col z-30 transition-[width] duration-200`}>
         <SidebarShell

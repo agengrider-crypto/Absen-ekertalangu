@@ -8,6 +8,7 @@ import RoleSwitcher from "@/components/RoleSwitcher";
 import BantuanView from "@/components/BantuanView";
 import TutorialVideoView from "@/components/TutorialVideoView";
 import DemoBanner from "@/components/DemoBanner";
+import AnnouncementPopupHost from "@/components/AnnouncementPopupHost";
 import NotificationBell from "@/components/NotificationBell";
 import PageTrail from "@/components/PageTrail";
 import ProfileMenu from "@/components/ProfileMenu";
@@ -137,6 +138,9 @@ export default function PesertaArea({ user }) {
     if (key === "scan") setScanMode("scan");
     setTab(key);
   };
+  const navigateAnnouncement = (destination) => {
+    gotoTab(destination === "beranda" ? "beranda" : "kegiatan");
+  };
 
   // Menu sidebar desktop: satu sumber dengan bar bawah HP, dikelompokkan
   // menjadi kategori (Utama / Absensi / Lainnya). Kategori tanpa menu hilang.
@@ -202,6 +206,7 @@ export default function PesertaArea({ user }) {
 
   return (
     <div className="min-h-screen bg-[#F6F4EE] pb-[calc(9.5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
+      <AnnouncementPopupHost user={user} role="peserta" onNavigate={navigateAnnouncement} />
       {/* ===== Kerangka layar lebar (lg ke atas): sidebar + header + isi lebar ===== */}
       {layarLebar && (
       <>
