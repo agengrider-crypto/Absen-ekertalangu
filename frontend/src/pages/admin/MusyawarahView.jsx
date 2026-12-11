@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import BarAksiMelayang from "@/components/BarAksiMelayang";
 import ActionModal from "@/components/ActionModal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { CONFIRM_DIALOG } from "@/constants/testIds";
 
 const CATS = [
   { key: "4S", label: "4S" },
@@ -33,6 +35,7 @@ export default function MusyawarahView() {
   const [saveState, setSaveState] = useState("idle"); // idle | saving | saved
   const [shareLink, setShareLink] = useState("");
   const [aksiBarOpen, setAksiBarOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [exFrom, setExFrom] = useState(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-01`; });
   const [exTo, setExTo] = useState(todayYmd());
   const timer = useRef(null);
@@ -85,13 +88,21 @@ export default function MusyawarahView() {
   const onDate = (v) => { setDate(v); autosave(content, v); };
 
   const del = async (id) => {
-    if (!window.confirm("Hapus catatan ini?")) return;
+    setDeleteTarget(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return false;
     try {
-      await api.delete(`/staff/musyawarah/${id}`);
+      await api.delete(`/staff/musyawarah/${deleteTarget}`);
       toast.success("Catatan dihapus");
-      if (id === activeId) { setActiveId(null); setContent(""); }
-      load(true);
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
+      if (deleteTarget === activeId) { setActiveId(null); setContent(""); }
+      await load(true);
+      return true;
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
+    }
   };
 
   const shareWa = async () => {
@@ -238,6 +249,17 @@ export default function MusyawarahView() {
                   {saveState === "saving" && <span className="text-[#5F6B63] inline-flex items-center gap-1"><Loader2 size={13} className="animate-spin" /> Menyimpan…</span>}
                   {saveState === "saved" && <span className="text-[#0E4E31] inline-flex items-center gap-1"><Check size={14} /> Tersimpan otomatis</span>}
                 </div>
+                {deleteTarget && (
+                  <ConfirmDialog
+                    title="Hapus catatan?"
+                    description="Hapus catatan ini?"
+                    confirmLabel="Hapus catatan"
+                    danger
+                    testid={CONFIRM_DIALOG.musyawarahDelete}
+                    onClose={() => setDeleteTarget(null)}
+                    onConfirm={confirmDelete}
+                  />
+                )}
               </div>
               <textarea
                 data-testid="musy-content"

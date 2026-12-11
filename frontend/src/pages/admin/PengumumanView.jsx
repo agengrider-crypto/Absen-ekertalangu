@@ -5,7 +5,9 @@ import {
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import BarAksiMelayang from "@/components/BarAksiMelayang";
+import { CONFIRM_DIALOG } from "@/constants/testIds";
 
 const ROLE_LABEL = { admin: "Admin", pengurus: "Pengurus", peserta: "Peserta" };
 const MAX_PINNED = 3;
@@ -208,6 +210,7 @@ function FormModal({ initial, kegiatanOptions, pinnedCount, onClose, onDone }) {
 
 export default function PengumumanView() {
   const [items, setItems] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [kegiatanOptions, setKegiatanOptions] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [editItem, setEditItem] = useState(null);
@@ -226,9 +229,20 @@ export default function PengumumanView() {
   }, []);
 
   const del = async (id) => {
-    if (!window.confirm("Hapus pengumuman ini?")) return;
-    try { await api.delete(`/staff/pengumuman/${id}`); toast.success("Pengumuman dihapus"); load(); }
-    catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
+    setDeleteTarget(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return false;
+    try {
+      await api.delete(`/staff/pengumuman/${deleteTarget}`);
+      toast.success("Pengumuman dihapus");
+      await load();
+      return true;
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
+    }
   };
 
   const togglePin = async (p) => {
@@ -291,6 +305,17 @@ export default function PengumumanView() {
 
       {showForm && <FormModal kegiatanOptions={kegiatanOptions} pinnedCount={pinnedCount} onClose={() => setShowForm(false)} onDone={() => { setShowForm(false); load(); }} />}
       {editItem && <FormModal initial={editItem} kegiatanOptions={kegiatanOptions} pinnedCount={pinnedCount} onClose={() => setEditItem(null)} onDone={() => { setEditItem(null); load(); }} />}
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Hapus pengumuman?"
+          description="Hapus pengumuman ini?"
+          confirmLabel="Hapus pengumuman"
+          danger
+          testid={CONFIRM_DIALOG.announcementDelete}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={confirmDelete}
+        />
+      )}
     </div>
   );
 }

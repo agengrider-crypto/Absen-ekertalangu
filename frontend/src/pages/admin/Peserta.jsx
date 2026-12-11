@@ -8,10 +8,11 @@ import {
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { api, API, formatApiErrorDetail } from "@/lib/api";
-import { PARTICIPANTS } from "@/constants/testIds";
+import { CONFIRM_DIALOG, PARTICIPANTS } from "@/constants/testIds";
 import { DateField } from "@/components/DateField";
 import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import ListFab, { ListPagination } from "@/components/ListFab";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import useMediaQuery from "@/hooks/useMediaQuery";
@@ -105,6 +106,7 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
   const [pilihMode, setPilihMode] = useState(false);
   const [detailTab, setDetailTab] = useState("profil");
   const [actionsFor, setActionsFor] = useState(null);
+  const [confirmAction, setConfirmAction] = useState(null);
   const [modal, setModal] = useState(null); // "add" | "bulk" | null
   const [bulkJenjang, setBulkJenjang] = useState(false);
   const [page, setPage] = useState(1);
@@ -244,25 +246,22 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
 
   const bulkDelete = async () => {
     const ids = deletableSelected.map((u) => u.id);
-    if (ids.length === 0) return;
-    if (!window.confirm(`Hapus ${ids.length} peserta terpilih? Tindakan ini tidak bisa dibatalkan.`)) return;
+    if (ids.length === 0) return false;
     try {
       const { data } = await api.post("/admin/users/bulk-delete", { ids });
       toast.success(`${data.deleted} peserta dihapus`);
       setSelected(new Set());
-      load();
+      await load();
+      return true;
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
     }
   };
 
   const bulkActivate = async () => {
     const ids = activatableSelected.map((u) => u.id);
-    if (!ids.length) return;
-    const confirmed = window.confirm(
-      `Aktifkan ${ids.length} akun peserta terpilih? Kata sandi sementara memakai tanggal lahir format DDMMYYYY dan wajib diganti saat pertama masuk.`,
-    );
-    if (!confirmed) return;
+    if (!ids.length) return false;
     try {
       const { data } = await api.post("/admin/users/bulk-activate", { ids });
       setSelected(new Set());
@@ -276,10 +275,18 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
       if (!data.activated.length && !data.skipped.length) {
         toast.error("Tidak ada akun yang diproses.");
       }
+      return true;
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
     }
   };
+
+  const requestBulkDelete = () => setConfirmAction({ type: "delete" });
+  const requestBulkActivate = () => setConfirmAction({
+    type: "activate",
+    skippedCount: Math.max(0, selectedParticipants.length - activatableSelected.length),
+  });
 
   return (
     <div>
@@ -397,13 +404,13 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {pilihMode && activatableSelected.length > 0 && (
-          <button data-testid={PARTICIPANTS.bulkActivateButton} onClick={bulkActivate}
+          <button data-testid={PARTICIPANTS.bulkActivateButton} onClick={requestBulkActivate}
             className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31]">
             <CheckCircle2 size={16} /> Aktifkan Terpilih ({activatableSelected.length})
           </button>
         )}
         {pilihMode && deletableSelected.length > 0 && (
-          <button data-testid="button-bulk-delete" onClick={bulkDelete}
+          <button data-testid="button-bulk-delete" onClick={requestBulkDelete}
             className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#A32A2A] text-white font-semibold text-sm hover:bg-[#A32A2A]">
             <Trash2 size={16} /> Hapus Peserta ({deletableSelected.length})
           </button>
@@ -685,6 +692,19 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
           ids={selectedParticipants.map((u) => u.id)}
           onClose={() => setBulkJenjang(false)}
           onDone={() => { setBulkJenjang(false); setSelected(new Set()); load(); }}
+        />
+      )}
+      {confirmAction && (
+        <ConfirmDialog
+          title={confirmAction.type === "delete" ? "Hapus peserta terpilih?" : "Aktifkan akun peserta?"}
+          description={confirmAction.type === "delete"
+            ? `Hapus ${deletableSelected.length} peserta terpilih? Tindakan ini tidak bisa dibatalkan.`
+            : `Aktifkan ${activatableSelected.length} akun peserta terpilih? Kata sandi sementara memakai tanggal lahir format DDMMYYYY dan wajib diganti saat pertama masuk.${confirmAction.skippedCount ? ` ${confirmAction.skippedCount} peserta terpilih tidak bisa diaktifkan dan akan dilewati.` : ""}`}
+          confirmLabel={confirmAction.type === "delete" ? "Hapus peserta" : "Aktifkan akun"}
+          danger={confirmAction.type === "delete"}
+          testid={confirmAction.type === "delete" ? CONFIRM_DIALOG.participantBulkDelete : CONFIRM_DIALOG.participantBulkActivate}
+          onClose={() => setConfirmAction(null)}
+          onConfirm={confirmAction.type === "delete" ? bulkDelete : bulkActivate}
         />
       )}
     </div>

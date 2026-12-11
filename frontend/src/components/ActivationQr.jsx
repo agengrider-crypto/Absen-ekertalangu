@@ -10,8 +10,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
-import { ACTIVATION_QR } from "@/constants/testIds";
+import { ACTIVATION_QR, CONFIRM_DIALOG } from "@/constants/testIds";
 import Modal from "@/components/Modal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 const inp = "w-full h-11 px-3.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white";
 
@@ -87,6 +89,8 @@ export default function ActivationQrModal({ onClose }) {
   const [qr, setQr] = useState(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(false);
+  const zoomPresent = useAnimatedPresence(zoom);
+  const [activationTarget, setActivationTarget] = useState(null);
 
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
@@ -160,10 +164,6 @@ export default function ActivationQrModal({ onClose }) {
   };
 
   const activateExisting = async (row) => {
-    const ok = window.confirm(
-      `Aktifkan akun "${row.name}"? Kata sandi sementara memakai tanggal lahir (DDMMYYYY) dan wajib diganti saat pertama masuk.`,
-    );
-    if (!ok) return;
     setBusyId(row.id);
     try {
       const { data } = await api.post("/admin/users/bulk-activate", { ids: [row.id] });
@@ -173,8 +173,10 @@ export default function ActivationQrModal({ onClose }) {
       } else {
         toast.warning(data.skipped?.[0]?.reason || "Akun tidak dapat diaktifkan.");
       }
+      return true;
     } catch (e) {
       toast.error(errText(e));
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -349,7 +351,7 @@ export default function ActivationQrModal({ onClose }) {
                       <button
                         type="button"
                         data-testid={`${ACTIVATION_QR.activatePrefix}-${r.id}`}
-                        onClick={() => activateExisting(r)}
+                        onClick={() => setActivationTarget(r)}
                         disabled={busyId === r.id}
                         className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-[#14633F] px-3 text-xs font-semibold text-white hover:bg-[#14633F] disabled:opacity-60"
                       >
@@ -428,11 +430,24 @@ export default function ActivationQrModal({ onClose }) {
   return (
     <>
       {content}
+      {activationTarget && (
+        <ConfirmDialog
+          title="Aktifkan akun?"
+          description={`Aktifkan akun "${activationTarget.name}"? Kata sandi sementara memakai tanggal lahir (DDMMYYYY) dan wajib diganti saat pertama masuk.`}
+          confirmLabel="Aktifkan akun"
+          testid={CONFIRM_DIALOG.activationExisting}
+          onClose={() => setActivationTarget(null)}
+          onConfirm={() => activateExisting(activationTarget)}
+        />
+      )}
       {/* Lightbox QR besar */}
-      {zoom && qr?.image && (
+      {zoomPresent && qr?.image && (
         <div
           data-testid={ACTIVATION_QR.zoomModal}
-          className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-black/85 p-4"
+          className={`app-animated-backdrop fixed inset-0 z-[90] flex flex-col items-center justify-center bg-black/85 p-4 ${zoom ? "" : "pointer-events-none"}`}
+          data-state={zoom ? "open" : "closed"}
+          aria-hidden={!zoom}
+          inert={!zoom}
           onClick={() => setZoom(false)}
         >
           <button
@@ -447,7 +462,8 @@ export default function ActivationQrModal({ onClose }) {
           <img
             src={qr.image}
             alt="QR Aktivasi Akun diperbesar"
-            className="max-h-[80vh] w-auto max-w-full rounded-2xl bg-white p-3"
+            data-state={zoom ? "open" : "closed"}
+            className="app-animated-panel max-h-[80vh] w-auto max-w-full rounded-2xl bg-white p-3"
             onClick={(e) => e.stopPropagation()}
           />
           <p className="mt-4 max-w-md break-all text-center text-xs text-white/70">{qr.url}</p>

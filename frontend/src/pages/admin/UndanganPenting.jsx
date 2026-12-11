@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, MailWarning, Search, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
+import { CONFIRM_DIALOG } from "@/constants/testIds";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 export default function UndanganPenting({ kegiatanId }) {
   const [data, setData] = useState(null);
@@ -10,6 +12,7 @@ export default function UndanganPenting({ kegiatanId }) {
   const [message, setMessage] = useState("");
   const [q, setQ] = useState("");
   const [saving, setSaving] = useState(false);
+  const [cancelConfirm, setCancelConfirm] = useState(false);
 
   const load = useCallback(() => {
     api.get(`/staff/kegiatan/${kegiatanId}/undangan`)
@@ -44,13 +47,16 @@ export default function UndanganPenting({ kegiatanId }) {
   };
 
   const cancel = async () => {
-    if (!window.confirm("Batalkan undangan penting kegiatan ini?")) return;
     try {
       await api.delete(`/staff/kegiatan/${kegiatanId}/undangan`);
       toast.success("Undangan penting dibatalkan.");
       setPicked([]); setMessage("");
-      load();
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
+      await load();
+      return true;
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
+    }
   };
 
   if (!data) return <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={28} /></div>;
@@ -138,12 +144,23 @@ export default function UndanganPenting({ kegiatanId }) {
             {saving ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />} Kirim Undangan Penting
           </button>
           {terkirim > 0 && (
-            <button data-testid="undangan-cancel" onClick={cancel}
+            <button data-testid="undangan-cancel" onClick={() => setCancelConfirm(true)}
               className="h-12 rounded-xl border-2 border-[#A32A2A] text-[#A32A2A] font-bold inline-flex items-center justify-center gap-2 hover:bg-[#FBE5E3]">
               <Trash2 size={18} /> Batalkan Undangan
             </button>
           )}
         </div>
+        {cancelConfirm && (
+          <ConfirmDialog
+            title="Batalkan undangan?"
+            description="Batalkan undangan penting kegiatan ini?"
+            confirmLabel="Batalkan undangan"
+            danger
+            testid={CONFIRM_DIALOG.importantInviteCancel}
+            onClose={() => setCancelConfirm(false)}
+            onConfirm={cancel}
+          />
+        )}
       </div>
     </div>
   );

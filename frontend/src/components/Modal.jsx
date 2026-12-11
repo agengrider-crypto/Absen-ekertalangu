@@ -2,7 +2,7 @@
 // Desktop: tengah layar, maks 960px, maks 90vh, sudut 24px.
 // HP (<640px): bottom sheet, lebar penuh, sudut atas membulat, maks 90vh.
 // Header tetap di atas, isi bisa digulir, footer tetap terlihat.
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -33,16 +33,62 @@ export default function Modal({
   overlayClassName = "",
   compactHeader = false,
   fullScreenMobile = false,
+  initialFocusRef,
+  closeRequestRef,
 }) {
   const panelRef = useRef(null);
   const restoreRef = useRef(null);
   const closeRef = useRef(onClose);
+  const closeTimerRef = useRef(null);
+  const closingRef = useRef(false);
+  const wasOpenRef = useRef(open);
+  const [rendered, setRendered] = useState(open);
+  const [visible, setVisible] = useState(open);
   closeRef.current = onClose;
 
-  const close = useCallback(() => closeRef.current?.(), []);
+  const close = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setVisible(false);
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    closeTimerRef.current = setTimeout(() => {
+      wasOpenRef.current = false;
+      setRendered(false);
+      closingRef.current = false;
+      closeRef.current?.();
+    }, reducedMotion ? 80 : 140);
+  }, []);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (open) {
+      clearTimeout(closeTimerRef.current);
+      closingRef.current = false;
+      wasOpenRef.current = true;
+      setRendered(true);
+      setVisible(true);
+      return;
+    }
+    if (!wasOpenRef.current) return;
+    wasOpenRef.current = false;
+    closingRef.current = true;
+    setVisible(false);
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    closeTimerRef.current = setTimeout(() => {
+      setRendered(false);
+      closingRef.current = false;
+    }, reducedMotion ? 80 : 140);
+  }, [open]);
+
+  useEffect(() => {
+    if (!closeRequestRef) return undefined;
+    closeRequestRef.current = close;
+    return () => {
+      if (closeRequestRef.current === close) closeRequestRef.current = null;
+    };
+  }, [close, closeRequestRef]);
+
+  useEffect(() => {
+    if (!open || !visible) return undefined;
     const onKey = (e) => {
       if (e.key === "Escape") { e.stopPropagation(); close(); return; }
       if (e.key !== "Tab") return;
@@ -57,31 +103,35 @@ export default function Modal({
     };
     document.addEventListener("keydown", onKey, true);
 
-    const prevOverflow = document.body.style.overflow;
-    const prevPadding = document.body.style.paddingRight;
-    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
-    document.body.style.overflow = "hidden";
-    if (scrollbar > 0) document.body.style.paddingRight = `${scrollbar}px`;
-
     restoreRef.current = document.activeElement;
-    // Fokus awal HANYA sekali saat dialog dibuka. Jangan bergantung pada
-    // fungsi/prop yang berubah tiap render agar mengetik tidak memindahkan fokus.
     const t = setTimeout(() => {
-      const target = panelRef.current?.querySelector(FOCUSABLE);
+      const target = initialFocusRef?.current || panelRef.current?.querySelector(FOCUSABLE);
       (target || panelRef.current)?.focus?.();
     }, 30);
 
     return () => {
       document.removeEventListener("keydown", onKey, true);
+      clearTimeout(t);
+    };
+  }, [open, visible, close, initialFocusRef]);
+
+  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
+
+  useEffect(() => {
+    if (!rendered) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    const prevPadding = document.body.style.paddingRight;
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = "hidden";
+    if (scrollbar > 0) document.body.style.paddingRight = `${scrollbar}px`;
+    return () => {
       document.body.style.overflow = prevOverflow;
       document.body.style.paddingRight = prevPadding;
-      clearTimeout(t);
       restoreRef.current?.focus?.();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [rendered]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   // Opsi ukuran bernama (tanpa mengubah perilaku jendela yang sudah ada).
   const UKURAN = { kecil: 380, sedang: 480, besar: 720 };
@@ -98,13 +148,18 @@ export default function Modal({
       } ${overlayClassName}`}
       style={{ zIndex }}
       data-testid={`${testid}-overlay`}
+      data-state={visible ? "open" : "closed"}
+      aria-hidden={!visible}
+      inert={!visible}
     >
       <button
         type="button"
         aria-label="Tutup"
         tabIndex={-1}
         onClick={close}
-        className="absolute inset-0 cursor-default"
+        disabled={!visible}
+        data-state={visible ? "open" : "closed"}
+        className="app-animated-backdrop absolute inset-0 cursor-default"
         style={{ backgroundColor: "rgba(17,17,17,0.55)" }}
       />
       <div
@@ -114,7 +169,8 @@ export default function Modal({
         aria-labelledby={title ? `${testid}-title` : undefined}
         tabIndex={-1}
         data-testid={testid}
-        className={`relative flex w-full flex-col overflow-hidden bg-white shadow-[0_24px_64px_-16px_rgba(17,17,17,0.35)] outline-none ${
+        data-state={visible ? "open" : "closed"}
+        className={`app-animated-panel relative flex w-full flex-col overflow-hidden bg-white shadow-[0_24px_64px_-16px_rgba(17,17,17,0.35)] outline-none ${
           fullScreenMobile
             ? "rounded-none sm:rounded-[24px]"
             : tengahHp ? "rounded-[24px]" : "rounded-t-[24px] sm:rounded-[24px]"

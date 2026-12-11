@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2, CalendarPlus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 import { PENDAFTARAN } from "@/constants/testIds";
 import Modal from "@/components/Modal";
 
@@ -80,6 +81,8 @@ export default function PendaftaranFormModal({ onClose, onSaved, jadwalOnly = fa
   const [kotor, setKotor] = useState(false);
   const [tanyaTutup, setTanyaTutup] = useState(false);
   const [tanyaSaklar, setTanyaSaklar] = useState(null);
+  const tanyaTutupPresent = useAnimatedPresence(tanyaTutup);
+  const tanyaSaklarPresent = useAnimatedPresence(Boolean(tanyaSaklar));
 
   const set = (key, value) => {
     setForm((f) => {
@@ -335,9 +338,10 @@ export default function PendaftaranFormModal({ onClose, onSaved, jadwalOnly = fa
         )}
       </form>
 
-      {tanyaSaklar && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-4">
+      {tanyaSaklarPresent && (
+        <div className={`app-animated-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4 ${tanyaSaklar ? "" : "pointer-events-none"}`}
+          data-state={tanyaSaklar ? "open" : "closed"} aria-hidden={!tanyaSaklar} inert={!tanyaSaklar}>
+          <div className="app-animated-panel w-full max-w-sm rounded-2xl bg-white p-4" data-state={tanyaSaklar ? "open" : "closed"}>
             <p className="text-base font-semibold text-[#14201A]">Ubah opsi formulir?</p>
             <p className="mt-1 text-sm text-[#5F6B63]">
               Kegiatan ini sudah punya {item?.total || 0} pendaftar. Perubahan hanya
@@ -362,9 +366,10 @@ export default function PendaftaranFormModal({ onClose, onSaved, jadwalOnly = fa
         </div>
       )}
 
-      {tanyaTutup && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-4">
+      {tanyaTutupPresent && (
+        <div className={`app-animated-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 ${tanyaTutup ? "" : "pointer-events-none"}`}
+          data-state={tanyaTutup ? "open" : "closed"} aria-hidden={!tanyaTutup} inert={!tanyaTutup}>
+          <div className="app-animated-panel w-full max-w-sm rounded-2xl bg-white p-4" data-state={tanyaTutup ? "open" : "closed"}>
             <p className="text-base font-semibold text-[#14201A]">Tutup tanpa menyimpan?</p>
             <p className="mt-1 text-sm text-[#5F6B63]">Isian yang sudah diketik akan hilang.</p>
             <div className="mt-4 flex justify-end gap-2">

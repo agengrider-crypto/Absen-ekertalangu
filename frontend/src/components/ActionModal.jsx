@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import Modal from "@/components/Modal";
 
 /**
@@ -12,10 +13,12 @@ import Modal from "@/components/Modal";
  */
 export default function ActionModal({ title, subtitle, actions = [], onClose, testid = "action-modal", children }) {
   const hasDelete = actions.some((a) => a && a.hapus);
+  const closeRequestRef = useRef(null);
 
   return (
     <Modal
       onClose={onClose}
+      closeRequestRef={closeRequestRef}
       title={title}
       subtitle={subtitle}
       testid={testid}
@@ -27,7 +30,7 @@ export default function ActionModal({ title, subtitle, actions = [], onClose, te
         hasDelete ? (
           <button
             data-testid={`${testid}-cancel`}
-            onClick={onClose}
+            onClick={() => closeRequestRef.current?.()}
             className="h-11 w-full rounded-xl bg-[#F0EEE6] text-sm font-semibold text-[#5F6B63] hover:bg-[#E7E3D8]"
           >
             Batalkan
@@ -46,7 +49,7 @@ export default function ActionModal({ title, subtitle, actions = [], onClose, te
               disabled={a.disabled}
               onClick={() => {
                 const keepOpen = a.onClick?.();
-                if (keepOpen !== false) onClose?.();
+                if (keepOpen !== false) closeRequestRef.current?.();
               }}
               className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 lg:min-h-[46px] lg:py-1 ${
                 a.hapus

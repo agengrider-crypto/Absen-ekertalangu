@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 const CAT_CLS = {
   pertemanan: "bg-[#E3F3EA] text-[#0E4E31]",
@@ -92,6 +93,7 @@ export default function RuangTeduhView() {
   const [drafFilter, setDrafFilter] = useState("semua");
   const [activeId, setActiveId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuPresent = useAnimatedPresence(menuOpen);
   const [confirmHapus, setConfirmHapus] = useState(null); // id | "semua" | null
   const [catatan, setCatatan] = useState("");
   const [saveState, setSaveState] = useState("idle");
@@ -196,11 +198,16 @@ export default function RuangTeduhView() {
             className="flex h-11 w-11 items-center justify-center rounded-xl text-[#5F6B63] hover:bg-[#F0EEE6]">
             <MoreVertical size={18} />
           </button>
-          {menuOpen && (
+          {menuPresent && (
             <>
               <button type="button" aria-label="Tutup menu" tabIndex={-1}
-                onClick={() => setMenuOpen(false)} className="fixed inset-0 z-10 cursor-default" />
-              <div className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-xl border border-[#E7E3D8] bg-white shadow-lg">
+                onClick={() => setMenuOpen(false)} disabled={!menuOpen}
+                data-state={menuOpen ? "open" : "closed"}
+                className="app-animated-backdrop fixed inset-0 z-10 cursor-default" />
+              <div data-state={menuOpen ? "open" : "closed"}
+                aria-hidden={!menuOpen}
+                inert={!menuOpen}
+                className={`app-animated-panel absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-xl border border-[#E7E3D8] bg-white shadow-lg ${menuOpen ? "" : "pointer-events-none"}`}>
                 <button type="button" data-testid="ruangteduh-hapus-semua"
                   onClick={() => { setMenuOpen(false); setConfirmHapus("semua"); }}
                   className="flex w-full items-center gap-2 px-3 py-3 text-left text-sm font-semibold text-[#A32A2A] hover:bg-[#FBE5E3]">

@@ -16,6 +16,7 @@ import { K1Mark } from "@/components/Logo";
 import { SidebarShell } from "@/components/SidebarShell";
 import ProfileMenu from "@/components/ProfileMenu";
 import { ADMIN_SIDEBAR } from "@/constants/testIds";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 import NotificationBell from "@/components/NotificationBell";
 import PageTrail from "@/components/PageTrail";
 import TipsBar from "@/components/TipsBar";
@@ -303,6 +304,7 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
     () => alamatLamaKalender || new URLSearchParams(location.search).get("tab") === "kalender",
   );
   const [drawer, setDrawer] = useState(false);
+  const drawerPresent = useAnimatedPresence(drawer);
   const [collapsed, setCollapsed] = useState(false);
   const [addPesertaRequest, setAddPesertaRequest] = useState(0);
   const [addKegiatanRequest, setAddKegiatanRequest] = useState(0);
@@ -393,14 +395,16 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
       </aside>
 
       {/* Drawer mobile */}
-      {drawer && (
-        <div className="lg:hidden fixed inset-0 z-50 flex items-end" data-testid="admin-mobile-menu-overlay">
+      {drawerPresent && (
+        <div className={`lg:hidden fixed inset-0 z-50 flex items-end ${drawer ? "" : "pointer-events-none"}`} data-testid="admin-mobile-menu-overlay" data-state={drawer ? "open" : "closed"} aria-hidden={!drawer} inert={!drawer}>
           <button
             type="button"
             data-testid={ADMIN_SIDEBAR.overlayBackdrop}
             aria-label="Tutup menu"
+            disabled={!drawer}
             onClick={() => setDrawer(false)}
-            className="absolute inset-0 bg-[rgba(20,32,26,0.5)] backdrop-blur-[2px]"
+            data-state={drawer ? "open" : "closed"}
+            className="app-animated-backdrop absolute inset-0 bg-[rgba(20,32,26,0.5)] backdrop-blur-[2px]"
           />
           <aside
             id="admin-mobile-menu"
@@ -408,7 +412,8 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
             aria-modal="true"
             aria-label="Semua Menu"
             aria-labelledby="admin-mobile-menu-title"
-            className="relative flex h-[86dvh] max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl"
+            data-state={drawer ? "open" : "closed"}
+            className="app-animated-panel relative flex h-[86dvh] max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl"
           >
             <SidebarShell
               active={active} onNav={go} onLogout={doLogout} menu={menuMobile}

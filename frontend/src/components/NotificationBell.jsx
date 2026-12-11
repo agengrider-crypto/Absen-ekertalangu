@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
 import { api } from "@/lib/api";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 // Jeda bertahap setelah gagal: 30s → 60s → 120s → 300s, berhenti setelah 5 kali.
 const RETRY_DELAYS = [30000, 60000, 120000, 300000];
@@ -15,6 +16,7 @@ export default function NotificationBell({ onNavigate }) {
   const [items, setItems] = useState([]);
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
+  const panelPresent = useAnimatedPresence(open);
   const [failed, setFailed] = useState(false);
   const timerRef = useRef(null);
   const failRef = useRef(0);
@@ -103,12 +105,15 @@ export default function NotificationBell({ onNavigate }) {
         )}
       </button>
 
-      {open && (
+      {panelPresent && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className={`app-animated-backdrop fixed inset-0 z-40 ${open ? "" : "pointer-events-none"}`} data-state={open ? "open" : "closed"} aria-hidden={!open} inert={!open} onClick={() => setOpen(false)} />
           <div
             data-testid="notif-panel"
-            className="absolute right-0 mt-2 w-[min(88vw,320px)] z-50 bg-white rounded-2xl border border-[#E7E3D8] shadow-2xl overflow-hidden"
+            data-state={open ? "open" : "closed"}
+            aria-hidden={!open}
+            inert={!open}
+            className={`app-animated-panel absolute right-0 mt-2 w-[min(88vw,320px)] z-50 bg-white rounded-2xl border border-[#E7E3D8] shadow-2xl overflow-hidden ${open ? "" : "pointer-events-none"}`}
           >
             <div className="px-4 py-2.5 border-b border-[#E7E3D8] flex items-center justify-between">
               <div className="font-heading font-bold text-[#0E4E31] text-sm">Notifikasi</div>

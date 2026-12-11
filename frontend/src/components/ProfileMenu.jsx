@@ -9,6 +9,7 @@ import UpdateModal, { hasUnreadUpdate } from "@/components/UpdateModal";
 import AboutApp, { hasUnseenTour } from "@/components/AboutApp";
 import GuidedTour from "@/components/GuidedTour";
 import { roleLabel, getActiveRole, setActiveRole, visibleRoles } from "@/lib/roles";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 const ROLE_ICON = { admin: Shield, pengurus: Users, guru: GraduationCap, peserta: UserCheck };
 const ROLE_DESC = {
@@ -32,6 +33,7 @@ export default function ProfileMenu({ role }) {
   const [openMenu, setOpenMenu] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showSwitch, setShowSwitch] = useState(false);
+  const switchPresent = useAnimatedPresence(showSwitch);
   const [showUpdates, setShowUpdates] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
@@ -111,11 +113,14 @@ export default function ProfileMenu({ role }) {
           )}
         </button>
 
-        {showSwitch && (
+        {switchPresent && (
           <div
             role="menu"
             data-testid="role-switch-popover"
-            className="absolute right-0 top-[calc(100%+8px)] z-40 w-64 overflow-hidden rounded-2xl border border-[#E7E3D8] bg-white p-1.5 shadow-xl"
+            data-state={showSwitch ? "open" : "closed"}
+            aria-hidden={!showSwitch}
+            inert={!showSwitch}
+            className={`app-animated-panel absolute right-0 top-[calc(100%+8px)] z-40 w-64 overflow-hidden rounded-2xl border border-[#E7E3D8] bg-white p-1.5 shadow-xl ${showSwitch ? "" : "pointer-events-none"}`}
           >
             <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">
               Pindah ke

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
 import { peranDari } from "@/lib/tutorialHalaman";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 const ROLE_LABEL = { admin: "Administrator", guru: "Guru / Pengajar", pengurus: "Pengurus", peserta: "Peserta" };
 const ROLE_ICON = { admin: ShieldCheck, guru: GraduationCap, pengurus: Users, peserta: UserCheck };
@@ -240,6 +241,7 @@ export default function TutorialVideoView({ role = "admin" }) {
   const [canManage, setCanManage] = useState(false);
   const [pick, setPick] = useState(isAdmin ? "semua" : role);
   const [playing, setPlaying] = useState(null);
+  const playerPresent = useAnimatedPresence(Boolean(playing));
   const [form, setForm] = useState(null); // null | {} | item
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -451,9 +453,10 @@ export default function TutorialVideoView({ role = "admin" }) {
         </Modal>
       )}
 
-      {playing && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(17,17,17,0.7)] p-4" data-testid="tutorial-player">
-          <div className="w-full max-w-3xl overflow-hidden rounded-2xl bg-black shadow-2xl">
+      {playerPresent && (
+        <div className={`app-animated-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(17,17,17,0.7)] p-4 ${playing ? "" : "pointer-events-none"}`}
+          data-testid="tutorial-player" data-state={playing ? "open" : "closed"} aria-hidden={!playing} inert={!playing}>
+          <div className="app-animated-panel w-full max-w-3xl overflow-hidden rounded-2xl bg-black shadow-2xl" data-state={playing ? "open" : "closed"}>
             <div className="flex items-center justify-between gap-2 bg-[#14201A] px-3 py-2">
               <span className="min-w-0 truncate text-sm font-semibold text-white">{playing.judul}</span>
               <button type="button" data-testid="tutorial-player-close" onClick={() => setPlaying(null)}

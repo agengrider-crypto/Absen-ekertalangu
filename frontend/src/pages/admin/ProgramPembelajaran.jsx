@@ -6,6 +6,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, EPPG_URL, formatApiErrorDetail } from "@/lib/api";
+import { CONFIRM_DIALOG } from "@/constants/testIds";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 const fld = "w-full h-11 px-3.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white";
 
@@ -71,6 +73,7 @@ export default function ProgramPembelajaran() {
   const [pick, setPick] = useState("paud");
   const [detail, setDetail] = useState(null);
   const [pengajar, setPengajar] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const loadList = useCallback(() => {
     api.get("/program/jenjang").then(({ data }) => { setList(data.items || []); setHari(data.hari || []); })
@@ -99,9 +102,15 @@ export default function ProgramPembelajaran() {
   const canEdit = detail?.can_edit;
 
   const delJadwal = async (id) => {
-    if (!window.confirm("Hapus jadwal ini?")) return;
-    try { await api.delete(`/program/jadwal/${id}`); toast.success("Jadwal dihapus."); loadDetail(); loadList(); }
-    catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
+    try {
+      await api.delete(`/program/jadwal/${id}`);
+      toast.success("Jadwal dihapus.");
+      await Promise.all([loadDetail(), loadList()]);
+      return true;
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
+    }
   };
 
   if (list === null) {
@@ -196,7 +205,7 @@ export default function ProgramPembelajaran() {
                       </div>
                     </div>
                     {canEdit && (
-                      <button data-testid={`program-jadwal-delete-${j.id}`} onClick={() => delJadwal(j.id)}
+                      <button data-testid={`program-jadwal-delete-${j.id}`} onClick={() => setDeleteTarget(j)}
                         className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-[#FBE5E3] bg-white text-[#A32A2A] hover:bg-[#FBE5E3]">
                         <Trash2 size={15} />
                       </button>
@@ -213,6 +222,17 @@ export default function ProgramPembelajaran() {
           </div>
         )}
       </div>
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Hapus jadwal?"
+          description="Hapus jadwal ini?"
+          confirmLabel="Hapus jadwal"
+          danger
+          testid={CONFIRM_DIALOG.programScheduleDelete}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={() => delJadwal(deleteTarget.id)}
+        />
+      )}
     </div>
   );
 }

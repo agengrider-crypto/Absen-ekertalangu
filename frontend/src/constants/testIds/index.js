@@ -25,3 +25,4 @@ export * from './activationQr';
 export * from './fab';
 export * from './pendaftaran';
 export * from './presensi';
+export * from './confirmDialog';

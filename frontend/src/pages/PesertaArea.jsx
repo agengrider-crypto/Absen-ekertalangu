@@ -13,6 +13,7 @@ import { SidebarShell } from "@/components/SidebarShell";
 import TipsBar from "@/components/TipsBar";
 import InstallAppButton from "@/components/InstallAppButton";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 import UndanganSaya from "./peserta/UndanganSaya";
 import { K1Mark } from "@/components/Logo";
 
@@ -51,6 +52,7 @@ export default function PesertaArea({ user }) {
   const [updates, setUpdates] = useState([]);
   const [unread, setUnread] = useState(0);
   const [panel, setPanel] = useState(false);
+  const panelPresent = useAnimatedPresence(panel);
   const [switcher, setSwitcher] = useState(false);
   const [penjaga, setPenjaga] = useState(false);
   const [params] = useSearchParams();
@@ -242,11 +244,11 @@ export default function PesertaArea({ user }) {
       </header>
 
       {/* FASE 12 — panel notifikasi peserta */}
-      {panel && (
+      {panelPresent && (
         <>
-          <div className="fixed inset-0 z-30" onClick={() => setPanel(false)} />
+          <div className={`app-animated-backdrop fixed inset-0 z-30 ${panel ? "" : "pointer-events-none"}`} data-state={panel ? "open" : "closed"} aria-hidden={!panel} inert={!panel} onClick={() => setPanel(false)} />
           <div className="sticky top-14 z-40 max-w-lg mx-auto px-4">
-            <div className="mt-2 bg-white rounded-2xl border border-[#E7E3D8] shadow-xl overflow-hidden" data-testid="peserta-notif-panel">
+            <div className="app-animated-panel mt-2 bg-white rounded-2xl border border-[#E7E3D8] shadow-xl overflow-hidden" data-testid="peserta-notif-panel" data-state={panel ? "open" : "closed"} aria-hidden={!panel} inert={!panel}>
               <div className="px-4 py-3 border-b border-[#E7E3D8] flex items-center justify-between">
                 <div className="font-heading font-bold text-[#0E4E31] text-sm inline-flex items-center gap-2"><Bell size={15} className="text-[#0E4E31]" /> Notifikasi</div>
                 <button onClick={() => setPanel(false)} data-testid="peserta-notif-close" className="h-8 w-8 flex items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6]"><X size={16} /></button>

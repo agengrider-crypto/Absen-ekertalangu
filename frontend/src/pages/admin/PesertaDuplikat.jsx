@@ -4,12 +4,15 @@ import { CopyCheck, Loader2, Eye, Trash2, CalendarDays, Phone, RefreshCw } from 
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import PesertaDetailModal from "./PesertaDetailModal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { CONFIRM_DIALOG } from "@/constants/testIds";
 import { formatTanggal, genderLabel, statusBadge } from "./adminUtils";
 
 export default function PesertaDuplikat() {
   const [data, setData] = useState(null);
   const [detailId, setDetailId] = useState(null);
   const [kelompok, setKelompok] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const load = () =>
     api.get("/admin/users/duplikat")
@@ -22,12 +25,20 @@ export default function PesertaDuplikat() {
   }, []);
 
   const hapus = async (row) => {
-    if (!window.confirm(`Hapus data "${row.name}" (${row.phone || "tanpa No. HP"})? Tindakan ini tidak bisa dibatalkan.`)) return;
+    setDeleteTarget(row);
+  };
+
+  const confirmHapus = async () => {
+    if (!deleteTarget) return false;
     try {
-      await api.delete(`/admin/users/${row.id}`);
+      await api.delete(`/admin/users/${deleteTarget.id}`);
       toast.success("Data ganda dihapus");
-      load();
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
+      await load();
+      return true;
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
+    }
   };
 
   return (
@@ -126,6 +137,17 @@ export default function PesertaDuplikat() {
           canManageRoles={false}
           onClose={() => setDetailId(null)}
           onChanged={load}
+        />
+      )}
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Hapus data peserta?"
+          description={`Hapus data "${deleteTarget.name}" (${deleteTarget.phone || "tanpa No. HP"})? Tindakan ini tidak bisa dibatalkan.`}
+          confirmLabel="Hapus data"
+          danger
+          testid={CONFIRM_DIALOG.duplicateDelete}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={confirmHapus}
         />
       )}
     </div>

@@ -58,7 +58,9 @@ export default function GuidedTour({ onClose, onFinish, steps = TOUR_STEPS }) {
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState(null);
   const [ready, setReady] = useState(false);
+  const [closing, setClosing] = useState(false);
   const cardRef = useRef(null);
+  const closeTimerRef = useRef(null);
   const [cardSize, setCardSize] = useState({ w: 320, h: 190 });
 
   const step = steps[index];
@@ -98,16 +100,25 @@ export default function GuidedTour({ onClose, onFinish, steps = TOUR_STEPS }) {
     setCardSize({ w: r.width, h: r.height });
   }, [index, rect, ready]);
 
+  const requestClose = useCallback(() => {
+    if (closing) return;
+    setClosing(true);
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    closeTimerRef.current = setTimeout(() => onClose?.(), reducedMotion ? 80 : 140);
+  }, [closing, onClose]);
+
+  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
+
   const finish = useCallback(() => {
     markTourSeen();
     onFinish?.();
-    onClose?.();
-  }, [onFinish, onClose]);
+    requestClose();
+  }, [onFinish, requestClose]);
 
   const skip = useCallback(() => {
     markTourSeen();
-    onClose?.();
-  }, [onClose]);
+    requestClose();
+  }, [requestClose]);
 
   const next = useCallback(() => {
     if (isLast) finish();
@@ -118,13 +129,14 @@ export default function GuidedTour({ onClose, onFinish, steps = TOUR_STEPS }) {
 
   useEffect(() => {
     const onKey = (e) => {
+      if (closing) return;
       if (e.key === "Escape") skip();
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") prev();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [next, prev, skip]);
+  }, [closing, next, prev, skip]);
 
   const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
   const vh = typeof window !== "undefined" ? window.innerHeight : 768;
@@ -147,7 +159,7 @@ export default function GuidedTour({ onClose, onFinish, steps = TOUR_STEPS }) {
   }, [rect, cardSize, vw, vh]);
 
   const content = (
-    <div className="fixed inset-0 z-[95]" data-testid={TOUR.root} role="dialog" aria-modal="true" aria-label="Panduan aplikasi">
+    <div className={`app-animated-backdrop fixed inset-0 z-[95] ${closing ? "pointer-events-none" : ""}`} data-testid={TOUR.root} data-state={closing ? "closed" : "open"} role="dialog" aria-modal="true" aria-label="Panduan aplikasi" aria-hidden={closing} inert={closing}>
       {/* Lapisan gelap dengan lubang highlight */}
       {rect ? (
         <div
@@ -168,7 +180,8 @@ export default function GuidedTour({ onClose, onFinish, steps = TOUR_STEPS }) {
       <div
         ref={cardRef}
         data-testid={TOUR.step}
-        className="absolute rounded-2xl border border-[#E7E3D8] bg-white p-4 shadow-2xl transition-all duration-200"
+        data-state={closing ? "closed" : "open"}
+        className="app-animated-panel absolute rounded-2xl border border-[#E7E3D8] bg-white p-4 shadow-2xl transition-all duration-200"
         style={{ left: cardPos.left, top: cardPos.top, width: cardPos.width }}
       >
         <div className="flex items-start justify-between gap-2">

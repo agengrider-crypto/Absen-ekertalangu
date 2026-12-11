@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 import { tanggalIndonesia } from "@/lib/wa";
 import { PENDAFTARAN } from "@/constants/testIds";
 import { useAuth } from "@/context/AuthContext";
@@ -38,6 +39,9 @@ export default function PendaftaranDetailModal({
   const [ukuran, setUkuran] = useState(null);
   const [pisahJk, setPisahJk] = useState(null);
   const [tanyaAcak, setTanyaAcak] = useState(false);
+  const tanyaAcakPresent = useAnimatedPresence(tanyaAcak);
+  const konfirmasiHapusPresent = useAnimatedPresence(konfirmasiHapus);
+  const konfirmasiTautanPresent = useAnimatedPresence(konfirmasiTautan);
   const [mengacak, setMengacak] = useState(false);
 
   const peserta = useMemo(() => item?.peserta || [], [item]);
@@ -351,9 +355,10 @@ export default function PendaftaranDetailModal({
         </div>
       )}
 
-      {tanyaAcak && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-4">
+      {tanyaAcakPresent && (
+        <div className={`app-animated-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4 ${tanyaAcak ? "" : "pointer-events-none"}`}
+          data-state={tanyaAcak ? "open" : "closed"} aria-hidden={!tanyaAcak} inert={!tanyaAcak}>
+          <div className="app-animated-panel w-full max-w-sm rounded-2xl bg-white p-4" data-state={tanyaAcak ? "open" : "closed"}>
             <p className="text-base font-semibold text-[#14201A]">
               {grup.length ? "Acak ulang grup?" : "Acak grup sekarang?"}
             </p>
@@ -378,9 +383,10 @@ export default function PendaftaranDetailModal({
         </div>
       )}
 
-      {konfirmasiHapus && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-4">
+      {konfirmasiHapusPresent && (
+        <div className={`app-animated-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4 ${konfirmasiHapus ? "" : "pointer-events-none"}`}
+          data-state={konfirmasiHapus ? "open" : "closed"} aria-hidden={!konfirmasiHapus} inert={!konfirmasiHapus}>
+          <div className="app-animated-panel w-full max-w-sm rounded-2xl bg-white p-4" data-state={konfirmasiHapus ? "open" : "closed"}>
             <p className="text-base font-semibold text-[#14201A]">Hapus permanen kegiatan?</p>
             <p className="mt-1 text-sm text-[#5F6B63]">
               Jawaban peserta ikut terhapus dan tidak bisa dikembalikan. Tindakan ini
@@ -401,9 +407,10 @@ export default function PendaftaranDetailModal({
         </div>
       )}
 
-      {konfirmasiTautan && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-4">
+      {konfirmasiTautanPresent && (
+        <div className={`app-animated-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4 ${konfirmasiTautan ? "" : "pointer-events-none"}`}
+          data-state={konfirmasiTautan ? "open" : "closed"} aria-hidden={!konfirmasiTautan} inert={!konfirmasiTautan}>
+          <div className="app-animated-panel w-full max-w-sm rounded-2xl bg-white p-4" data-state={konfirmasiTautan ? "open" : "closed"}>
             <p className="text-base font-semibold text-[#14201A]">Buat ulang tautan?</p>
             <p className="mt-1 text-sm text-[#5F6B63]">Tautan lama tidak berlaku lagi.</p>
             <div className="mt-4 flex justify-end gap-2">

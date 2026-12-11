@@ -21,6 +21,7 @@ import GuruCatatan from "./guru/GuruCatatan";
 import GuruPengumuman from "./guru/GuruPengumuman";
 import PenjagaAbsen from "./peserta/PenjagaAbsen";
 import { api } from "@/lib/api";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 const MENU = [
   { group: null, items: [{ key: "beranda", label: "Beranda", icon: Home }] },
@@ -73,6 +74,7 @@ export default function GuruArea({ user }) {
   const [tab, setTab] = useState("beranda");
   const [absenId, setAbsenId] = useState(null);
   const [more, setMore] = useState(false);
+  const morePresent = useAnimatedPresence(more);
   // Menu "Penjaga absensi" hanya muncul bila akun ini ditunjuk sebagai petugas
   // presensi pada kegiatan yang masih berjalan.
   const [punyaDelegasi, setPunyaDelegasi] = useState(false);
@@ -232,10 +234,10 @@ export default function GuruArea({ user }) {
       />
 
       {/* Sheet "Lainnya" */}
-      {more && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-[rgba(20,32,26,0.5)]" onClick={() => setMore(false)} />
-          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white p-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))]">
+      {morePresent && (
+        <div className={`fixed inset-0 z-50 lg:hidden ${more ? "" : "pointer-events-none"}`} role="dialog" aria-modal="true" data-state={more ? "open" : "closed"} aria-hidden={!more} inert={!more}>
+          <div className="app-animated-backdrop absolute inset-0 bg-[rgba(20,32,26,0.5)]" data-state={more ? "open" : "closed"} onClick={() => setMore(false)} />
+          <div className="app-animated-panel absolute inset-x-0 bottom-0 rounded-t-3xl bg-white p-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))]" data-state={more ? "open" : "closed"}>
             <div className="mb-2 flex items-center justify-between">
               <span className="font-heading font-bold text-[#14201A]">Lainnya</span>
               <button type="button" onClick={() => setMore(false)} aria-label="Tutup"

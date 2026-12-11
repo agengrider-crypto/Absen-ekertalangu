@@ -1,5 +1,5 @@
 // FASE 15 — Halaman "Scan Presensi": daftar kegiatan per tanggal + QR kegiatan & kamera scan QR peserta.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ScanLine, Loader2, Clock, MapPin, User, QrCode, Camera, X,
 } from "lucide-react";
@@ -8,6 +8,7 @@ import { api, formatApiErrorDetail } from "@/lib/api";
 import { ACTIVITIES } from "@/constants/testIds";
 import { tanggalSingkat } from "./kegiatanUtils";
 import { ScanPesertaModal } from "./KegiatanExtras";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 function todayYmd() {
   return new Date().toISOString().slice(0, 10);
@@ -18,6 +19,10 @@ export default function ScanPresensiView() {
   const [data, setData] = useState(null);
   const [scanKegiatan, setScanKegiatan] = useState(null);
   const [qrPreview, setQrPreview] = useState(null);
+  const qrPreviewPresent = useAnimatedPresence(Boolean(qrPreview));
+  const qrPreviewRef = useRef(null);
+  if (qrPreview) qrPreviewRef.current = qrPreview;
+  const qrPreviewContent = qrPreview || qrPreviewRef.current;
 
   const load = useCallback(() => {
     setData(null);
@@ -107,19 +112,23 @@ export default function ScanPresensiView() {
       {scanKegiatan && (
         <ScanPesertaModal kegiatan={scanKegiatan} onClose={() => setScanKegiatan(null)} onChanged={load} />
       )}
-      {qrPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+      {qrPreviewPresent && (
+        <div className={`app-animated-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 ${qrPreview ? "" : "pointer-events-none"}`}
           data-testid={ACTIVITIES.scanQrModal}
+          data-state={qrPreview ? "open" : "closed"}
+          aria-hidden={!qrPreview}
+          inert={!qrPreview}
           onClick={() => setQrPreview(null)}>
-          <div role="dialog" aria-modal="true" aria-label={`QR presensi ${qrPreview.base_name}`}
-            className="relative flex max-h-[92vh] w-full max-w-xl flex-col items-center rounded-2xl bg-white p-4 shadow-2xl sm:p-6"
+          <div role="dialog" aria-modal="true" aria-label={`QR presensi ${qrPreviewContent?.base_name || ""}`}
+            className="app-animated-panel relative flex max-h-[92vh] w-full max-w-xl flex-col items-center rounded-2xl bg-white p-4 shadow-2xl sm:p-6"
+            data-state={qrPreview ? "open" : "closed"}
             onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => setQrPreview(null)} aria-label="Tutup QR"
               className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-xl text-[#5F6B63] hover:bg-[#F0EEE6]">
               <X size={22} />
             </button>
-            <h2 className="mb-3 max-w-[80%] text-center text-lg font-bold text-[#14201A]">{qrPreview.base_name}</h2>
-            <img src={qrPreview.image} alt={`QR presensi ${qrPreview.base_name}`}
+            <h2 className="mb-3 max-w-[80%] text-center text-lg font-bold text-[#14201A]">{qrPreviewContent?.base_name}</h2>
+            <img src={qrPreviewContent?.image} alt={`QR presensi ${qrPreviewContent?.base_name || ""}`}
               className="max-h-[76vh] max-w-full rounded-xl object-contain" />
             <p className="mt-3 text-center text-sm font-medium text-[#5F6B63]">Ketuk di luar QR atau tombol tutup untuk kembali.</p>
           </div>

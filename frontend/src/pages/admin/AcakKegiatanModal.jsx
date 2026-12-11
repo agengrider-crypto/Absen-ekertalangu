@@ -5,6 +5,7 @@ import { Loader2, Shuffle, Hash, Copy, Lock, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
+import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 const inp =
   "h-11 w-full rounded-xl border border-[#8A948D] bg-white px-3 text-sm text-[#14201A] outline-none focus:border-[#14633F]";
@@ -29,6 +30,7 @@ export default function AcakKegiatanModal({ kegiatan, onClose }) {
   const [dikunci, setDikunci] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [tanya, setTanya] = useState(false);
+  const tanyaPresent = useAnimatedPresence(tanya);
   const [cari, setCari] = useState("");
 
   const muat = useCallback(() => {
@@ -241,9 +243,10 @@ export default function AcakKegiatanModal({ kegiatan, onClose }) {
         )}
       </div>
 
-      {tanya && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-4">
+      {tanyaPresent && (
+        <div className={`app-animated-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4 ${tanya ? "" : "pointer-events-none"}`}
+          data-state={tanya ? "open" : "closed"} aria-hidden={!tanya} inert={!tanya}>
+          <div className="app-animated-panel w-full max-w-sm rounded-2xl bg-white p-4" data-state={tanya ? "open" : "closed"}>
             <p className="text-base font-semibold text-[#14201A]">Acak ulang setelah dikunci?</p>
             <p className="mt-1 text-sm text-[#5F6B63]">Hasil sebelumnya akan diganti.</p>
             <div className="mt-4 flex justify-end gap-2">

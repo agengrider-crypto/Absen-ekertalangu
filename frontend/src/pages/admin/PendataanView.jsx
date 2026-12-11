@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
+import { CONFIRM_DIALOG } from "@/constants/testIds";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import { tanggalIndonesia, tautanWhatsApp, nomorTersamar } from "@/lib/wa";
 import Modal from "@/components/Modal";
 import PendataanUlang from "./PendataanUlang";
@@ -196,7 +198,7 @@ export default function PendataanView() {
 
   const putuskanMassal = async (aksi) => {
     const ids = Array.from(dipilihIsian);
-    if (!ids.length) return;
+    if (!ids.length) return false;
     setSibukMassal(true);
     try {
       const { data } = await api.post("/staff/pendataan/isian/massal", { ids, aksi });
@@ -207,10 +209,11 @@ export default function PendataanView() {
         gagal.slice(0, 3).forEach((h) => toast.error(h.alasan || "Gagal diproses."));
       }
       setDipilihIsian(new Set());
-      setTanyaMassal(null);
       await muat();
+      return true;
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
     } finally {
       setSibukMassal(false);
     }
@@ -507,30 +510,17 @@ export default function PendataanView() {
       </section>
 
       {tanyaMassal && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-4">
-            <p className="text-base font-semibold text-[#14201A]">
-              {tanyaMassal === "tolak" ? "Tolak" : "Setujui"} {dipilihIsian.size} pengajuan?
-            </p>
-            <p className="mt-1 text-sm text-[#5F6B63]">
-              {tanyaMassal === "tolak"
-                ? "Pengajuan yang ditolak tidak mengubah data peserta."
-                : "Data peserta langsung diperbarui untuk pengajuan yang disetujui."}
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setTanyaMassal(null)} disabled={sibukMassal}
-                className="min-h-11 rounded-xl border border-[#E7E3D8] bg-white px-4 text-sm font-semibold text-[#14201A]">
-                Batal
-              </button>
-              <button type="button" onClick={() => putuskanMassal(tanyaMassal)} disabled={sibukMassal}
-                className={`min-h-11 rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-60 ${
-                  tanyaMassal === "tolak" ? "bg-[#A32A2A]" : "bg-[#14633F]"
-                }`}>
-                Ya
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={`${tanyaMassal === "tolak" ? "Tolak" : "Setujui"} ${dipilihIsian.size} pengajuan?`}
+          description={tanyaMassal === "tolak"
+            ? "Pengajuan yang ditolak tidak mengubah data peserta."
+            : "Data peserta langsung diperbarui untuk pengajuan yang disetujui."}
+          confirmLabel={tanyaMassal === "tolak" ? "Tolak pengajuan" : "Setujui pengajuan"}
+          danger={tanyaMassal === "tolak"}
+          testid={CONFIRM_DIALOG.pendataanMassal}
+          onClose={() => setTanyaMassal(null)}
+          onConfirm={() => putuskanMassal(tanyaMassal)}
+        />
       )}
 
       {/* (c) Tautan aktif */}      <section className="rounded-2xl border border-[#E7E3D8] bg-white">

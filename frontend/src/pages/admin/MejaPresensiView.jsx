@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MonitorSmartphone, Search, Loader2, CalendarDays, Clock, MapPin,
-  ExternalLink, Copy, Link2Off, CheckCircle2, AlertTriangle,
+  ExternalLink, Copy, Link2Off, CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { PRESENSI } from "@/constants/testIds";
 import { tanggalSingkat, hhmm } from "./kegiatanUtils";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 const DURASI = [
   { key: "selesai", label: "Sampai kegiatan selesai" },
@@ -33,7 +34,6 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
   const [tautan, setTautan] = useState([]);
   const [memuatTautan, setMemuatTautan] = useState(true);
   const [cabutFor, setCabutFor] = useState(null);
-  const [cabutBusy, setCabutBusy] = useState(false);
   const seq = useRef(0);
   const handledInitial = useRef(null);
 
@@ -119,16 +119,16 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
   };
 
   const cabut = async () => {
-    if (!cabutFor) return;
-    setCabutBusy(true);
+    if (!cabutFor) return false;
     try {
       await api.post(`/staff/presensi/tautan/${cabutFor.id}/cabut`);
       setTautan((prev) => prev.filter((t) => t.id !== cabutFor.id));
       toast.success("Tautan presensi dicabut.");
-      setCabutFor(null);
+      return true;
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail));
-    } finally { setCabutBusy(false); }
+      return false;
+    }
   };
 
   const daftar = useMemo(() => hasil || [], [hasil]);
@@ -353,30 +353,15 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
 
       {/* Konfirmasi cabut */}
       {cabutFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" data-testid={PRESENSI.cabutConfirm}>
-          <button type="button" aria-label="Tutup" onClick={() => setCabutFor(null)}
-            className="absolute inset-0 cursor-default bg-[rgba(17,17,17,0.55)]" />
-          <div role="dialog" aria-modal="true" aria-labelledby="cabut-presensi-title"
-            className="relative w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
-            <div className="flex items-center gap-2 text-[#A32A2A]">
-              <AlertTriangle size={20} />
-              <h2 id="cabut-presensi-title" className="font-heading font-bold">Cabut tautan presensi?</h2>
-            </div>
-            <p className="mt-2 text-sm text-[#5F6B63]">
-              Perangkat yang memakai tautan ini langsung tidak bisa mencatat kehadiran lagi.
-            </p>
-            <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setCabutFor(null)}
-                className="h-11 flex-1 rounded-xl border-2 border-[#E7E3D8] bg-white font-semibold text-[#14201A] hover:border-[#14633F]">
-                Batal
-              </button>
-              <button type="button" onClick={cabut} disabled={cabutBusy}
-                className="h-11 flex-1 rounded-xl bg-[#A32A2A] font-semibold text-white hover:bg-[#8C2323] disabled:opacity-60">
-                {cabutBusy ? "Mencabut…" : "Ya, cabut"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title="Cabut tautan presensi?"
+          description="Perangkat yang memakai tautan ini langsung tidak bisa mencatat kehadiran lagi."
+          confirmLabel="Cabut tautan"
+          danger
+          testid={PRESENSI.cabutConfirm}
+          onClose={() => setCabutFor(null)}
+          onConfirm={cabut}
+        />
       )}
     </div>
   );
