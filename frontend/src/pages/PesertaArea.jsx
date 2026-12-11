@@ -1,10 +1,12 @@
-import { useEffect, useState, useMemo, lazy, Suspense } from "react";
+import { useEffect, useState, useMemo, useCallback, lazy, Suspense } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Home, CalendarDays, ScanLine, User, ArrowLeftRight, LogOut, Bell, ClipboardList, Megaphone, X, HeartHandshake, LifeBuoy, MailWarning, MessagesSquare, CheckCircle2 } from "lucide-react";
+import { Home, CalendarDays, ScanLine, User, ArrowLeftRight, LogOut, Bell, ClipboardList, Megaphone, X, HeartHandshake, LifeBuoy, MailWarning, MessagesSquare, CheckCircle2, PlayCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { api } from "@/lib/api";
+import { api, formatApiErrorDetail } from "@/lib/api";
+import { toast } from "sonner";
 import RoleSwitcher from "@/components/RoleSwitcher";
 import BantuanView from "@/components/BantuanView";
+import TutorialVideoView from "@/components/TutorialVideoView";
 import DemoBanner from "@/components/DemoBanner";
 import NotificationBell from "@/components/NotificationBell";
 import PageTrail from "@/components/PageTrail";
@@ -16,6 +18,8 @@ import useMediaQuery from "@/hooks/useMediaQuery";
 import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 import UndanganSaya from "./peserta/UndanganSaya";
 import { K1Mark } from "@/components/Logo";
+import { peranDari } from "@/lib/tutorialHalaman";
+import { hasUnreadTutorials, markTutorialsSeen } from "@/lib/tutorialSeen";
 
 // Tab dimuat saat dibuka (code splitting) agar muat awal ringan.
 const Beranda = lazy(() => import("./peserta/Beranda"));
@@ -43,6 +47,7 @@ const BASE_TABS = [
 ];
 
 const PENJAGA_TAB = { key: "penjaga", label: "Penjaga absensi", icon: ClipboardList };
+const TUTORIAL_TAB = { key: "tutorial-video", label: "Tutorial video", icon: PlayCircle };
 
 export default function PesertaArea({ user }) {
   const navigate = useNavigate();
@@ -51,6 +56,8 @@ export default function PesertaArea({ user }) {
   const [scanMode, setScanMode] = useState("scan"); // scan | qr
   const [updates, setUpdates] = useState([]);
   const [unread, setUnread] = useState(0);
+  const [tutorialVideos, setTutorialVideos] = useState(null);
+  const [tutorialUnread, setTutorialUnread] = useState(false);
   const [panel, setPanel] = useState(false);
   const panelPresent = useAnimatedPresence(panel);
   const [switcher, setSwitcher] = useState(false);
@@ -63,10 +70,13 @@ export default function PesertaArea({ user }) {
 
   // Tab "Penjaga Absen" hanya muncul bila pengurus menunjuk akun ini sebagai
   // penjaga absen pada kegiatan yang masih berjalan.
-  const TABS = useMemo(
-    () => (penjaga ? [...BASE_TABS.slice(0, 4), PENJAGA_TAB, BASE_TABS[4]] : BASE_TABS),
-    [penjaga],
-  );
+  const TABS = useMemo(() => {
+    const tabs = penjaga ? [...BASE_TABS.slice(0, 4), PENJAGA_TAB, BASE_TABS[4]] : [...BASE_TABS];
+    if (tutorialVideos?.length) {
+      tabs.push({ ...TUTORIAL_TAB, badge: tutorialUnread ? "Baru" : null });
+    }
+    return tabs;
+  }, [penjaga, tutorialVideos, tutorialUnread]);
 
   useEffect(() => {
     let alive = true;
@@ -75,6 +85,27 @@ export default function PesertaArea({ user }) {
       .catch(() => { if (alive) setPenjaga(false); });
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    api.get("/tutorial-video")
+      .then(({ data }) => {
+        const videos = (data.items || []).filter((video) => peranDari(video).includes("peserta"));
+        if (!alive) return;
+        setTutorialVideos(videos);
+        setTutorialUnread(hasUnreadTutorials(user?.id, videos));
+      })
+      .catch((error) => {
+        if (alive) toast.error(formatApiErrorDetail(error.response?.data?.detail));
+      });
+    return () => { alive = false; };
+  }, [user?.id]);
+
+  const tutorialsViewed = useCallback((videos) => {
+    markTutorialsSeen(user?.id, videos);
+    setTutorialVideos(videos);
+    setTutorialUnread(false);
+  }, [user?.id]);
 
   // FASE 18 — lonceng notifikasi: semua fitur (kegiatan, pengumuman, undangan penting)
   const loadUpdates = () => api.get("/notifications").then(({ data }) => {
@@ -115,7 +146,7 @@ export default function PesertaArea({ user }) {
     const grup = [
       { group: "utama", label: "Utama", kategori: true, items: ambil(["beranda", "kegiatan"]) },
       { group: "absensi", label: "Absensi", kategori: true, items: ambil(["scan", "penjaga"]) },
-      { group: "lainnya", label: "Lainnya", kategori: true, items: ambil(["curhat", "profil"]) },
+      { group: "lainnya", label: "Lainnya", kategori: true, items: ambil(["curhat", "profil", "tutorial-video"]) },
     ];
     return grup.filter((g) => g.items.length > 0);
   }, [TABS]);
@@ -160,6 +191,9 @@ export default function PesertaArea({ user }) {
       {tab === "curhat" && <RuangTeduh />}
       {tab === "penjaga" && (
         <PenjagaAbsen onBukaTutorial={() => setTab("bantuan")} />
+      )}
+      {tab === "tutorial-video" && (
+        <TutorialVideoView role="peserta" userId={user?.id} onViewed={tutorialsViewed} />
       )}
       {tab === "bantuan" && <BantuanView />}
       {tab === "profil" && <ProfilTab user={user} />}
@@ -330,11 +364,12 @@ export default function PesertaArea({ user }) {
                 key={t.key}
                 data-testid={`bottomnav-${t.key}`}
                 onClick={() => gotoTab(t.key)}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2.5 ${on ? "text-[#0E4E31]" : "text-[#5F6B63]"}`}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 ${on ? "text-[#0E4E31]" : "text-[#5F6B63]"}`}
               >
                 <Icon size={22} strokeWidth={on ? 2.4 : 2} />
                 <span className={`${TABS.length > 5 ? "text-[10px]" : "text-[11px]"} ${on ? "font-semibold" : "font-medium"}`}>{t.label}</span>
                 <span className={`h-1 w-1 rounded-full ${on ? "bg-[#14633F]" : "bg-transparent"}`} />
+                {t.badge && <span className="absolute right-0 top-0 rounded-full bg-[#E3F3EA] px-1 text-[8px] font-bold leading-tight text-[#0E4E31]">{t.badge}</span>}
               </button>
             );
           })}

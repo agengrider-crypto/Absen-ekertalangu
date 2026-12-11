@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
 import { peranDari } from "@/lib/tutorialHalaman";
+import { markTutorialsSeen } from "@/lib/tutorialSeen";
 import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 
 const ROLE_LABEL = { admin: "Administrator", guru: "Guru / Pengajar", pengurus: "Pengurus", peserta: "Peserta" };
@@ -235,7 +236,7 @@ function VideoForm({ initial, onClose, onSaved }) {
   );
 }
 
-export default function TutorialVideoView({ role = "admin" }) {
+export default function TutorialVideoView({ role = "admin", userId, onViewed }) {
   const isAdmin = role === "admin";
   const [items, setItems] = useState(null);
   const [canManage, setCanManage] = useState(false);
@@ -249,9 +250,18 @@ export default function TutorialVideoView({ role = "admin" }) {
   const load = useCallback(() => {
     setItems(null);
     api.get("/tutorial-video")
-      .then(({ data }) => { setItems(data.items || []); setCanManage(Boolean(data.can_manage)); })
+      .then(({ data }) => {
+        const next = data.items || [];
+        setItems(next);
+        setCanManage(Boolean(data.can_manage) && role !== "peserta");
+        if (role === "peserta") {
+          const participantVideos = next.filter((video) => peranDari(video).includes("peserta"));
+          markTutorialsSeen(userId, participantVideos);
+          onViewed?.(participantVideos);
+        }
+      })
       .catch((e) => { setItems([]); toast.error(formatApiErrorDetail(e.response?.data?.detail)); });
-  }, []);
+  }, [onViewed, role, userId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -289,27 +299,31 @@ export default function TutorialVideoView({ role = "admin" }) {
       <div className="rounded-2xl border border-[#E7E3D8] bg-white p-5 sm:p-6">
         <div className="font-heading text-xl font-bold text-[#14201A] sm:text-2xl">Tutorial video</div>
         <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[#5F6B63]">
-          Tonton langkah singkat memakai aplikasi. Pilih peran untuk melihat video yang sesuai.
+          {role === "peserta"
+            ? "Tonton panduan singkat untuk peserta."
+            : "Tonton langkah singkat memakai aplikasi. Pilih peran untuk melihat video yang sesuai."}
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {(isAdmin
+        {role !== "peserta" && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(isAdmin
             ? [["semua", "Semua peran"], ...ROLE_OPTIONS.map((r) => [r, ROLE_LABEL[r]])]
             : [[role, ROLE_LABEL[role] || role]]
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              data-testid={`tutorial-filter-${key}`}
-              onClick={() => setPick(key)}
-              aria-pressed={pick === key}
-              className={`h-10 rounded-xl border-2 px-3.5 text-sm font-semibold transition-colors ${
-                pick === key ? "border-transparent bg-[#14633F] text-white" : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F] hover:text-[#0E4E31]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                data-testid={`tutorial-filter-${key}`}
+                onClick={() => setPick(key)}
+                aria-pressed={pick === key}
+                className={`h-10 rounded-xl border-2 px-3.5 text-sm font-semibold transition-colors ${
+                  pick === key ? "border-transparent bg-[#14633F] text-white" : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F] hover:text-[#0E4E31]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {items === null ? (
