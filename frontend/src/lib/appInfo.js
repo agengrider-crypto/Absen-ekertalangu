@@ -19,6 +19,20 @@ export const APP_INFO = {
 
 const CHANGELOG_SOURCE = [
   {
+    id: "2026-12-12-pop-up-pengumuman",
+    date: "2026-12-12",
+    jenis: "fitur",
+    peran: ["admin", "pengurus", "guru", "peserta"],
+    title: "Pop-up pengumuman dan navigasi",
+    keterangan:
+      "Pop-up pengumuman, pembaruan ringkas, scroll sidebar, dan label tutorial kini lebih baik.",
+    items: [
+      "Pengumuman dapat dijadwalkan sebagai pop-up yang muncul sekali per pengguna.",
+      "Kartu pembaruan dapat diperluas saat keterangannya melebihi dua baris.",
+      "Sidebar desktop memiliki area gulir sendiri; label Baru tutorial di Admin/Pengurus dihapus.",
+    ],
+  },
+  {
     id: "2026-12-11-bulk-data-peserta",
     date: "2026-12-11",
     jenis: "fitur",
@@ -873,6 +887,7 @@ const CHANGELOG_SOURCE = [
 ];
 
 const CHANGELOG_SUMMARY = {
+  "2026-12-12-pop-up-pengumuman": ["Pop-up pengumuman dan navigasi", "Pop-up pengumuman, pembaruan ringkas, scroll sidebar, dan label tutorial kini lebih baik."],
   "2026-12-11-bulk-data-peserta": ["Bulk data peserta lebih ringkas", "Tambah banyak peserta lewat tabel sederhana. Bisa tempel data dari Excel."],
   "2026-12-11-simpan-manual-musyawarah": ["Musyawarah: simpan lewat tombol", "Catatan kini disimpan lewat tombol Simpan, bukan otomatis saat mengetik."],
   "2026-12-11-tutorial-video-peserta": ["Tutorial video untuk peserta", "Peserta dapat membuka video panduan yang memang ditujukan untuk mereka."],
