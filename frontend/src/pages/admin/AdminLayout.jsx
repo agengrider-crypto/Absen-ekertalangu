@@ -102,7 +102,7 @@ const MENU = [
   {
     group: "grup-bantuan", label: "Bantuan", icon: LifeBuoy, roles: ["admin", "pengurus"],
     items: [
-      { key: "tutorial-video", label: "Tutorial video", icon: PlayCircle, roles: ["admin", "pengurus"], badge: "Baru" },
+      { key: "tutorial-video", label: "Tutorial video", icon: PlayCircle, roles: ["admin", "pengurus"] },
       { key: "bantuan", label: "Pusat Bantuan", icon: LifeBuoy, roles: ["admin", "pengurus"] },
     ],
   },
