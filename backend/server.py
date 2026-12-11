@@ -5340,18 +5340,20 @@ def wa_number(phone: Optional[str]) -> Optional[str]:
 class MusyawarahInput(BaseModel):
     category: str
     date: Optional[str] = None
+    title: Optional[str] = ""
     content: Optional[str] = ""
 
 
 class MusyawarahUpdate(BaseModel):
     date: Optional[str] = None
+    title: Optional[str] = None
     content: Optional[str] = None
 
 
 def serialize_musyawarah(m: dict) -> dict:
     return {"id": m["_id"], "category": m.get("category"),
             "category_label": MUSY_LABEL.get(m.get("category"), "Musyawarah"),
-            "date": m.get("date"),
+            "date": m.get("date"), "title": m.get("title", ""),
             "content": m.get("content", ""), "created_by": m.get("created_by_name"),
             "share_token": m.get("share_token"),
             "created_at": m.get("created_at"), "updated_at": m.get("updated_at")}
@@ -5373,7 +5375,7 @@ async def create_musyawarah(body: MusyawarahInput, staff: dict = Depends(require
     now = now_wita().isoformat()
     doc = {"_id": str(uuid.uuid4()), "category": body.category,
            "date": body.date or now_wita().strftime("%Y-%m-%d"),
-           "content": body.content or "", "created_by_id": str(staff["_id"]),
+           "title": body.title or "", "content": body.content or "", "created_by_id": str(staff["_id"]),
            "created_by_name": staff.get("name"), "created_at": now, "updated_at": now}
     await db.musyawarahs.insert_one(doc)
     return serialize_musyawarah(doc)
@@ -5387,6 +5389,8 @@ async def update_musyawarah(musy_id: str, body: MusyawarahUpdate, staff: dict = 
     updates = {"updated_at": now_wita().isoformat()}
     if body.date is not None:
         updates["date"] = body.date
+    if body.title is not None:
+        updates["title"] = body.title
     if body.content is not None:
         updates["content"] = body.content
     await db.musyawarahs.update_one({"_id": musy_id}, {"$set": updates})
