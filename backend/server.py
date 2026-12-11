@@ -398,6 +398,14 @@ class PesertaUpdate(BaseModel):
     nomor_wa_wali: Optional[str] = None
     pengajar: Optional[bool] = None
 
+class SuspendUserInput(BaseModel):
+    mulai: str
+    selesai: Optional[str] = None
+    alasan: str
+    catatan: Optional[str] = Field(default=None, max_length=500)
+
+NONAKTIF_ALASAN_OPTIONS = ("Kesehatan", "Keluarga", "Pekerjaan/pendidikan", "Lainnya")
+
 class MoveInput(BaseModel):
     kelompok_id: Optional[str] = None
     keterangan: Optional[str] = None
@@ -1696,6 +1704,83 @@ async def admin_user_detail(user_id: str, admin: dict = Depends(require_staff)):
         k = await db.kelompoks.find_one({"_id": user["kelompok_id"]})
         data["kelompok_name"] = k.get("name") if k else None
     return data
+
+@api_router.post("/admin/users/{user_id}/nonaktif")
+async def admin_suspend_user(user_id: str, body: SuspendUserInput, admin: dict = Depends(require_staff)):
+    oid = parse_object_id(user_id)
+    user = await db.users.find_one({"_id": oid})
+    if not user:
+        raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan")
+    if "peserta" not in user.get("roles", []):
+        raise HTTPException(status_code=400, detail="Tindakan ini hanya tersedia untuk peserta")
+    if user.get("status") != "active":
+        raise HTTPException(status_code=409, detail="Peserta tidak sedang aktif")
+    if body.alasan not in NONAKTIF_ALASAN_OPTIONS:
+        raise HTTPException(status_code=400, detail="Pilih alasan nonaktif yang valid")
+
+    try:
+        mulai_date = datetime.strptime(body.mulai, "%Y-%m-%d").date()
+        selesai_date = datetime.strptime(body.selesai, "%Y-%m-%d").date() if body.selesai else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Tanggal nonaktif tidak valid")
+
+    if selesai_date and selesai_date < mulai_date:
+        raise HTTPException(status_code=400, detail="Tanggal selesai tidak boleh sebelum tanggal mulai")
+
+    now = datetime.now(timezone.utc).isoformat()
+    record = {
+        "mulai": body.mulai,
+        "selesai": body.selesai or None,
+        "alasan": body.alasan,
+        "catatan": (body.catatan or "").strip() or None,
+        "dicatat_oleh": str(admin["_id"]),
+        "dicatat_pada": now,
+    }
+    result = await db.users.update_one(
+        {"_id": oid, "status": "active"},
+        {"$set": {"status": "nonaktif"}, "$push": {"riwayat_nonaktif": record}},
+    )
+    if result.modified_count != 1:
+        raise HTTPException(status_code=409, detail="Status peserta sudah berubah. Muat ulang daftar.")
+    period = f"mulai {body.mulai}"
+    if body.selesai:
+        period += f", selesai {body.selesai}"
+    await log_activity(
+        admin, "nonaktif_sementara",
+        f"Menonaktifkan sementara peserta '{user.get('name')}' ({period})",
+        user_id,
+    )
+    return {"status": "nonaktif"}
+
+@api_router.post("/admin/users/{user_id}/reactivate")
+async def admin_reactivate_user(user_id: str, admin: dict = Depends(require_staff)):
+    oid = parse_object_id(user_id)
+    user = await db.users.find_one({"_id": oid})
+    if not user:
+        raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan")
+    if "peserta" not in user.get("roles", []):
+        raise HTTPException(status_code=400, detail="Tindakan ini hanya tersedia untuk peserta")
+    if user.get("status") != "nonaktif":
+        raise HTTPException(status_code=409, detail="Peserta tidak sedang nonaktif")
+    if not user.get("password_hash"):
+        raise HTTPException(status_code=400, detail="Akun belum punya kata sandi. Tetapkan sandi dulu (reset).")
+
+    history = user.get("riwayat_nonaktif")
+    if not isinstance(history, list):
+        history = []
+    today = datetime.now(timezone.utc).date().isoformat()
+    for record in reversed(history):
+        if isinstance(record, dict) and not record.get("selesai"):
+            record["selesai"] = today
+            break
+    result = await db.users.update_one(
+        {"_id": oid, "status": "nonaktif"},
+        {"$set": {"status": "active", "riwayat_nonaktif": history}},
+    )
+    if result.modified_count != 1:
+        raise HTTPException(status_code=409, detail="Status peserta sudah berubah. Muat ulang daftar.")
+    await log_activity(admin, "aktifkan_kembali", f"Mengaktifkan kembali peserta '{user.get('name')}'", user_id)
+    return {"status": "active"}
 
 @api_router.patch("/admin/users/{user_id}")
 async def admin_update_user(user_id: str, body: PesertaUpdate, admin: dict = Depends(require_staff)):

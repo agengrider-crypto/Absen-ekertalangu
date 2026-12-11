@@ -3,7 +3,7 @@ import {
   Users, Search, Loader2, UserPlus, X, Eye, AlertTriangle,
   ClipboardList, CalendarDays, Heart, Printer, QrCode, ChevronLeft, ChevronRight,
   MoreHorizontal, User as UserIcon, History, SlidersHorizontal, Clock,
-  Link2, RefreshCw, Power, CheckSquare,
+  Link2, RefreshCw, Power, Pause, CheckSquare,
 } from "lucide-react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
@@ -17,6 +17,7 @@ import ListFab from "@/components/ListFab";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import PesertaDetailModal from "./PesertaDetailModal";
+import NonaktifSementaraModal from "./NonaktifSementaraModal";
 import { genderLabel, statusBadge, MARITAL_OPTIONS, potensiGenerus, isGenerus, isGenerusKategori, kategoriPeserta, jenjangEfektif, jenjangLabel, umurPerJuli, golonganPeserta } from "./adminUtils";
 
 const inp = "w-full h-[46px] px-3.5 rounded-xl border border-[#8A948D] text-base outline-none focus:border-[#14633F] bg-white";
@@ -118,6 +119,8 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
   const [pilihMode, setPilihMode] = useState(false);
   const [detailTab, setDetailTab] = useState("profil");
   const [actionsFor, setActionsFor] = useState(null);
+  const [nonaktifTarget, setNonaktifTarget] = useState(null);
+  const [reactivateTarget, setReactivateTarget] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
   const [modal, setModal] = useState(null); // "add" | "bulk" | null
   const [bulkJenjang, setBulkJenjang] = useState(false);
@@ -127,6 +130,18 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
   const openDetail = (id, tab = "profil") => {
     setDetailTab(tab);
     setDetailId(id);
+  };
+
+  const reactivateParticipant = async (target) => {
+    try {
+      await api.post(`/admin/users/${target.id}/reactivate`);
+      await load();
+      toast.success(`${target.name} diaktifkan kembali`);
+      return true;
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
+    }
   };
 
   useEffect(() => {
@@ -747,12 +762,37 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
               desc: "Informasi akun & aktivitas", icon: History,
               onClick: () => { openDetail(actionsFor.id, "riwayat"); },
             },
-            {
-              key: "nonaktif", testid: "row-action-nonaktif", label: "Nonaktif sementara",
-              desc: "Riwayat: mulai, selesai, alasan, catatan", icon: Power,
-              onClick: () => { openDetail(actionsFor.id, "profil"); },
+            actionsFor.roles?.includes("peserta") &&
+            ["active", "nonaktif"].includes(actionsFor.status || "active") && {
+              key: "nonaktif", testid: "row-action-nonaktif",
+              label: actionsFor.status === "nonaktif" ? "Aktifkan kembali" : "Nonaktif sementara",
+              desc: actionsFor.status === "nonaktif"
+                ? "Pulihkan peserta ke daftar aktif"
+                : "Catat periode nonaktif peserta",
+              icon: actionsFor.status === "nonaktif" ? Power : Pause,
+              onClick: () => {
+                if (actionsFor.status === "nonaktif") setReactivateTarget(actionsFor);
+                else setNonaktifTarget(actionsFor);
+              },
             },
           ]}
+        />
+      )}
+      {nonaktifTarget && (
+        <NonaktifSementaraModal
+          user={nonaktifTarget}
+          onClose={() => setNonaktifTarget(null)}
+          onDone={() => load()}
+        />
+      )}
+      {reactivateTarget && (
+        <ConfirmDialog
+          title="Aktifkan kembali?"
+          description={`${reactivateTarget.name} dapat masuk kembali dan dihitung sebagai peserta aktif.`}
+          confirmLabel="Aktifkan kembali"
+          testid="peserta-reactivate-confirm"
+          onClose={() => setReactivateTarget(null)}
+          onConfirm={() => reactivateParticipant(reactivateTarget)}
         />
       )}
       {modal === "add" && <AddModal kelompok={kelompok} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
