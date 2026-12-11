@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { User as UserIcon, LogOut, AlertCircle, Sparkles, Info, RefreshCw, Shield, Users, UserCheck, GraduationCap, Activity } from "lucide-react";
+import { User as UserIcon, LogOut, AlertCircle, Sparkles, Info, RefreshCw, Activity } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import ProfileModal from "@/components/ProfileModal";
@@ -8,24 +8,15 @@ import ActionModal from "@/components/ActionModal";
 import UpdateModal, { hasUnreadUpdate } from "@/components/UpdateModal";
 import AboutApp, { hasUnseenTour } from "@/components/AboutApp";
 import GuidedTour from "@/components/GuidedTour";
-import { roleLabel, getActiveRole, setActiveRole, visibleRoles } from "@/lib/roles";
-import useAnimatedPresence from "@/hooks/useAnimatedPresence";
-
-const ROLE_ICON = { admin: Shield, pengurus: Users, guru: GraduationCap, peserta: UserCheck };
-const ROLE_DESC = {
-  admin: "Kelola semua",
-  pengurus: "Absen dan rekap",
-  guru: "Kelas dan pembelajaran",
-  peserta: "Absen dan riwayat saya",
-};
-const ROLE_ORDER = ["admin", "guru", "pengurus", "peserta"];
+import RoleSwitcher from "@/components/RoleSwitcher";
+import { roleLabel, getActiveRole, visibleRoles } from "@/lib/roles";
 
 /**
  * Menu akun di kanan atas.
  * Memakai ACTION MODAL (bukan dropdown) supaya daftar aksi tidak pernah
  * terpotong / muncul ke atas layar pada perangkat kecil.
  *
- * Label peran aktif tampil di samping nama dan menjadi pemicu "Ganti Peran".
+ * Tombol pindah peran membuka jendela modal bersama.
  */
 export default function ProfileMenu({ role }) {
   const { user, logout } = useAuth();
@@ -33,13 +24,11 @@ export default function ProfileMenu({ role }) {
   const [openMenu, setOpenMenu] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showSwitch, setShowSwitch] = useState(false);
-  const switchPresent = useAnimatedPresence(showSwitch);
   const [showUpdates, setShowUpdates] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [unreadUpdate, setUnreadUpdate] = useState(() => hasUnreadUpdate(user?.id, role));
   const [photo, setPhoto] = useState(null);
-  const switchRef = useRef(null);
 
   const initials = (user?.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const roles = user?.roles || [];
@@ -49,20 +38,6 @@ export default function ProfileMenu({ role }) {
   const activeRoleLabel = roleLabel(activeRole);
   const incomplete = (user?.missing_fields || []).length > 0;
   const isStaff = roles.some((r) => r === "admin" || r === "pengurus");
-  const switchable = ROLE_ORDER.filter((r) => allowedRoles.includes(r));
-
-  useEffect(() => {
-    if (!showSwitch) return undefined;
-    const onDown = (e) => { if (switchRef.current && !switchRef.current.contains(e.target)) setShowSwitch(false); };
-    const onKey = (e) => { if (e.key === "Escape") setShowSwitch(false); };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [showSwitch]);
-
   // Guided tour hanya muncul SEKALI (khusus admin & pengurus). Update berikutnya
   // tidak memunculkan tour lagi — cukup pop-up Update Terbaru.
   useEffect(() => {
@@ -83,16 +58,16 @@ export default function ProfileMenu({ role }) {
 
   return (
     <>
-      <div className="relative flex items-center gap-1.5" ref={switchRef}>
+      <div className="relative flex items-center gap-1.5">
         {multiRole && (
           <button
             type="button"
             data-testid="button-switch-role"
-            onClick={() => setShowSwitch((v) => !v)}
-            aria-label={`Pindah peran. Aktif ${activeRoleLabel}`}
-            aria-haspopup="menu"
+            onClick={() => setShowSwitch(true)}
+            aria-label={`Pindah ke. Aktif ${activeRoleLabel}`}
+            aria-haspopup="dialog"
             aria-expanded={showSwitch}
-            title="Pindah peran"
+            title="Pindah ke"
             className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E7E3D8] bg-white text-[#0E4E31] transition-colors hover:border-[#14633F] hover:bg-[#F6F4EE]"
           >
             <RefreshCw size={17} />
@@ -113,53 +88,6 @@ export default function ProfileMenu({ role }) {
           )}
         </button>
 
-        {switchPresent && (
-          <div
-            role="menu"
-            data-testid="role-switch-popover"
-            data-state={showSwitch ? "open" : "closed"}
-            aria-hidden={!showSwitch}
-            inert={!showSwitch}
-            className={`app-animated-panel absolute right-0 top-[calc(100%+8px)] z-40 w-64 overflow-hidden rounded-2xl border border-[#E7E3D8] bg-white p-1.5 shadow-xl ${showSwitch ? "" : "pointer-events-none"}`}
-          >
-            <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">
-              Pindah ke
-            </div>
-            {switchable.map((r) => {
-              const Icon = ROLE_ICON[r] || Users;
-              const on = r === activeRole;
-              return (
-                <button
-                  key={r}
-                  type="button"
-                  role="menuitem"
-                  data-testid={`switch-role-${r}`}
-                  aria-current={on ? "true" : undefined}
-                  onClick={() => {
-                    setShowSwitch(false);
-                    if (on) return;
-                    setActiveRole(r);
-                    navigate(`/area/${r}`);
-                  }}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
-                    on ? "bg-[#E3F3EA]" : "hover:bg-[#F6F4EE]"
-                  }`}
-                >
-                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                    on ? "bg-[#14633F] text-white" : "bg-[#E3F3EA] text-[#0E4E31]"
-                  }`}>
-                    <Icon size={15} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[#14201A]">{roleLabel(r)}</span>
-                    <span className="block text-[11px] text-[#5F6B63]">{ROLE_DESC[r] || ""}</span>
-                  </span>
-                  {on && <span className="shrink-0 text-[10px] font-bold text-[#0E4E31]">Aktif</span>}
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {openMenu && (
@@ -221,6 +149,8 @@ export default function ProfileMenu({ role }) {
           </div>
         </ActionModal>
       )}
+
+      {showSwitch && <RoleSwitcher current={activeRole} onClose={() => setShowSwitch(false)} />}
 
       {showProfile && (
         <ProfileModal photo={photo} onPhotoChange={setPhoto} onClose={() => setShowProfile(false)} />

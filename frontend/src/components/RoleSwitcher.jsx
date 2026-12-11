@@ -1,73 +1,65 @@
-// Sheet Ganti Peran (Layar 31) — pindah area tanpa keluar akun.
-// Warna per area HANYA dipakai di sheet ini (lihat src/lib/theme.js → AREA).
+// Pemilih peran bersama untuk pemicu desktop dan HP.
+import { useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Shield, Users, UserCheck, GraduationCap, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { setActiveRole, visibleRoles } from "@/lib/roles";
-import { AREA } from "@/lib/theme";
 import Modal from "@/components/Modal";
 
 const META = {
-  admin: { icon: Shield, label: "Area Administrator", desc: "Kelola peserta, kegiatan & laporan" },
-  guru: { icon: GraduationCap, label: "Area Guru / Pengajar", desc: "Kelas dan pembelajaran" },
-  pengurus: { icon: Users, label: "Area Pengurus", desc: "Presensi, musyawarah & rekap" },
-  peserta: { icon: UserCheck, label: "Area Peserta", desc: "QR pribadi, absen & curhat" },
+  admin: { icon: Shield, label: "Administrator", desc: "Kelola semua" },
+  guru: { icon: GraduationCap, label: "Guru / Pengajar", desc: "Kelas dan pembelajaran" },
+  pengurus: { icon: Users, label: "Pengurus", desc: "Absen dan rekap" },
+  peserta: { icon: UserCheck, label: "Peserta", desc: "Absen dan riwayat saya" },
 };
 
 export default function RoleSwitcher({ current, onClose }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const roles = visibleRoles(user).filter((r) => META[r]);
+  const activeRole = roles.includes(current) ? current : roles[0];
+  const activeRef = useRef(null);
+  const closeRequestRef = useRef(null);
 
   return (
     <Modal
       onClose={onClose}
-      title="Ganti Peran"
-      subtitle="Langsung pindah area tanpa keluar akun"
+      closeRequestRef={closeRequestRef}
+      initialFocusRef={activeRef}
+      title="Pindah ke"
+      subtitle="Pilih tampilan yang ingin dibuka."
       testid="role-switcher-modal"
       maxWidth={560}
-      bodyClassName="px-4 pb-2 pt-3"
-      footer={(
-        <button
-          type="button"
-          data-testid="role-switcher-modal-cancel"
-          onClick={onClose}
-          className="h-[52px] w-full rounded-[18px] bg-[#F0EEE6] text-[16px] font-bold text-[#14201A] hover:bg-[#E7E3D8]"
-        >
-          Tutup
-        </button>
-      )}
+      centerOnMobile
+      bodyClassName="px-4 py-4"
     >
       <div className="flex flex-col gap-2.5">
         {roles.map((r) => {
           const meta = META[r];
           const Icon = meta.icon;
-          const area = AREA[r];
-          const active = r === current;
+          const active = r === activeRole;
           return (
             <button
               key={r}
               type="button"
               data-testid={`switch-role-${r}`}
+              ref={active ? activeRef : undefined}
               aria-current={active ? "true" : undefined}
               onClick={() => {
-                if (active) return;
-                setActiveRole(r);
-                navigate(`/area/${r}`);
+                if (!active) {
+                  setActiveRole(r);
+                  navigate(`/area/${r}`);
+                }
+                closeRequestRef.current?.();
               }}
-              className="flex w-full items-center gap-3 rounded-[18px] p-2.5 text-left transition-colors"
-              style={{
-                minHeight: 72,
-                backgroundColor: active ? area.aktif : "#FFFFFF",
-                border: active ? `2px solid ${area.utama}` : "1px solid #E7E3D8",
-              }}
+              className={`flex min-h-[72px] w-full items-center gap-3 rounded-[18px] border p-2.5 text-left transition-colors ${
+                active ? "border-2 border-[#14633F] bg-[#E3F3EA]" : "border-[#E7E3D8] bg-white hover:bg-[#F6F4EE]"
+              }`}
             >
               <span
-                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl"
-                style={{
-                  backgroundColor: active ? area.utama : area.muda,
-                  color: active ? "#FFFFFF" : area.utama,
-                }}
+                className={`flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full ${
+                  active ? "bg-[#14633F] text-white" : "bg-[#E3F3EA] text-[#0E4E31]"
+                }`}
                 aria-hidden="true"
               >
                 <Icon size={24} strokeWidth={2} />
@@ -80,8 +72,8 @@ export default function RoleSwitcher({ current, onClose }) {
 
               {active && (
                 <span className="flex shrink-0 flex-col items-center gap-0.5">
-                  <CheckCircle2 size={20} style={{ color: area.teks }} aria-hidden="true" />
-                  <span className="text-[11px] font-bold" style={{ color: area.teks }}>
+                  <CheckCircle2 size={20} className="text-[#0E4E31]" aria-hidden="true" />
+                  <span className="text-[11px] font-bold text-[#0E4E31]">
                     Aktif
                   </span>
                 </span>
