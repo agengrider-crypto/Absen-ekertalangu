@@ -22,6 +22,46 @@ const KENDALA = [
   ["lainnya", "Lainnya"],
 ];
 const PAGE_SIZE = 8;
+const QR_SIZES = {
+  nametag: { portrait: 4, landscape: 4.6 },
+  atm: { portrait: 4.6, landscape: 3.6 },
+  nama: { portrait: 4.8, landscape: 3.8 },
+  qr: { portrait: 3.4, landscape: 3.4 },
+};
+const NAME_SIZES = {
+  nametag: { portrait: 0.85, landscape: 0.62 },
+  atm: { portrait: 0.55, landscape: 0.62 },
+  nama: { portrait: 0.55, landscape: 0.62 },
+  qr: { portrait: 0.5, landscape: 0.5 },
+};
+const NAME_WIDTHS = {
+  nametag: { portrait: 6.7, landscape: 3.9 },
+  atm: { portrait: 4.7, landscape: 2.96 },
+  nama: { portrait: 4.8, landscape: 3.2 },
+  qr: { portrait: 4.4, landscape: 4.4 },
+};
+
+function paginationItems(current, total) {
+  const items = [];
+  for (let number = 1; number <= total; number += 1) {
+    if (number === 1 || number === total || Math.abs(number - current) <= 1) items.push(number);
+    else if (items[items.length - 1] !== "…") items.push("…");
+  }
+  return items;
+}
+
+function cardNameSize(format, orientation, name) {
+  const maximum = NAME_SIZES[format][orientation];
+  const textUnits = Array.from(String(name || "").trim()).reduce((total, character) => {
+    if (/\s/.test(character)) return total + 0.3;
+    if (/[ilI1|.,'`:;]/.test(character)) return total + 0.3;
+    if (/[mwMW@%]/.test(character)) return total + 0.85;
+    if (/[A-Z0-9]/.test(character)) return total + 0.65;
+    return total + 0.55;
+  }, 0);
+  const fitSize = (2 * NAME_WIDTHS[format][orientation] * 0.82) / Math.max(textUnits, 0.5);
+  return Math.max(0.1, Math.min(maximum, fitSize));
+}
 
 export default function KartuNamaView() {
   const [users, setUsers] = useState(null);
@@ -86,6 +126,7 @@ function KartuNamaPanel({ users, setUsers, kelompok, cetak, kartuTautan, setKart
   const [page, setPage] = useState(1);
   const [format, setFormat] = useState("nametag");
   const [orientation, setOrientation] = useState("portrait");
+  const [previewIndex, setPreviewIndex] = useState(0);
   const [kendalaOpen, setKendalaOpen] = useState(false);
   const [kendala, setKendala] = useState("");
   const [savingKendala, setSavingKendala] = useState(false);
@@ -116,17 +157,26 @@ function KartuNamaPanel({ users, setUsers, kelompok, cetak, kartuTautan, setKart
   }, [users, search, statusFilter, cetakFilter, cetak]);
 
   useEffect(() => { setPage(1); }, [search, statusFilter, cetakFilter]);
+  useEffect(() => { setPreviewIndex(0); }, [selected]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pageUsers = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const currentPage = Math.min(page, pages);
+  const pageUsers = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const selectedUsers = users.filter((user) => selected.has(user.id));
   const currentFormat = CARD_FORMATS[format];
-  const dimensions = orientation === "portrait"
+  const dimensions = currentFormat.qrOnly
     ? { width: currentFormat.width, height: currentFormat.height }
-    : { width: currentFormat.height, height: currentFormat.width };
+    : (format === "nametag" ? orientation === "portrait" : orientation === "landscape")
+      ? { width: currentFormat.width, height: currentFormat.height }
+      : { width: currentFormat.height, height: currentFormat.width };
   const columns = Math.floor((190 + 3) / (dimensions.width + 3));
   const rows = Math.floor((277 + 3) / (dimensions.height + 3));
   const capacity = columns * rows;
+  const pageItems = paginationItems(currentPage, pages);
+  const rangeFrom = filtered.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0;
+  const rangeTo = Math.min(currentPage * PAGE_SIZE, filtered.length);
+  const activePreviewIndex = Math.min(previewIndex, Math.max(0, selectedUsers.length - 1));
+  const activePreviewUser = selectedUsers[activePreviewIndex];
 
   const toggleSelected = (id) => {
     setSelected((previous) => {
@@ -173,6 +223,11 @@ function KartuNamaPanel({ users, setUsers, kelompok, cetak, kartuTautan, setKart
 
   const bukaPratinjau = () => {
     requestAnimationFrame(() => previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
+  const pilihFormat = (nextFormat) => {
+    setFormat(nextFormat);
+    setOrientation(nextFormat === "nametag" ? "portrait" : "landscape");
   };
 
   const siapkanCetak = () => {
@@ -322,7 +377,9 @@ function KartuNamaPanel({ users, setUsers, kelompok, cetak, kartuTautan, setKart
         </div>
       </section>
 
+      <div className="relative space-y-3" data-testid="name-tag-list-wrapper">
       <section className="name-tag-selection-toolbar sticky z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B9DEC9] bg-[#E3F3EA] p-3 shadow-sm sm:p-4"
+        style={{ top: "calc(8px + env(safe-area-inset-top))" }}
         data-testid={PARTICIPANTS.nameTagSelectionSummary}>
         <div className="min-w-[140px] flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -363,7 +420,7 @@ function KartuNamaPanel({ users, setUsers, kelompok, cetak, kartuTautan, setKart
         </div>
       ) : (
         <>
-          <div className="space-y-2" data-testid={PARTICIPANTS.nameTagList}>
+          <div className="space-y-2 pb-4" data-testid={PARTICIPANTS.nameTagList}>
             {pageUsers.map((user) => (
               <div key={user.id} className={`flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2.5 text-left ${selected.has(user.id) ? "border-[#14633F] bg-[#E3F3EA]" : "border-[#E7E3D8] bg-white"}`}>
                 <input type="checkbox" checked={selected.has(user.id)} onChange={() => toggleSelected(user.id)}
@@ -399,53 +456,81 @@ function KartuNamaPanel({ users, setUsers, kelompok, cetak, kartuTautan, setKart
             ))}
           </div>
           <nav className="flex flex-col gap-2 rounded-xl border border-[#E7E3D8] bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between" aria-label="Halaman daftar peserta">
-            <span className="text-sm text-[#5F6B63]">Halaman {page} dari {pages} · {filtered.length} peserta</span>
-            <div className="flex justify-between gap-2 sm:justify-start">
-              <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}
+            <span className="text-xs text-[#5F6B63]">Menampilkan {rangeFrom}–{rangeTo} dari {filtered.length} peserta</span>
+            <div className="flex items-center justify-between gap-1 sm:justify-start">
+              <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={currentPage <= 1}
                 data-testid={PARTICIPANTS.nameTagPaginationPrevious} aria-label="Halaman sebelumnya"
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E7E3D8] px-2 text-sm disabled:opacity-40">
-                <ChevronLeft size={17} /> Sebelumnya
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E7E3D8] text-[#5F6B63] disabled:opacity-40">
+                <ChevronLeft size={17} />
               </button>
-              <button type="button" onClick={() => setPage((value) => Math.min(pages, value + 1))} disabled={page >= pages}
+              {pageItems.map((number, index) => number === "…" ? (
+                <span key={`ellipsis-${index}`} className="px-1 text-sm text-[#5F6B63]" aria-hidden="true">…</span>
+              ) : (
+                <button key={number} type="button" onClick={() => setPage(number)}
+                  aria-current={number === currentPage ? "page" : undefined}
+                  data-testid={`${PARTICIPANTS.nameTagPaginationPagePrefix}-${number}`}
+                  className={`h-9 min-w-9 rounded-lg px-2 text-sm font-semibold ${
+                    number === currentPage ? "bg-[#14633F] text-white" : "text-[#5F6B63] hover:bg-[#F0EEE6]"
+                  }`}>
+                  {number}
+                </button>
+              ))}
+              <button type="button" onClick={() => setPage((value) => Math.min(pages, value + 1))} disabled={currentPage >= pages}
                 data-testid={PARTICIPANTS.nameTagPaginationNext} aria-label="Halaman berikutnya"
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E7E3D8] px-2 text-sm disabled:opacity-40">
-                Berikutnya <ChevronRight size={17} />
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E7E3D8] text-[#5F6B63] disabled:opacity-40">
+                <ChevronRight size={17} />
               </button>
             </div>
           </nav>
         </>
       )}
+      </div>
 
       <section ref={previewRef} className="scroll-mt-24 space-y-4 rounded-2xl border border-[#E7E3D8] bg-white p-3 sm:p-4" aria-labelledby="name-tag-preview-heading">
         <div>
           <h2 id="name-tag-preview-heading" className="font-bold text-[#14201A]">Pratinjau</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" aria-pressed={orientation === "portrait"} onClick={() => setOrientation("portrait")}
-              data-testid={PARTICIPANTS.nameTagPortrait}
-              className={`min-h-9 rounded-lg border px-3 text-sm font-semibold ${orientation === "portrait" ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border-[#E7E3D8] bg-white text-[#5F6B63]"}`}>
-              Tegak
-            </button>
-            <button type="button" aria-pressed={orientation === "landscape"} onClick={() => setOrientation("landscape")}
-              data-testid={PARTICIPANTS.nameTagLandscape}
-              className={`min-h-9 rounded-lg border px-3 text-sm font-semibold ${orientation === "landscape" ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border-[#E7E3D8] bg-white text-[#5F6B63]"}`}>
-              Mendatar
-            </button>
-          </div>
-          <label className="mt-2 block max-w-lg">
+          <label className="mt-3 block max-w-lg">
             <span className="mb-1 block text-xs font-semibold text-[#5F6B63]">Format cetak</span>
-            <select data-testid={PARTICIPANTS.nameTagFormat} value={format} onChange={(event) => setFormat(event.target.value)}
+            <select data-testid={PARTICIPANTS.nameTagFormat} value={format} onChange={(event) => pilihFormat(event.target.value)}
               className="h-11 w-full rounded-xl border border-[#8A948D] bg-white px-3 text-sm outline-none focus:border-[#14633F]">
               {Object.entries(CARD_FORMATS).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
             </select>
           </label>
+          {!currentFormat.qrOnly && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" aria-pressed={orientation === "portrait"} onClick={() => setOrientation("portrait")}
+                data-testid={PARTICIPANTS.nameTagPortrait}
+                className={`min-h-9 rounded-lg border px-3 text-sm font-semibold ${orientation === "portrait" ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border-[#E7E3D8] bg-white text-[#5F6B63]"}`}>
+                Tegak
+              </button>
+              <button type="button" aria-pressed={orientation === "landscape"} onClick={() => setOrientation("landscape")}
+                data-testid={PARTICIPANTS.nameTagLandscape}
+                className={`min-h-9 rounded-lg border px-3 text-sm font-semibold ${orientation === "landscape" ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border-[#E7E3D8] bg-white text-[#5F6B63]"}`}>
+                Mendatar
+              </button>
+            </div>
+          )}
         </div>
 
         {selectedUsers.length ? (
-          <div className="grid justify-items-center gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {selectedUsers.map((user) => (
-              <KartuNamaCard key={user.id} user={user} format={currentFormat} dimensions={dimensions}
-                orientation={orientation} preview qrId={user.id} />
-            ))}
+          <div className="flex flex-col items-center gap-3">
+            <div className="flex items-center gap-3" aria-label="Navigasi pratinjau kartu">
+              <button type="button" onClick={() => setPreviewIndex(Math.max(0, activePreviewIndex - 1))}
+                disabled={activePreviewIndex <= 0} aria-label="Kartu sebelumnya" data-testid="name-tag-preview-previous"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E7E3D8] text-[#5F6B63] disabled:opacity-40">
+                <ChevronLeft size={17} />
+              </button>
+              <span className="min-w-[110px] text-center text-sm font-semibold text-[#5F6B63]">
+                Kartu {activePreviewIndex + 1} dari {selectedUsers.length}
+              </span>
+              <button type="button" onClick={() => setPreviewIndex(Math.min(selectedUsers.length - 1, activePreviewIndex + 1))}
+                disabled={activePreviewIndex >= selectedUsers.length - 1} aria-label="Kartu berikutnya" data-testid="name-tag-preview-next"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E7E3D8] text-[#5F6B63] disabled:opacity-40">
+                <ChevronRight size={17} />
+              </button>
+            </div>
+            <KartuNamaCard key={activePreviewUser.id} user={activePreviewUser} format={currentFormat}
+              formatKey={format} dimensions={dimensions} orientation={orientation} preview qrId={activePreviewUser.id} />
           </div>
         ) : (
           <p className="rounded-xl border border-dashed border-[#D9D4C5] bg-[#FAFAF7] p-5 text-left text-sm text-[#5F6B63]">
@@ -489,7 +574,8 @@ function KartuNamaPanel({ users, setUsers, kelompok, cetak, kartuTautan, setKart
             "--kartu-tinggi": `${dimensions.height}mm`,
           }}>
             {selectedUsers.slice(pageIndex * capacity, (pageIndex + 1) * capacity).map((user) => (
-              <KartuNamaCard key={user.id} user={user} format={currentFormat} dimensions={dimensions} orientation={orientation} />
+              <KartuNamaCard key={user.id} user={user} format={currentFormat} formatKey={format}
+                dimensions={dimensions} orientation={orientation} qrId={user.id} />
             ))}
           </div>
         ))}
@@ -565,8 +651,14 @@ function KartuNamaPanel({ users, setUsers, kelompok, cetak, kartuTautan, setKart
   );
 }
 
-function KartuNamaCard({ user, format, dimensions, orientation, preview = false, qrId }) {
+function KartuNamaCard({ user, format, formatKey, dimensions, orientation, preview = false, qrId }) {
   const category = golonganPeserta(user);
+  const qrSize = QR_SIZES[formatKey][orientation];
+  const nameSize = cardNameSize(formatKey, orientation, user.name);
+  const categoryCapacity = formatKey === "nametag" && orientation === "portrait" ? 20
+    : orientation === "landscape" ? 12 : 18;
+  const categoryScale = Math.max(0.5, Math.min(1, categoryCapacity / Math.max(category?.length || 1, 1)));
+  const scale = preview ? Math.min(1, 300 / (dimensions.width * 3.7795275591)) : 1;
   const qrRef = (node) => {
     const svg = node?.querySelector("svg");
     if (svg && qrId) svg.dataset.kartuQr = qrId;
@@ -577,20 +669,25 @@ function KartuNamaCard({ user, format, dimensions, orientation, preview = false,
       style={{
         "--kartu-lebar": `${dimensions.width}mm`,
         "--kartu-tinggi": `${dimensions.height}mm`,
-        "--kartu-aspect": `${dimensions.width} / ${dimensions.height}`,
+        "--kartu-skala": scale,
+        "--kartu-qr-size": `${qrSize}cm`,
+        "--kartu-name-size": `${nameSize}cm`,
+        "--kartu-category-scale": categoryScale,
       }}
+      data-format={formatKey}
       data-orientation={orientation}
-      ref={preview ? qrRef : undefined}
+      ref={qrRef}
     >
       {format.hole && <span className="kartu-nama-card-hole" aria-hidden="true" />}
-      {!format.qrOnly && <span className="kartu-nama-card-brand">E-Kertalangu</span>}
-      {!format.qrOnly && (
-        <div className="kartu-nama-card-identity">
-          <strong>{user.name}</strong>
-          {category && <span>{category}</span>}
-        </div>
-      )}
-      <QRCodeSVG value={`EKT:${user.id}`} title={`QR ${user.name}`} size={180} level="M" fgColor="#000000" bgColor="#FFFFFF" />
+      <span className="kartu-nama-card-brand">E-Kertalangu</span>
+      <div className="kartu-nama-card-identity">
+        <strong>{user.name}</strong>
+        {!format.qrOnly && category && <span className="kartu-nama-card-category">{category}</span>}
+      </div>
+      <div className="kartu-nama-card-qr-frame">
+        <QRCodeSVG value={`EKT:${user.id}`} title={`QR ${user.name}`} size={180} level="M" fgColor="#000000" bgColor="#FFFFFF" />
+      </div>
+      {format.hole && <span className="kartu-nama-card-strip" aria-hidden="true" />}
     </div>
   );
 }

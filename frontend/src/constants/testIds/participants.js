@@ -70,6 +70,7 @@ export const PARTICIPANTS = {
   nameTagPrintDialogClose: "name-tag-print-dialog-close",
   nameTagPaginationPrevious: "name-tag-pagination-previous",
   nameTagPaginationNext: "name-tag-pagination-next",
+  nameTagPaginationPagePrefix: "name-tag-pagination-page",
   nameTagCheckboxPrefix: "name-tag-checkbox",
   nameTagIssuePrefix: "name-tag-issue",
   nameTagStatusPrefix: "name-tag-status",

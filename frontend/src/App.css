@@ -216,17 +216,12 @@
 .kartu-nama-card {
     box-sizing: border-box;
     position: relative;
-    display: flex;
-    width: var(--kartu-lebar);
-    height: var(--kartu-tinggi);
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: 3mm;
+    flex: none;
+    width: calc(var(--kartu-lebar) * var(--kartu-skala, 1));
+    height: calc(var(--kartu-tinggi) * var(--kartu-skala, 1));
     overflow: hidden;
-    padding: 5mm;
-    border: 0.3mm solid #222;
-    border-radius: 3mm;
+    border: calc(0.03cm * var(--kartu-skala, 1)) solid #D9D4C5;
+    border-radius: calc(0.25cm * var(--kartu-skala, 1));
     background: #fff;
     color: #111;
     break-inside: avoid;
@@ -234,66 +229,208 @@
 }
 
 .kartu-nama-card-preview {
-    width: min(100%, 300px);
-    height: auto;
-    aspect-ratio: var(--kartu-aspect);
+    max-width: 100%;
 }
 
 .kartu-nama-card-brand {
     position: absolute;
-    top: 2mm;
-    right: 3mm;
-    font-size: 7pt;
-    color: #444;
+    z-index: 1;
+    font-size: calc(0.26cm * var(--kartu-skala, 1));
+    line-height: 1;
+    color: #777;
 }
 
 .kartu-nama-card-identity {
+    position: absolute;
     display: flex;
-    max-width: 100%;
-    align-items: center;
+    min-width: 0;
     flex-direction: column;
-    gap: 2mm;
+    align-items: center;
     text-align: center;
 }
 
 .kartu-nama-card-identity strong {
     max-width: 100%;
     overflow-wrap: anywhere;
-    font-size: 13pt;
-    line-height: 1.15;
+    font-size: calc(var(--kartu-name-size) * var(--kartu-skala, 1));
+    font-weight: 800;
+    line-height: 1.05;
 }
 
-.kartu-nama-card-identity span {
+.kartu-nama-card-category {
     max-width: 100%;
-    border: 0.3mm solid #555;
+    border: calc(0.02cm * var(--kartu-skala, 1)) solid #555;
     border-radius: 999px;
-    padding: 0.6mm 2.5mm;
-    font-size: 9pt;
+    padding: calc(0.02cm * var(--kartu-skala, 1)) calc(0.2cm * var(--kartu-skala, 1));
+    font-size: calc(0.3cm * var(--kartu-skala, 1) * var(--kartu-category-scale, 1));
+    line-height: 1;
+    overflow-wrap: anywhere;
 }
 
-.kartu-nama-card > svg {
+.kartu-nama-card-qr-frame {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc((var(--kartu-qr-size) + 0.28cm) * var(--kartu-skala, 1));
+    height: calc((var(--kartu-qr-size) + 0.28cm) * var(--kartu-skala, 1));
+    padding: calc(0.14cm * var(--kartu-skala, 1));
+    background: #fff;
+}
+
+.kartu-nama-card-qr-frame svg {
     display: block;
-    width: min(72%, 42mm);
-    height: auto;
-    max-height: 62%;
-    flex: 0 0 auto;
-}
-
-.kartu-nama-card-qr-only > svg {
-    width: 82%;
-    max-height: 82%;
+    width: 100%;
+    height: 100%;
 }
 
 .kartu-nama-card-hole {
     position: absolute;
-    top: 2mm;
+    z-index: 1;
+    top: calc(0.35cm * var(--kartu-skala, 1));
     left: 50%;
-    width: 4mm;
-    height: 4mm;
+    width: calc(1.5cm * var(--kartu-skala, 1));
+    height: calc(0.26cm * var(--kartu-skala, 1));
     transform: translateX(-50%);
-    border: 0.4mm solid #777;
-    border-radius: 50%;
-    background: #fff;
+    border-radius: 999px;
+    background: #D9D4C5;
+}
+
+.kartu-nama-card-strip {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: calc(0.42cm * var(--kartu-skala, 1));
+    background: #0f6e56;
+}
+
+.kartu-nama-card[data-format="nametag"][data-orientation="portrait"] .kartu-nama-card-brand {
+    top: calc(1cm * var(--kartu-skala, 1));
+    right: 0;
+    left: 0;
+    text-align: center;
+}
+
+.kartu-nama-card[data-format="nametag"][data-orientation="portrait"] .kartu-nama-card-identity {
+    top: calc(1.9cm * var(--kartu-skala, 1));
+    right: calc(0.35cm * var(--kartu-skala, 1));
+    left: calc(0.35cm * var(--kartu-skala, 1));
+}
+
+.kartu-nama-card[data-format="nametag"][data-orientation="portrait"] .kartu-nama-card-category {
+    position: absolute;
+    top: calc(4.2cm * var(--kartu-skala, 1));
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.kartu-nama-card[data-format="nametag"][data-orientation="portrait"] .kartu-nama-card-qr-frame {
+    top: calc(5.06cm * var(--kartu-skala, 1));
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.kartu-nama-card[data-format="nametag"][data-orientation="landscape"] .kartu-nama-card-brand {
+    top: calc(0.8cm * var(--kartu-skala, 1));
+    right: 0;
+    left: 0;
+    text-align: center;
+}
+
+.kartu-nama-card[data-format="nametag"][data-orientation="landscape"] .kartu-nama-card-identity {
+    top: calc(2cm * var(--kartu-skala, 1));
+    left: calc(0.5cm * var(--kartu-skala, 1));
+    width: calc(100% - (var(--kartu-qr-size) + 2cm) * var(--kartu-skala, 1));
+    align-items: flex-start;
+    text-align: left;
+}
+
+.kartu-nama-card[data-format="nametag"][data-orientation="landscape"] .kartu-nama-card-qr-frame,
+.kartu-nama-card[data-format="atm"][data-orientation="landscape"] .kartu-nama-card-qr-frame,
+.kartu-nama-card[data-format="nama"][data-orientation="landscape"] .kartu-nama-card-qr-frame {
+    top: 50%;
+    right: calc(0.46cm * var(--kartu-skala, 1));
+    transform: translateY(-50%);
+}
+
+.kartu-nama-card[data-format="nametag"][data-orientation="landscape"] .kartu-nama-card-category,
+.kartu-nama-card[data-format="atm"][data-orientation="landscape"] .kartu-nama-card-category,
+.kartu-nama-card[data-format="nama"][data-orientation="landscape"] .kartu-nama-card-category {
+    margin-top: calc(0.15cm * var(--kartu-skala, 1));
+}
+
+.kartu-nama-card[data-format="atm"][data-orientation="portrait"] .kartu-nama-card-brand,
+.kartu-nama-card[data-format="nama"][data-orientation="portrait"] .kartu-nama-card-brand {
+    top: calc(0.35cm * var(--kartu-skala, 1));
+    right: 0;
+    left: 0;
+    text-align: center;
+}
+
+.kartu-nama-card[data-format="atm"][data-orientation="portrait"] .kartu-nama-card-identity,
+.kartu-nama-card[data-format="nama"][data-orientation="portrait"] .kartu-nama-card-identity {
+    top: calc(1cm * var(--kartu-skala, 1));
+    right: calc(0.35cm * var(--kartu-skala, 1));
+    left: calc(0.35cm * var(--kartu-skala, 1));
+}
+
+.kartu-nama-card[data-format="atm"][data-orientation="portrait"] .kartu-nama-card-category,
+.kartu-nama-card[data-format="nama"][data-orientation="portrait"] .kartu-nama-card-category {
+    position: absolute;
+    top: calc(2.2cm * var(--kartu-skala, 1));
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.kartu-nama-card[data-format="atm"][data-orientation="portrait"] .kartu-nama-card-qr-frame,
+.kartu-nama-card[data-format="nama"][data-orientation="portrait"] .kartu-nama-card-qr-frame,
+.kartu-nama-card[data-format="qr"] .kartu-nama-card-qr-frame {
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.kartu-nama-card[data-format="atm"][data-orientation="portrait"] .kartu-nama-card-qr-frame,
+.kartu-nama-card[data-format="nama"][data-orientation="portrait"] .kartu-nama-card-qr-frame {
+    top: calc(2.86cm * var(--kartu-skala, 1));
+}
+
+.kartu-nama-card[data-format="atm"][data-orientation="landscape"] .kartu-nama-card-brand,
+.kartu-nama-card[data-format="nama"][data-orientation="landscape"] .kartu-nama-card-brand {
+    top: calc(0.35cm * var(--kartu-skala, 1));
+    right: calc(0.5cm * var(--kartu-skala, 1));
+}
+
+.kartu-nama-card[data-format="atm"][data-orientation="landscape"] .kartu-nama-card-identity,
+.kartu-nama-card[data-format="nama"][data-orientation="landscape"] .kartu-nama-card-identity {
+    top: 50%;
+    left: calc(0.5cm * var(--kartu-skala, 1));
+    width: calc(100% - (var(--kartu-qr-size) + 2cm) * var(--kartu-skala, 1));
+    transform: translateY(-50%);
+    align-items: flex-start;
+    text-align: left;
+}
+
+.kartu-nama-card[data-format="qr"] .kartu-nama-card-brand {
+    top: calc(0.3cm * var(--kartu-skala, 1));
+    right: 0;
+    left: 0;
+    text-align: center;
+}
+
+.kartu-nama-card[data-format="qr"] .kartu-nama-card-qr-frame {
+    top: calc(0.76cm * var(--kartu-skala, 1));
+}
+
+.kartu-nama-card[data-format="qr"] .kartu-nama-card-identity {
+    top: calc(4.5cm * var(--kartu-skala, 1));
+    right: calc(0.3cm * var(--kartu-skala, 1));
+    left: calc(0.3cm * var(--kartu-skala, 1));
+}
+
+.kartu-nama-card[data-format="qr"] .kartu-nama-card-identity strong {
+    line-height: 0.9;
 }
 
 @keyframes app-window-overlay-enter {
