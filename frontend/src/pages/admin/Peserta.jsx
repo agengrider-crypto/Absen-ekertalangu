@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Users, Search, Loader2, UserPlus, X, Eye, AlertTriangle,
   ClipboardList, CalendarDays, Heart, Printer, QrCode, ChevronLeft, ChevronRight,
   MoreHorizontal, User as UserIcon, History, SlidersHorizontal, Clock,
-  Link2, RefreshCw, Power, Pause, CheckSquare,
+  Link2, RefreshCw, Power, Pause, CheckSquare, Upload, Download, ListPlus, Plus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { api, API, formatApiErrorDetail } from "@/lib/api";
+import { importPesertaFile } from "@/lib/importPeserta";
+import { exportPesertaExcel } from "@/lib/exportPesertaExcel";
+import {
+  formatParticipantDobInput, isValidParticipantDob, isValidParticipantPhone,
+} from "@/lib/participantValidation";
 import { CONFIRM_DIALOG, PARTICIPANTS } from "@/constants/testIds";
 import { DateField } from "@/components/DateField";
 import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import ListFab from "@/components/ListFab";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import PesertaDetailModal from "./PesertaDetailModal";
@@ -69,6 +74,30 @@ function paginationItems(current, total) {
   return items;
 }
 
+function filterParticipants(users, query, statusFilter, roleFilter, waliMap) {
+  if (!users) return [];
+  let list = roleFilter === "all" ? users : users.filter((user) => user.roles?.includes(roleFilter));
+  if (roleFilter === "generus") {
+    list = users.filter((user) => user.roles?.includes("peserta") && isGenerusKategori(user));
+  } else if (roleFilter === "dewasa") {
+    list = users.filter((user) => user.roles?.includes("peserta") && kategoriPeserta(user) === "dewasa");
+  } else if (roleFilter === "wali-belum") {
+    list = users.filter((user) => user.roles?.includes("peserta") && isGenerusKategori(user) && !waliMap[user.id]);
+  }
+  if (statusFilter === "pending") list = list.filter((user) => user.status === "pending");
+  else if (statusFilter === "active") list = list.filter((user) => user.status === "active");
+  else if (statusFilter === "nonaktif") list = list.filter((user) => user.status === "nonaktif");
+  else if (statusFilter === "calon") list = list.filter((user) => user.status === "calon");
+  else if (statusFilter === "incomplete") list = list.filter((user) => dataMissing(user).length > 0);
+  const term = query.trim().toLowerCase();
+  if (!term) return list;
+  return list.filter((user) =>
+    (user.name || "").toLowerCase().includes(term) ||
+    (user.username || "").toLowerCase().includes(term) ||
+    (user.phone || "").toLowerCase().includes(term) ||
+    (user.birthplace || "").toLowerCase().includes(term));
+}
+
 function PesertaAvatar({ user, size = "md" }) {
   const [err, setErr] = useState(false);
   const initials = (user?.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -94,7 +123,9 @@ function PesertaAvatar({ user, size = "md" }) {
 
 export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHandled, initialDetailId = null, onInitialDetailHandled }) {
   const isAdmin = role === "admin";
+  const navigate = useNavigate();
   const handledAddRequest = useRef(0);
+  const importFileRef = useRef(null);
   const [users, setUsers] = useState(null);
   const [kelompok, setKelompok] = useState([]);
   const [waliMap, setWaliMap] = useState({});
@@ -123,6 +154,8 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
   const [reactivateTarget, setReactivateTarget] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
   const [modal, setModal] = useState(null); // "add" | "bulk" | null
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [bulkJenjang, setBulkJenjang] = useState(false);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
@@ -158,6 +191,40 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
         setUsers(false);
         toast.error(formatApiErrorDetail(e.response?.data?.detail));
       });
+
+  const importFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setImporting(true);
+    try {
+      const data = await importPesertaFile(file);
+      toast.success(`${data.count} peserta diimpor.`);
+      await load();
+    } catch (error) {
+      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const exportExcel = async () => {
+    if (!users || exporting) return;
+    setExporting(true);
+    try {
+      const tabName = ({
+        all: "Semua", generus: "Generus", dewasa: "Dewasa", guru: "Guru",
+        pengurus: "Pengurus", "wali-belum": "Wali belum tertaut",
+      })[roleFilter] || "Semua";
+      const exportRows = filterParticipants(users, q, statusFilter, roleFilter, waliMap);
+      await exportPesertaExcel({ rows: exportRows, users, groups: kelompok, tabName });
+      toast.success(`${exportRows.length} peserta diekspor.`);
+    } catch {
+      toast.error("Gagal mengekspor data peserta.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -212,25 +279,7 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
   }, [users, roleFilter, waliMap]);
 
   const filtered = useMemo(() => {
-    if (!users) return [];
-    let list = roleFilter === "all" ? users : users.filter((u) => u.roles?.includes(roleFilter));
-    if (roleFilter === "generus") list = users.filter((u) => u.roles?.includes("peserta") && isGenerusKategori(u));
-    else if (roleFilter === "dewasa") list = users.filter((u) => u.roles?.includes("peserta") && kategoriPeserta(u) === "dewasa");
-    else if (roleFilter === "wali-belum") {
-      list = users.filter((u) => u.roles?.includes("peserta") && isGenerusKategori(u) && !waliMap[u.id]);
-    }
-    if (statusFilter === "pending") list = list.filter((u) => u.status === "pending");
-    else if (statusFilter === "active") list = list.filter((u) => u.status === "active");
-    else if (statusFilter === "nonaktif") list = list.filter((u) => u.status === "nonaktif");
-    else if (statusFilter === "calon") list = list.filter((u) => u.status === "calon");
-    else if (statusFilter === "incomplete") list = list.filter((u) => dataMissing(u).length > 0);
-    const t = qDebounced.trim().toLowerCase();
-    if (!t) return list;
-    return list.filter((u) =>
-      (u.name || "").toLowerCase().includes(t) ||
-      (u.username || "").toLowerCase().includes(t) ||
-      (u.phone || "").toLowerCase().includes(t) ||
-      (u.birthplace || "").toLowerCase().includes(t));
+    return filterParticipants(users, qDebounced, statusFilter, roleFilter, waliMap);
   }, [users, qDebounced, statusFilter, roleFilter, waliMap]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -315,9 +364,37 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-2 text-[#0E4E31] font-bold text-lg">
-        <Users size={20} /> Peserta &amp; Akun
-        {users && <span className="text-sm font-medium text-[#5F6B63]">({users.length})</span>}
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <h1 className="flex items-center gap-2 text-lg font-bold text-[#0E4E31]">
+          <Users size={20} /> Peserta &amp; Akun
+          {users && <span className="text-sm font-medium text-[#5F6B63]">({users.length})</span>}
+        </h1>
+        <div className="flex w-full flex-col gap-2 lg:w-auto lg:flex-row lg:items-center lg:gap-1.5">
+          <div className="grid w-full grid-cols-3 gap-1 lg:flex lg:w-auto">
+            <button type="button" data-testid={PARTICIPANTS.importExcelButton} onClick={() => importFileRef.current?.click()}
+              disabled={importing}
+              className="inline-flex h-[34px] min-w-0 items-center justify-center whitespace-nowrap rounded-lg border border-[#14633F] px-[10px] text-[12.5px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] disabled:opacity-55">
+              {importing ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Upload size={13} className="mr-1 shrink-0" />}
+              ↑ Import Excel
+            </button>
+            <button type="button" data-testid={PARTICIPANTS.exportExcelButton} onClick={exportExcel}
+              disabled={!users || exporting}
+              className="inline-flex h-[34px] min-w-0 items-center justify-center whitespace-nowrap rounded-lg border border-[#14633F] px-[10px] text-[12.5px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] disabled:opacity-55">
+              {exporting ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Download size={13} className="mr-1 shrink-0" />}
+              ↓ Export Excel
+            </button>
+            <button type="button" data-testid={PARTICIPANTS.openBulkData}
+              onClick={() => navigate(`/area/${role}?tab=peserta-bulk`)}
+              className="inline-flex h-[34px] min-w-0 items-center justify-center whitespace-nowrap rounded-lg border border-[#14633F] px-[10px] text-[12.5px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
+              <ListPlus size={13} className="mr-1 shrink-0" /> ≡ Bulk data
+            </button>
+          </div>
+          <button type="button" data-testid={PARTICIPANTS.openAdd} onClick={() => setModal("add")}
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white hover:bg-[#0E4E31] lg:ml-0.5 lg:w-auto">
+            <Plus size={16} /> Tambah peserta
+          </button>
+          <input ref={importFileRef} data-testid={PARTICIPANTS.importExcelFile} type="file" accept=".xlsx,.xlsm,.csv,.txt" onChange={importFile} className="hidden" />
+        </div>
       </div>
 
       <div
@@ -657,8 +734,6 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
         )}
       </div>
 
-      {layarLebar && <ListFab onAdd={() => setModal("add")} addLabel="Tambah Peserta" />}
-
       <BarAksiMelayang
         testid="peserta-bar"
         cari={{ nilai: q, onChange: setQ, placeholder: "Cari peserta" }}
@@ -666,7 +741,6 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
           aktif: statusFilter !== "all",
           onBuka: () => { setDrafStatus(statusFilter); setFilterBarOpen(true); },
         }}
-        tambah={{ onClick: () => setModal("add"), label: "Tambah peserta" }}
         halaman={{
           page: safePage,
           pageCount,
@@ -795,7 +869,11 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
           onConfirm={() => reactivateParticipant(reactivateTarget)}
         />
       )}
-      {modal === "add" && <AddModal kelompok={kelompok} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }} />}
+      {modal === "add" && <AddModal onClose={() => setModal(null)} onDone={(name) => {
+        setModal(null);
+        toast.success(`${name} ditambahkan.`);
+        load();
+      }} />}
       {bulkJenjang && (
         <BulkJenjangModal
           ids={selectedParticipants.map((u) => u.id)}
@@ -887,7 +965,97 @@ function ModalShell({ title, children, onClose, testid, wide = false }) {
   );
 }
 
-function AddModal({ kelompok, onClose, onDone }) {
+function AddModal({ onClose, onDone }) {
+  const [values, setValues] = useState({ name: "", gender: "", dob: "", phone: "" });
+  const [saving, setSaving] = useState(false);
+  const dobInvalid = Boolean(values.name.trim() && values.dob.trim() && !isValidParticipantDob(values.dob));
+  const phoneInvalid = Boolean(values.name.trim() && values.phone.trim() && !isValidParticipantPhone(values.phone));
+  const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const name = values.name.trim();
+    if (!name) {
+      toast.error("Nama wajib diisi.");
+      return;
+    }
+    if (dobInvalid || phoneInvalid) return;
+    setSaving(true);
+    try {
+      await api.post("/admin/users", {
+        name,
+        gender: values.gender || null,
+        dob: values.dob ? values.dob.split("-").reverse().join("-") : null,
+        phone: values.phone.trim() || null,
+        roles: ["peserta"],
+      });
+      onDone(name);
+    } catch (error) {
+      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const fieldClass = (invalid) => `${inp} ${invalid ? "border-red-600 focus:border-red-600" : ""}`;
+
+  return (
+    <Modal
+      onClose={onClose}
+      title="Tambah peserta"
+      subtitle="Hanya nama yang wajib diisi."
+      testid={PARTICIPANTS.addModal}
+      maxWidth={480}
+      centerOnMobile
+      footer={(
+        <div className="flex justify-end gap-2">
+          <button type="button" data-testid={PARTICIPANTS.addCancel} onClick={onClose}
+            className="h-11 rounded-xl border border-[#E7E3D8] px-4 text-sm font-semibold text-[#5F6B63] hover:bg-[#F6F4EE]">
+            Batal
+          </button>
+          <button type="submit" form="peserta-quick-add-form" data-testid={PARTICIPANTS.addSubmit} disabled={saving}
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white hover:bg-[#0E4E31] disabled:opacity-55">
+            {saving ? <Loader2 size={16} className="animate-spin" /> : null} Simpan
+          </button>
+        </div>
+      )}
+    >
+      <form id="peserta-quick-add-form" onSubmit={submit} className="space-y-3" data-testid={PARTICIPANTS.addForm}>
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold text-[#14201A]">Nama *</span>
+          <input data-testid={PARTICIPANTS.addName} autoFocus required value={values.name}
+            onChange={(event) => set("name", event.target.value)} placeholder="Nama peserta"
+            className={`${inp} text-sm`} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold text-[#14201A]">Jenis kelamin</span>
+          <select data-testid={PARTICIPANTS.addGender} value={values.gender} onChange={(event) => set("gender", event.target.value)}
+            className={`${inp} text-sm`}>
+            <option value="">-</option>
+            <option value="L">Laki-laki</option>
+            <option value="P">Perempuan</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold text-[#14201A]">Tanggal lahir</span>
+          <input data-testid={PARTICIPANTS.addDob} inputMode="numeric" autoComplete="bday" value={values.dob}
+            onChange={(event) => set("dob", formatParticipantDobInput(event.target.value))}
+            placeholder="DD-MM-YYYY" className={fieldClass(dobInvalid)} />
+          {dobInvalid && <span className="mt-1 block text-xs text-red-700">Tanggal lahir pakai format DD-MM-YYYY.</span>}
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold text-[#14201A]">No HP</span>
+          <input data-testid={PARTICIPANTS.addPhone} inputMode="tel" value={values.phone}
+            onChange={(event) => set("phone", event.target.value)} placeholder="08 atau 62"
+            className={fieldClass(phoneInvalid)} />
+          {phoneInvalid && <span className="mt-1 block text-xs text-red-700">No HP diawali 08 atau 62.</span>}
+        </label>
+      </form>
+    </Modal>
+  );
+}
+
+export function AdvancedAddParticipantModal({ kelompok, onClose, onDone }) {
   const [f, setF] = useState({ name: "", gender: "", marital: "", birthplace: "", dob: "", phone: "", whatsapp: "", email: "", address: "", kelompok_id: "", jenjang: "", nomor_wa_wali: "" });
   const [jenjangList, setJenjangList] = useState([]);
   const [saving, setSaving] = useState(false);

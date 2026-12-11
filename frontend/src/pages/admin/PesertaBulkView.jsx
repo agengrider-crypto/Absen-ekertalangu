@@ -2,6 +2,10 @@ import { useRef, useState } from "react";
 import { ListPlus, Loader2, Trash2, Plus, Download, Upload, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { api, API, formatApiErrorDetail } from "@/lib/api";
+import {
+  formatParticipantDobInput, isValidParticipantDob, isValidParticipantPhone,
+} from "@/lib/participantValidation";
+import { importPesertaFile } from "@/lib/importPeserta";
 
 const cell = "h-10 rounded-lg border px-2.5 text-sm outline-none focus:border-[#14633F] bg-white w-full";
 const emptyRow = () => ({ name: "", gender: "", birthplace: "", dob: "", phone: "" });
@@ -13,13 +17,6 @@ function normG(value) {
   return "";
 }
 
-function formatDobInput(value) {
-  const digits = String(value || "").replace(/\D/g, "").slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}-${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`;
-}
-
 function normalizePastedDate(value) {
   return String(value || "").trim().replace(/[/.]/g, "-");
 }
@@ -27,21 +24,9 @@ function normalizePastedDate(value) {
 function rowErrors(row) {
   if (!row.name.trim()) return [];
   const errors = [];
-  if (row.dob.trim() && !validDob(row.dob)) errors.push("dob");
-  if (row.phone.trim() && !/^(?:08|62)\d{7,13}$|^\+62\d{7,13}$/.test(row.phone.trim())) errors.push("phone");
+  if (row.dob.trim() && !isValidParticipantDob(row.dob)) errors.push("dob");
+  if (row.phone.trim() && !isValidParticipantPhone(row.phone)) errors.push("phone");
   return errors;
-}
-
-function validDob(value) {
-  const match = String(value).match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  if (!match) return false;
-  const [, dd, mm, yyyy] = match;
-  const year = Number(yyyy);
-  const month = Number(mm);
-  const day = Number(dd);
-  if (year < 1900 || year > 2100 || month < 1 || month > 12) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 export default function PesertaBulkView() {
@@ -119,11 +104,7 @@ export default function PesertaBulkView() {
     if (!file) return;
     setImporting(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const { data } = await api.post("/admin/users/import", fd, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const data = await importPesertaFile(file);
       setImportResult(data);
       toast.success(`${data.count} peserta diimpor.`);
     } catch (error) {
@@ -246,7 +227,7 @@ export default function PesertaBulkView() {
                     )}
                     <td className="px-1">
                       <input data-testid={`bulk-dob-${i}`} className={`${cell} ${errors.includes("dob") ? "border-red-600" : "border-[#E7E3D8]"}`}
-                        value={row.dob} onChange={(e) => setCell(i, "dob", formatDobInput(e.target.value))} placeholder="DD-MM-YYYY" inputMode="numeric" />
+                        value={row.dob} onChange={(e) => setCell(i, "dob", formatParticipantDobInput(e.target.value))} placeholder="DD-MM-YYYY" inputMode="numeric" />
                       {errors.includes("dob") && <span className="mt-1 block text-[11px] leading-tight text-red-700">Tanggal lahir pakai format DD-MM-YYYY.</span>}
                     </td>
                     <td className="px-1">
@@ -286,7 +267,7 @@ export default function PesertaBulkView() {
                   </select>
                   <div>
                     <input data-testid={`bulk-dob-${i}`} className={`${cell} ${errors.includes("dob") ? "border-red-600" : "border-[#E7E3D8]"}`}
-                      value={row.dob} onChange={(e) => setCell(i, "dob", formatDobInput(e.target.value))} placeholder="DD-MM-YYYY" inputMode="numeric" />
+                      value={row.dob} onChange={(e) => setCell(i, "dob", formatParticipantDobInput(e.target.value))} placeholder="DD-MM-YYYY" inputMode="numeric" />
                     {errors.includes("dob") && <span className="mt-1 block text-[11px] leading-tight text-red-700">Tanggal lahir pakai format DD-MM-YYYY.</span>}
                   </div>
                 </div>
