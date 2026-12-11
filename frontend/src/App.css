@@ -184,3 +184,154 @@
         grid-template-columns: repeat(2, 86mm);
     }
 }
+
+.name-tag-selection-toolbar {
+    top: calc(8px + env(safe-area-inset-top));
+}
+
+.kartu-nama-print-area {
+    display: none;
+}
+
+.kartu-nama-a4-diagram {
+    display: grid;
+    width: min(100%, 150px);
+    aspect-ratio: 190 / 277;
+    grid-template-columns: repeat(var(--kartu-diagram-kolom, 1), minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 2px;
+    padding: 5px;
+    border: 1px solid #8A948D;
+    border-radius: 6px;
+    background: #fff;
+}
+
+.kartu-nama-a4-diagram span {
+    min-width: 0;
+    border: 1px solid #B9DEC9;
+    border-radius: 2px;
+    background: #E3F3EA;
+}
+
+.kartu-nama-card {
+    box-sizing: border-box;
+    position: relative;
+    display: flex;
+    width: var(--kartu-lebar);
+    height: var(--kartu-tinggi);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 3mm;
+    overflow: hidden;
+    padding: 5mm;
+    border: 0.3mm solid #222;
+    border-radius: 3mm;
+    background: #fff;
+    color: #111;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.kartu-nama-card-preview {
+    width: min(100%, 300px);
+    height: auto;
+    aspect-ratio: var(--kartu-aspect);
+}
+
+.kartu-nama-card-brand {
+    position: absolute;
+    top: 2mm;
+    right: 3mm;
+    font-size: 7pt;
+    color: #444;
+}
+
+.kartu-nama-card-identity {
+    display: flex;
+    max-width: 100%;
+    align-items: center;
+    flex-direction: column;
+    gap: 2mm;
+    text-align: center;
+}
+
+.kartu-nama-card-identity strong {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-size: 13pt;
+    line-height: 1.15;
+}
+
+.kartu-nama-card-identity span {
+    max-width: 100%;
+    border: 0.3mm solid #555;
+    border-radius: 999px;
+    padding: 0.6mm 2.5mm;
+    font-size: 9pt;
+}
+
+.kartu-nama-card > svg {
+    display: block;
+    width: min(72%, 42mm);
+    height: auto;
+    max-height: 62%;
+    flex: 0 0 auto;
+}
+
+.kartu-nama-card-qr-only > svg {
+    width: 82%;
+    max-height: 82%;
+}
+
+.kartu-nama-card-hole {
+    position: absolute;
+    top: 2mm;
+    left: 50%;
+    width: 4mm;
+    height: 4mm;
+    transform: translateX(-50%);
+    border: 0.4mm solid #777;
+    border-radius: 50%;
+    background: #fff;
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 10mm;
+    }
+
+    .kartu-nama-print-area,
+    .kartu-nama-print-area * {
+        visibility: visible !important;
+    }
+
+    .kartu-nama-print-area {
+        display: block !important;
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 190mm;
+        overflow: visible;
+        background: #fff;
+    }
+
+    .kartu-nama-print-page {
+        display: grid !important;
+        width: 190mm;
+        height: 277mm;
+        align-content: start;
+        justify-content: start;
+        grid-template-columns: repeat(var(--kartu-kolom), var(--kartu-lebar));
+        grid-auto-rows: var(--kartu-tinggi);
+        gap: 3mm;
+        break-after: page;
+        page-break-after: always;
+    }
+
+    .kartu-nama-print-page:last-child {
+        break-after: auto;
+        page-break-after: auto;
+    }
+}

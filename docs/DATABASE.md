@@ -29,6 +29,7 @@ Tidak ada relasi/`$lookup`. Referensi antar dokumen memakai **id string**.
   education: "SMA" | null,                  // EDUCATION_OPTIONS
   mubaligh: "belum" | "sudah" | null,
   kelompok_id: "<uuid>" | null,
+  kendala_kartu: "tidak_punya_device" | "sepuh" | "lainnya" | null, // kendala kartu fisik; opsional
   roles: ["peserta"],                       // admin | pengurus | peserta | guru
   status: "active" | "pending" | "nonaktif",
   must_change_password: false,              // true untuk kata sandi sementara; login dibatasi ke setup

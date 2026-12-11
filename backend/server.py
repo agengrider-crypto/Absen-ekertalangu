@@ -258,7 +258,7 @@ def profile_missing_fields(user: dict) -> List[str]:
     return missing
 
 
-def public_user(user: dict, include_photo: bool = False) -> dict:
+def public_user(user: dict, include_photo: bool = False, include_kendala: bool = False) -> dict:
     missing = profile_missing_fields(user)
     data = {
         "id": str(user["_id"]),
@@ -297,6 +297,8 @@ def public_user(user: dict, include_photo: bool = False) -> dict:
     }
     if include_photo:
         data["photo"] = user.get("photo")
+    if include_kendala:
+        data["kendala_kartu"] = user.get("kendala_kartu")
     return data
 
 class LoginInput(BaseModel):
@@ -1256,7 +1258,7 @@ async def admin_users(admin: dict = Depends(require_staff), include_system: bool
     query = {} if include_system else {"is_system": {"$ne": True}}
     # Projection: foto base64 tidak pernah dikirim di daftar (hanya penanda has_photo).
     users = await db.users.find(query, {"photo": 0}).sort("created_at", -1).to_list(1000)
-    return [public_user(u) for u in users]
+    return [public_user(u, include_kendala=True) for u in users]
 
 
 @api_router.get("/admin/users/kelengkapan")
@@ -10899,12 +10901,41 @@ async def pendataan_putuskan_massal(body: PendataanMassalPutusanInput,
 # Setiap pencetakan menambah satu catatan (tidak menimpa).
 # ---------------------------------------------------------------------------
 KARTU_CETAK_ALASAN = ("Tidak punya device", "Sudah sepuh", "Lainnya")
+KARTU_KENDALA = ("tidak_punya_device", "sepuh", "lainnya")
 
 
 class KartuCetakInput(BaseModel):
     peserta_ids: List[str] = []
     alasan: str = ""
     alasan_lain: Optional[str] = None
+
+
+class KartuKendalaInput(BaseModel):
+    peserta_ids: List[str] = []
+    kendala: Optional[str] = None
+
+
+@api_router.patch("/staff/kartu-kendala")
+async def kartu_kendala_simpan(body: KartuKendalaInput, staff: dict = Depends(require_staff)):
+    """Simpan kendala kartu untuk peserta terpilih."""
+    kendala = (body.kendala or "").strip() or None
+    if kendala is not None and kendala not in KARTU_KENDALA:
+        raise HTTPException(status_code=400, detail="Kendala kartu tidak dikenali.")
+    ids = [i for i in dict.fromkeys(body.peserta_ids or []) if i]
+    if not ids:
+        raise HTTPException(status_code=400, detail="Pilih peserta dulu.")
+    if len(ids) > 1000:
+        raise HTTPException(status_code=400, detail="Maksimal 1.000 peserta sekali simpan.")
+    oids = [ObjectId(i) for i in ids if ObjectId.is_valid(i)]
+    if len(oids) != len(ids):
+        raise HTTPException(status_code=400, detail="Ada peserta yang tidak dikenali.")
+    ada = await db.users.find({"_id": {"$in": oids}, "roles": "peserta"},
+                              {"_id": 1}).to_list(1000)
+    if len(ada) != len(oids):
+        raise HTTPException(status_code=400, detail="Ada peserta yang tidak dikenali.")
+    update = {"$set": {"kendala_kartu": kendala}} if kendala else {"$unset": {"kendala_kartu": ""}}
+    await db.users.update_many({"_id": {"$in": oids}, "roles": "peserta"}, update)
+    return {"ok": True, "jumlah": len(oids), "kendala": kendala}
 
 
 @api_router.post("/staff/kartu-cetak")

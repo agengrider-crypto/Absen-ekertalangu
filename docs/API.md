@@ -108,6 +108,14 @@ curl -b ck.txt https://<domain>/api/auth/me
 | DELETE | `/api/admin/kelompok/{kelompok_id}` | `require_admin` | Hapus |
 | GET | `/api/admin/logs` | `require_staff` | Log aktivitas |
 
+### Kartu nama
+
+| Method | Path | Guard | Keterangan |
+|---|---|---|---|
+| PATCH | `/api/staff/kartu-kendala` | `require_staff` | Simpan atau hapus kendala peserta `{peserta_ids: [...], kendala: "tidak_punya_device" \| "sepuh" \| "lainnya" \| null}`; maksimal 1.000 peserta |
+
+Respons `GET /api/admin/users` menyertakan `kendala_kartu` hanya untuk dipakai halaman Kartu nama.
+
 ---
 
 ## 5. Kegiatan

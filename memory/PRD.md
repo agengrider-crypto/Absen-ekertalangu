@@ -939,3 +939,8 @@ Script verifikasi: `/app/tests/fase12_check.py`.
 - Akses Kartu Nama tersedia dari sidebar; pratinjau menunjukkan kartu yang dipilih dan orientasinya sebelum dicetak.
 - Kotak centang pilih-semua dan tombol aktivasi menghitung hanya akun Peserta tunggal yang pending dengan tanggal lahir valid.
 - Label pada kisi menu mobile memiliki tata letak kolom dan tinggi seragam agar tidak bergeser saat nama fitur terbungkus dua baris.
+
+## Pembaruan Halaman Kartu Nama
+- Pemilihan peserta mendukung pencarian nama dan nomor HP, filter status/kartu, serta pagination.
+- Kendala kartu disimpan opsional per peserta (`tidak_punya_device`, `sepuh`, `lainnya`) dan dapat diterapkan massal.
+- Pratinjau/cetak mendukung name tag A7, kartu ATM/KTP, kartu nama, dan QR saja; QR permanen serta tautan kartu menggunakan alur yang sudah ada.

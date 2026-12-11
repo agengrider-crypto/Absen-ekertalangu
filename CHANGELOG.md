@@ -4,6 +4,14 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan Halaman Kartu Nama
+
+- Halaman Kartu nama dirapikan dengan pencarian nama/nomor HP, filter status dan kartu,
+  daftar berhalaman, pemilihan peserta, kendala per peserta, serta pratinjau empat format
+  cetak. Alur cetak dan tautan QR yang sudah ada tetap digunakan.
+- Kendala disimpan opsional pada `users.kendala_kartu` melalui
+  `PATCH /api/staff/kartu-kendala` (`require_staff`).
+
 ## Pembaruan 5 Desember 2026 (Meja presensi)
 
 - **Menu baru "Meja presensi"** di grup Kegiatan (Administrator & Pengurus, dicek di
