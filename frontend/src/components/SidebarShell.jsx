@@ -115,7 +115,7 @@ export function SidebarShell({
           </button>
         </div>
       )}
-      <nav className={`flex-1 ${mobile ? "px-4" : collapsed ? "px-2" : "px-2.5"} ${mobile ? "py-4" : "py-2"} overflow-y-auto`}>
+      <nav className={`${mobile ? "" : "min-h-0"} flex-1 ${mobile ? "px-4" : collapsed ? "px-2" : "px-2.5"} ${mobile ? "py-4" : "py-2"} overflow-y-auto`}>
         {menu.map((m) => {
           if (!m.items) {
             return (
