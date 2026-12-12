@@ -4,7 +4,7 @@ import {
   Users, Search, Loader2, UserPlus, X, Eye, AlertTriangle,
   ClipboardList, CalendarDays, Heart, Printer, QrCode, ChevronLeft, ChevronRight,
   MoreHorizontal, User as UserIcon, History, SlidersHorizontal, Clock,
-  Link2, RefreshCw, Power, Pause, CheckSquare, Upload, Download, ListPlus, Plus,
+  Link2, RefreshCw, Power, Pause, CheckSquare, Upload, Download, ListPlus, Plus, Minus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
