@@ -744,6 +744,7 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
           aktif: statusFilter !== "all",
           onBuka: () => { setDrafStatus(statusFilter); setFilterBarOpen(true); },
         }}
+        tambah={{ onClick: () => setModal("add"), label: "Tambah peserta" }}
         halaman={{
           page: safePage,
           pageCount,
