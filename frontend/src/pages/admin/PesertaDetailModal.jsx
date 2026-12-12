@@ -8,13 +8,13 @@ import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { PARTICIPANTS } from "@/constants/testIds";
-import ContactButtons from "@/components/ContactButtons";
+import { waNumber } from "@/components/ContactButtons";
 import { DateField } from "@/components/DateField";
 import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
 import {
   EDUCATION_OPTIONS, MUBALIGH_OPTIONS, MARITAL_OPTIONS, ACTION_LABELS,
-  genderLabel, statusBadge, statusEmoji, formatTanggal, formatDateTime, maritalLabel, mubalighLabel, jenjangLabel, kategoriDariStatus,
+  genderLabel, statusBadge, formatTanggal, formatDateTime, maritalLabel, jenjangLabel, kategoriDariStatus,
 } from "./adminUtils";
 
 const inp = "w-full h-[46px] px-3.5 rounded-xl border border-[#8A948D] text-base outline-none focus:border-[#14633F] bg-white";
@@ -29,6 +29,21 @@ const TABS = [
 ];
 
 const ROLE_NAMES = { admin: "Admin", pengurus: "Pengurus", peserta: "Peserta", guru: "Guru" };
+const PROFILE_EDUCATION_OPTIONS = [...new Set([
+  ...EDUCATION_OPTIONS,
+  "Belum sekolah", "TK / PAUD", "SD / MI", "SMP / MTs", "SMA / SMK / MA",
+  "D1 – D3", "S1 / D4", "Lainnya",
+])];
+const OCCUPATION_OPTIONS = [
+  "Pelajar / mahasiswa", "Belum bekerja", "Karyawan swasta", "PNS / ASN / TNI / Polri",
+  "Wiraswasta / pengusaha", "Pedagang", "Petani / peternak / nelayan", "Guru / dosen",
+  "Tenaga kesehatan", "Buruh / pekerja harian", "Ibu rumah tangga", "Pensiunan", "Lainnya",
+];
+const HOBBY_OPTIONS = [
+  "Olahraga", "Musik", "Seni dan desain", "Memasak", "Komputer / IT", "Foto dan video",
+  "Berbicara di depan umum (MC)", "Menulis", "Mengajar", "Teknik / perbengkelan", "Lainnya",
+];
+const PARTICIPANT_STATUS_OPTIONS = ["Baru", "Tetap", "Pindahan", "Tamu"];
 const STATUS_ABSEN = {
   hadir: { label: "Hadir", cls: "bg-[#E3F3EA] text-[#0E4E31]" },
   izin: { label: "Izin", cls: "bg-[#FBF1D6] text-[#6B4500]" },
@@ -45,11 +60,57 @@ const LOG_COLORS = {
 };
 
 function InfoRow({ label, value }) {
+  const isEmpty = value === null || value === undefined || value === "";
   return (
     <div className="min-w-0">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-[#5F6B63]">{label}</div>
-      <div className="mt-0.5 break-words text-sm font-medium text-[#14201A]">{value || "-"}</div>
+      <div className={`mt-0.5 break-words text-sm font-medium ${isEmpty ? "text-[#AEB5B0]" : "text-[#14201A]"}`}>{isEmpty ? "-" : value}</div>
     </div>
+  );
+}
+
+function currentMonthSummary(activities, now = new Date()) {
+  const pad = (value) => String(value).padStart(2, "0");
+  const monthKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  const todayKey = `${monthKey}-${pad(now.getDate())}`;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const finished = (activities || []).filter((activity) => {
+    const date = String(activity.date || "").slice(0, 10);
+    if (!date.startsWith(`${monthKey}-`) || date > todayKey) return false;
+    if (date < todayKey) return true;
+    const endTime = activity.end_time;
+    if (!endTime) return false;
+    const [hours, minutes] = String(endTime).split(":").map(Number);
+    return Number.isFinite(hours) && Number.isFinite(minutes) && hours * 60 + minutes <= nowMinutes;
+  });
+  const counts = finished.reduce((result, activity) => {
+    if (activity.status === "hadir") result.hadir += 1;
+    else if (activity.status === "izin" || activity.status === "sakit") result.izin += 1;
+    else if (activity.status === "alpha" || activity.status === "alpa") result.alpa += 1;
+    return result;
+  }, { hadir: 0, izin: 0, alpa: 0 });
+  return {
+    ...counts,
+    total: finished.length,
+    percent: finished.length ? Math.round((counts.hadir / finished.length) * 100) : 0,
+    label: new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(now),
+  };
+}
+
+function ProfileBlock({ title, onEdit, children, testid }) {
+  return (
+    <section className={`${card} p-4`} data-testid={testid}>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className="text-[11px] font-bold tracking-[0.12em] text-[#14633F]">{title}</h3>
+        {onEdit && (
+          <button type="button" data-testid={testid === "detail-profile-identity" ? "button-start-edit" : `${testid}-edit`}
+            onClick={onEdit} className="h-8 rounded-lg px-2.5 text-xs font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none">
+            Ubah
+          </button>
+        )}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -78,6 +139,10 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
   const [busy, setBusy] = useState("");
   const [tab, setTab] = useState(initialTab);
   const [editing, setEditing] = useState(false);
+  const [editingSection, setEditingSection] = useState("identity");
+  const editSectionRefs = useRef({});
+  const [animatedAttendancePercent, setAnimatedAttendancePercent] = useState(0);
+  const [attendanceBarPercent, setAttendanceBarPercent] = useState(0);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [hapusConfirm, setHapusConfirm] = useState(false);
   const [gagal, setGagal] = useState(false);
@@ -225,13 +290,18 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
     setSaving(true);
     try {
       const payload = {
-        name: form.name, email: form.email || "", phone: form.phone || "",
-        whatsapp: form.whatsapp || "", dob: form.dob || null, birthplace: form.birthplace || "",
-        address: form.address || "", gender: form.gender || null,
-        education: form.education || null, mubaligh: form.mubaligh || null,
-        marital: form.marital || null,
-        jenjang: kategoriDariStatus(form.marital) === "generus" ? (form.jenjang || null) : undefined,
-        nomor_wa_wali: form.nomor_wa_wali || null,
+        name: form.name, nickname: form.nickname || "", username: form.username || "",
+        email: form.email || "", phone: form.phone || "",
+        whatsapp: form.whatsapp || "", dob: form.dob || "", birthplace: form.birthplace || "",
+        address: form.address || "", gender: form.gender || "",
+        education: form.education || "", occupation: form.occupation || "",
+        hobby: form.hobby || "", parent_name: form.parent_name || "",
+        member_id: form.member_id || "", group_origin: form.group_origin || "",
+        participant_status: form.participant_status || "",
+        joined_at: form.joined_at || "", mubaligh: form.mubaligh || "",
+        marital: form.marital || "",
+        jenjang: form.jenjang || "",
+        nomor_wa_wali: form.nomor_wa_wali || "",
         pengajar: Boolean(form.pengajar),
         photo: form.photo ?? null, roles: form.roles, kelompok_id: form.kelompok_id || null,
         needs_completion: false,
@@ -363,7 +433,50 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
     || null;
   const six = report && report !== false ? report.six_months : null;
   const activities = report && report !== false ? (report.activities || []) : [];
+  const monthSummary = currentMonthSummary(activities);
   const participantLogs = (logs || []).filter((l) => l.target === userId);
+
+  const startEditing = (section) => {
+    setEditingSection(section);
+    setTab("profil");
+    setEditing(true);
+  };
+
+  useEffect(() => {
+    if (!editing || tab !== "profil") return undefined;
+    const frame = requestAnimationFrame(() => {
+      editSectionRefs.current[editingSection]?.scrollIntoView({
+        behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editing, editingSection, tab]);
+
+  useEffect(() => {
+    if (tab !== "profil") return undefined;
+    setAnimatedAttendancePercent(0);
+    setAttendanceBarPercent(0);
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) {
+      setAnimatedAttendancePercent(monthSummary.percent);
+      setAttendanceBarPercent(monthSummary.percent);
+      return undefined;
+    }
+    const start = performance.now();
+    let frame;
+    const countUp = (time) => {
+      const progress = Math.min((time - start) / 600, 1);
+      setAnimatedAttendancePercent(Math.round(monthSummary.percent * progress));
+      if (progress < 1) frame = requestAnimationFrame(countUp);
+    };
+    frame = requestAnimationFrame(countUp);
+    const barTimer = setTimeout(() => setAttendanceBarPercent(monthSummary.percent), 20);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(barTimer);
+    };
+  }, [tab, monthSummary.percent]);
 
   const doHapus = async () => {
     try {
@@ -413,80 +526,51 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
       onClick: () => { setHapusConfirm(true); return false; },
     },
   ].filter(Boolean) : [];
+  const accountCard = (testid) => (
+    <section className={`${card} p-4`} data-testid={testid}>
+      <h3 className="mb-3 text-[11px] font-bold tracking-[0.12em] text-[#14633F]">AKUN</h3>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+        <InfoRow label="Peran" value={(data.roles || []).map((r) => ROLE_NAMES[r] || r).join(" · ")} />
+        <InfoRow label="Status" value={data.status === "active" ? "Aktif" : "Belum aktif"} />
+        <InfoRow
+          label="Kata sandi"
+          value={data.status === "pending" || data.must_change_password || statusLogin?.sandi_masih_default
+            ? "Belum diganti"
+            : "Sudah diganti"}
+        />
+      </div>
+    </section>
+  );
 
   return (
     <>
     <Modal
       onClose={onClose}
       testid="peserta-detail-modal"
+      title="Detail peserta"
       closeTestId="button-close-detail"
-      maxWidth={960}
+      maxWidth={1040}
       hideClose
-      bodyClassName="bg-[#F6F4EE] p-4 sm:p-5"
+      bodyClassName="bg-[#F6F4EE] p-3 sm:p-5"
       header={(
-        <>
-          <div className="flex items-start justify-between gap-3 px-4 pt-3 sm:px-5">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3F3EA] text-[#0E4E31]">
-                {data?.photo ? (
-                  <img src={data.photo} alt={data.name} className="h-full w-full object-cover" />
-                ) : (
-                  <span className="text-sm font-bold">
-                    {(data?.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
-                  </span>
-                )}
-              </div>
-              <div className="min-w-0">
-                <h2 className="truncate font-heading text-base font-bold leading-tight text-[#14201A]">
-                  {data?.name || (gagal ? "Gagal memuat" : "Memuat data…")}
-                </h2>
-                <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-[#5F6B63]">
-                  <span className="truncate">{data?.username ? `@${data.username}` : "Detail peserta"}</span>
-                  {badge && <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>{badge.label}</span>}
-                </div>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              {data && (
-                <button
-                  type="button"
-                  onClick={() => setActionsOpen(true)}
-                  aria-label="Aksi lainnya"
-                  title="Aksi lainnya"
-                  data-testid="button-more-actions"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl text-[#5F6B63] transition-colors hover:bg-[#F0EEE6] hover:text-[#0E4E31]"
-                >
-                  <MoreHorizontal size={20} />
-                </button>
-              )}
-              <button data-testid="button-close-detail" onClick={onClose} aria-label="Tutup" className="flex h-9 w-9 items-center justify-center rounded-xl text-[#5F6B63] transition-colors hover:bg-[#F0EEE6]"><X size={20} /></button>
-            </div>
+        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+          <h2 id="peserta-detail-modal-title" className="font-heading text-base font-bold leading-tight text-[#14201A]">Detail peserta</h2>
+          <div className="flex shrink-0 items-center gap-1">
+            {data && (
+              <button
+                type="button"
+                onClick={() => setActionsOpen(true)}
+                aria-label="Aksi peserta"
+                title="Aksi peserta"
+                data-testid="button-more-actions"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-[#5F6B63] transition-colors duration-[120ms] hover:bg-[#F0EEE6] hover:text-[#0E4E31] motion-reduce:transition-none"
+              >
+                <MoreHorizontal size={20} />
+              </button>
+            )}
+            <button data-testid="button-close-detail" onClick={onClose} aria-label="Tutup" className="flex h-9 w-9 items-center justify-center rounded-xl text-[#5F6B63] transition-colors duration-[120ms] hover:bg-[#F0EEE6] motion-reduce:transition-none"><X size={20} /></button>
           </div>
-
-          {/* Tabs */}
-          <div className="mt-2 flex gap-1 overflow-x-auto px-3 sm:px-4" role="tablist" aria-label="Bagian detail peserta">
-            {TABS.map((t) => {
-              const Icon = t.icon;
-              const active = tab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`detail-tab-${t.key}`}
-                  onClick={() => setTab(t.key)}
-                  className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-t-lg px-3 text-sm font-semibold transition-colors ${
-                    active ? "text-[#0E4E31]" : "text-[#5F6B63] hover:text-[#0E4E31]"
-                  }`}
-                >
-                  <Icon size={15} /> {t.label}
-                  <span className={`absolute inset-x-2 bottom-0 h-0.5 rounded-full transition-colors ${active ? "bg-[#14633F]" : "bg-transparent"}`} />
-                </button>
-              );
-            })}
-          </div>
-        </>
+        </div>
       )}
     >
         {!data ? (
@@ -503,115 +587,140 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
             <div className="flex flex-1 justify-center p-16"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>
           )
         ) : (
-          <div>
+          <div className="lg:grid lg:grid-cols-[310px_minmax(0,1fr)] lg:gap-4">
+            <aside className="mb-4 space-y-3 lg:mb-0">
+              <section className={`${card} p-4 text-center`} data-testid="detail-identity-card">
+                <div className="mx-auto flex h-[76px] w-[76px] items-center justify-center overflow-hidden rounded-full bg-[#E3F3EA] text-2xl font-bold text-[#0E4E31]">
+                  {data.photo ? <img src={data.photo} alt={data.name} className="h-full w-full object-cover" />
+                    : (data.name || "?").split(" ").map((word) => word[0]).slice(0, 2).join("").toUpperCase()}
+                </div>
+                <h3 className="mt-3 break-words text-base font-bold text-[#14201A]">{data.name}</h3>
+                <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>{badge.label}</span>
+                  {(data.roles || []).map((r) => (
+                    <span key={r} className="rounded-full bg-[#E3F3EA] px-2 py-0.5 text-[11px] font-medium text-[#14201A]">{ROLE_NAMES[r] || r}</span>
+                  ))}
+                  <span className="rounded-full bg-[#F0EEE6] px-2 py-0.5 text-[11px] font-medium text-[#5F6B63]">{data.participant_status || "-"}</span>
+                </div>
+                <div className="mt-2 break-words text-xs text-[#8A948D]">
+                  {data.username || "-"} · ID anggota: {data.member_id || "-"}
+                </div>
+              </section>
+
+              <section className={`${card} p-4`} data-testid="detail-month-attendance">
+                <h3 className="text-sm font-semibold text-[#14201A]">Kehadiran · {monthSummary.label}</h3>
+                {report === null ? (
+                  <div className="mt-3 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={20} /></div>
+                ) : (
+                  <>
+                    <div className="mt-2 text-3xl font-bold tabular-nums text-[#0E4E31]">{animatedAttendancePercent}%</div>
+                    <p className="text-xs text-[#5F6B63]">
+                      {monthSummary.total
+                        ? `${monthSummary.hadir} dari ${monthSummary.total} kegiatan`
+                        : "Belum ada kegiatan bulan ini"}
+                    </p>
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#E3F3EA]">
+                      <div
+                        className="h-full rounded-full bg-[#14633F] transition-[width] duration-[600ms] ease-out motion-reduce:transition-none"
+                        style={{ width: `${attendanceBarPercent}%` }}
+                      />
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-1.5">
+                      <StatCard label="Hadir" value={monthSummary.hadir} color="text-[#0E4E31]" />
+                      <StatCard label="Izin" value={monthSummary.izin} color="text-[#6B4500]" />
+                      <StatCard label="Alpa" value={monthSummary.alpa} color="text-[#A32A2A]" />
+                    </div>
+                  </>
+                )}
+              </section>
+
+              <section className={`${card} p-4`} data-testid="detail-contact-card">
+                <h3 className="mb-3 text-[11px] font-bold tracking-[0.12em] text-[#14633F]">HUBUNGI</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="min-w-0 text-center">
+                    <button type="button" disabled={!data.phone && !data.whatsapp}
+                      onClick={() => { const number = data.phone || data.whatsapp; if (number) window.location.href = `tel:${number.replace(/\s+/g, "")}`; }}
+                      className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#14633F] text-xs font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] disabled:opacity-45 motion-reduce:transition-none">
+                      <Phone size={15} /> Telepon
+                    </button>
+                    <div className="mt-1 break-words text-xs text-[#5F6B63]">{data.phone || data.whatsapp || "-"}</div>
+                  </div>
+                  <div className="min-w-0 text-center">
+                    <button type="button" disabled={!waNumber(data.whatsapp || data.phone)}
+                      onClick={() => { const number = waNumber(data.whatsapp || data.phone); if (number) window.open(`https://wa.me/${number}`, "_blank", "noopener,noreferrer"); }}
+                      className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#14633F] text-xs font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] disabled:opacity-45 motion-reduce:transition-none">
+                      <MessageCircle size={15} /> WhatsApp
+                    </button>
+                    <div className="mt-1 break-words text-xs text-[#5F6B63]">
+                      {data.whatsapp || (data.phone ? `+${waNumber(data.phone)}` : "-")}
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <div className="hidden lg:block">{accountCard("detail-account-card-desktop")}</div>
+            </aside>
+
+            <div className="min-w-0">
+              <div className="mb-3 flex gap-1 overflow-x-auto border-b border-[#E7E3D8]" role="tablist" aria-label="Bagian detail peserta">
+                {TABS.map((t) => {
+                  const Icon = t.icon;
+                  const active = tab === t.key;
+                  return (
+                    <button key={t.key} type="button" role="tab" aria-selected={active}
+                      data-testid={`detail-tab-${t.key}`} onClick={() => setTab(t.key)}
+                      className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 px-3 text-sm font-semibold transition-colors duration-[120ms] motion-reduce:transition-none ${
+                        active ? "text-[#0E4E31]" : "text-[#5F6B63] hover:text-[#0E4E31]"
+                      }`}>
+                      <Icon size={15} /> {t.label}
+                      <span className={`absolute inset-x-2 bottom-0 h-0.5 rounded-full transition-colors duration-[120ms] motion-reduce:transition-none ${active ? "bg-[#14633F]" : "bg-transparent"}`} />
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="min-w-0">
             {/* ---------------- PROFIL ---------------- */}
             {tab === "profil" && (
               <div className="space-y-3.5">
                 {!editing ? (
                   <>
-                    <div className={`${card} p-4`}>
-                      <div className="flex items-center gap-4">
-                        <div className="relative shrink-0">
-                          <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[#E3F3EA] text-[#0E4E31]">
-                            {data.photo ? <img src={data.photo} alt={data.name} className="h-full w-full object-cover" /> : <UserIcon size={28} />}
-                          </div>
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-base font-bold text-[#14201A]">{data.name}</div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>{badge.label}</span>
-                            {(data.roles || []).map((r) => (
-                              <span key={r} className="rounded-full bg-[#E3F3EA] px-2 py-0.5 text-[11px] font-medium text-[#14201A]">{ROLE_NAMES[r] || r}</span>
-                            ))}
-                          </div>
-                          <div className="mt-1 truncate text-xs text-[#5F6B63]">
-                            {data.username ? `@${data.username}` : "Belum punya nama pengguna"}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <ContactButtons
-                      phone={form.phone}
-                      whatsapp={form.whatsapp}
-                      name={data.name}
-                      testidPrefix="detail-kontak"
-                      label={`Hubungi ${data.name || "Peserta"}`}
-                    />
-
-                    <div className={`${card} p-4`}>
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <div className="text-sm font-semibold text-[#14201A]">Biodata</div>
-                        {canManageRoles && (
-                          <button
-                            type="button"
-                            data-testid="button-start-edit"
-                            onClick={() => setEditing(true)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-[#0E4E31] transition-colors hover:bg-[#E3F3EA]"
-                          >
-                            <Save size={13} /> Ubah
-                          </button>
-                        )}
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <InfoRow label="Email" value={data.email} />
-                        <InfoRow label="No. telepon" value={data.phone} />
-                        <InfoRow label="WhatsApp" value={data.whatsapp} />
+                    <ProfileBlock title="IDENTITAS" testid="detail-profile-identity" onEdit={canManageRoles ? () => startEditing("identity") : null}>
+                      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
+                        <InfoRow label="Nama panggilan" value={data.nickname} />
                         <InfoRow label="Jenis kelamin" value={genderLabel(data.gender)} />
                         <InfoRow label="Tempat lahir" value={data.birthplace} />
                         <InfoRow label="Tanggal lahir" value={data.dob ? formatTanggal(data.dob) : null} />
                         <InfoRow label="Pendidikan" value={data.education} />
-                        <InfoRow label="Kemubalighan" value={mubalighLabel(data.mubaligh)} />
+                        <InfoRow label="Pekerjaan" value={data.occupation} />
                         <InfoRow label="Status pernikahan" value={maritalLabel(data.marital)} />
-                        {kategoriDariStatus(data.marital) === "generus" && (
-                          <InfoRow label="Jenjang" value={jenjangLabel(data.jenjang)} />
-                        )}
-                        <InfoRow label="Nomor WA wali" value={data.nomor_wa_wali} />
-                        <InfoRow label="Kelompok" value={kelompokName || "Tanpa kelompok"} />
-                        <div className="sm:col-span-2">
-                          <InfoRow label="Alamat" value={data.address} />
+                        <InfoRow label="Hobi / keahlian" value={data.hobby} />
+                      </div>
+                    </ProfileBlock>
+
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <ProfileBlock title="KELUARGA" testid="detail-profile-family" onEdit={canManageRoles ? () => startEditing("family") : null}>
+                        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1">
+                          <InfoRow label="Nama orang tua" value={data.parent_name} />
+                          <InfoRow label="Nomor WA wali" value={data.nomor_wa_wali} />
                         </div>
-                      </div>
+                      </ProfileBlock>
+                      <ProfileBlock title="KELOMPOK" testid="detail-profile-group" onEdit={canManageRoles ? () => startEditing("group") : null}>
+                        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1">
+                          <InfoRow label="Jenjang" value={data.jenjang ? jenjangLabel(data.jenjang) : null} />
+                          <InfoRow label="Asal kelompok / daerah" value={data.group_origin} />
+                          <InfoRow label="Status peserta" value={data.participant_status} />
+                          <InfoRow label="Tanggal bergabung" value={data.joined_at ? formatTanggal(data.joined_at) : null} />
+                        </div>
+                      </ProfileBlock>
                     </div>
 
-                    {canDelete && statusLogin && (
-                      <div className={`${card} p-4`} data-testid="detail-status-login">
-                        <div className="mb-2 text-sm font-semibold text-[#14201A]">Status login</div>
-                        <ul className="space-y-1 text-[13px] text-[#5F6B63]">
-                          <li>Tanggal lahir: <b className="text-[#14201A]">{statusLogin.tanggal_lahir_terisi ? "terisi" : "kosong"}</b></li>
-                          <li>Kata sandi: <b className="text-[#14201A]">{statusLogin.sandi_masih_default ? "masih default (tanggal lahir)" : "sudah diganti"}</b></li>
-                          <li>Wajib ganti: <b className="text-[#14201A]">{statusLogin.wajib_ganti ? "aktif" : "tidak"}</b></li>
-                          <li>Gagal login 15 menit terakhir: <b className="text-[#14201A]">{statusLogin.gagal_login_15_menit}</b>{statusLogin.terkunci ? " (terkunci sementara)" : ""}</li>
-                        </ul>
+                    <ProfileBlock title="KONTAK" testid="detail-profile-contact" onEdit={canManageRoles ? () => startEditing("contact") : null}>
+                      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
+                        <InfoRow label="Nomor HP" value={data.phone} />
+                        <InfoRow label="Nomor WhatsApp" value={data.whatsapp} />
+                        <InfoRow label="Email" value={data.email} />
+                        <InfoRow label="Alamat" value={data.address} />
                       </div>
-                    )}
-
-                    <div className={`${card} p-4`}>
-                      <div className="mb-2 text-sm font-semibold text-[#14201A]">Status peserta</div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.cls}`}>
-                          {statusEmoji(data.status)} {badge.label}
-                        </span>
-                        <span className="text-xs text-[#5F6B63]">
-                          {data.status === "active" ? "Peserta aktif dan dapat masuk ke aplikasi."
-                            : data.status === "pending" ? "Menunggu aktivasi akun."
-                              : data.status === "calon" ? "Calon peserta, belum menjadi peserta aktif."
-                                : "Nonaktif sementara — data & riwayat absensi tetap tersimpan."}
-                        </span>
-                      </div>
-                      {data.status === "nonaktif" && canManageRoles && (
-                        <button
-                          type="button"
-                          data-testid="detail-reactivate"
-                          disabled={busy === "status"}
-                          onClick={() => setStatusTo("active")}
-                          className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white hover:bg-[#0E4E31] disabled:opacity-60"
-                        >
-                          {busy === "status" ? <Loader2 size={16} className="animate-spin" /> : <Power size={16} />}
-                          Aktifkan Kembali
-                        </button>
-                      )}
-                    </div>
+                    </ProfileBlock>
                   </>
                 ) : (
                   <>
@@ -644,7 +753,7 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                       </div>
                     </div>
 
-                    <div className={`${card} p-4`}>
+                    <div ref={(node) => { editSectionRefs.current.identity = node; }} className={`${card} p-4`}>
                       <div className="mb-3 text-sm font-semibold text-[#14201A]">Biodata</div>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="sm:col-span-2">
@@ -652,6 +761,14 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                           <input data-testid="detail-name" value={form.name || ""} onChange={(e) => set("name", e.target.value)} className={inp} />
                         </div>
                         <div>
+                          <label className={lbl}>Nama panggilan</label>
+                          <input value={form.nickname || ""} onChange={(e) => set("nickname", e.target.value)} className={inp} />
+                        </div>
+                        <div>
+                          <label className={lbl}>Nama pengguna</label>
+                          <input value={form.username || ""} onChange={(e) => set("username", e.target.value)} className={inp} />
+                        </div>
+                        <div ref={(node) => { editSectionRefs.current.contact = node; }}>
                           <label className={lbl}><Mail size={12} className="inline mr-1" />Email</label>
                           <input data-testid="detail-email" value={form.email || ""} onChange={(e) => set("email", e.target.value)} className={inp} />
                         </div>
@@ -687,7 +804,21 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                           <label className={lbl}><GraduationCap size={12} className="inline mr-1" />Pendidikan</label>
                           <select data-testid="detail-education" value={form.education || ""} onChange={(e) => set("education", e.target.value)} className={inp}>
                             <option value="">- Pilih -</option>
-                            {EDUCATION_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                            {PROFILE_EDUCATION_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={lbl}>Pekerjaan</label>
+                          <select value={form.occupation || ""} onChange={(e) => set("occupation", e.target.value)} className={inp}>
+                            <option value="">- Pilih -</option>
+                            {OCCUPATION_OPTIONS.map((option) => <option key={option}>{option}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={lbl}>Hobi / keahlian</label>
+                          <select value={form.hobby || ""} onChange={(e) => set("hobby", e.target.value)} className={inp}>
+                            <option value="">- Pilih -</option>
+                            {HOBBY_OPTIONS.map((option) => <option key={option}>{option}</option>)}
                           </select>
                         </div>
                         <div>
@@ -716,33 +847,27 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                             Otomatis dari status pernikahan
                           </span>
                         </div>
-                        {kategoriDariStatus(form.marital) === "generus" && (
-                        <div>
-                          <label className={lbl}><GraduationCap size={12} className="inline mr-1" />Jenjang</label>
-                          <select data-testid="detail-jenjang" value={form.jenjang || ""} onChange={(e) => set("jenjang", e.target.value)} className={inp}>
-                            <option value="">- Pilih -</option>
-                            {jenjangList.map((j) => <option key={j.id} value={j.id}>{j.label}</option>)}
-                          </select>
-                          {form.jenjang_saran && (
-                            <span className="mt-1 block text-[11px] text-[#6B4500]" data-testid="detail-jenjang-saran">
-                              disarankan dari umur
-                            </span>
-                          )}
-                        </div>
-                        )}
-                        {kategoriDariStatus(form.marital) === "generus" && (
-                        <div>
-                          <label className={lbl}>Nomor WA wali</label>
-                          <input data-testid="detail-nomor-wa-wali" value={form.nomor_wa_wali || ""}
-                            onChange={(e) => set("nomor_wa_wali", e.target.value)} placeholder="08xxxxxxxxxx" className={inp} />
-                        </div>
-                        )}
                         <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-[#E7E3D8] bg-white px-3 py-2 sm:col-span-2">
                           <input data-testid="detail-pengajar" type="checkbox" className="h-4 w-4 accent-[#14633F]"
                             checked={Boolean(form.pengajar)} onChange={(e) => set("pengajar", e.target.checked)} />
                           <span className="text-sm font-semibold text-[#14201A]">Pengajar</span>
                           <span className="text-[11px] text-[#5F6B63]">Tidak dihitung di kegiatan yang menyetel pengajar tidak wajib absen.</span>
                         </label>
+                      </div>
+                    </div>
+
+                    <div ref={(node) => { editSectionRefs.current.family = node; }} className={`${card} p-4`}>
+                      <div className="mb-3 text-sm font-semibold text-[#14201A]">Keluarga</div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className={lbl}>Nama orang tua</label>
+                          <input value={form.parent_name || ""} onChange={(e) => set("parent_name", e.target.value)} className={inp} />
+                        </div>
+                        <div>
+                          <label className={lbl}>Nomor WA wali</label>
+                          <input data-testid="detail-nomor-wa-wali" value={form.nomor_wa_wali || ""}
+                            onChange={(e) => set("nomor_wa_wali", e.target.value)} placeholder="08xxxxxxxxxx" className={inp} />
+                        </div>
                       </div>
                     </div>
 
@@ -818,8 +943,36 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                       </div>
                     )}
 
-                    <div className={`${card} p-4`}>
+                    <div ref={(node) => { editSectionRefs.current.group = node; }} className={`${card} p-4`}>
                       <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-[#14201A]"><ArrowRightLeft size={15} /> Pindah Sambung (Kelompok)</div>
+                      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className={lbl}>Jenjang</label>
+                          <select data-testid="detail-jenjang" value={form.jenjang || ""} onChange={(e) => set("jenjang", e.target.value)} className={inp}>
+                            <option value="">Otomatis dari umur</option>
+                            {jenjangList.map((j) => <option key={j.id} value={j.id}>{j.label}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={lbl}>Asal kelompok / daerah</label>
+                          <input value={form.group_origin || ""} onChange={(e) => set("group_origin", e.target.value)} className={inp} />
+                        </div>
+                        <div>
+                          <label className={lbl}>ID anggota</label>
+                          <input value={form.member_id || ""} onChange={(e) => set("member_id", e.target.value)} className={inp} />
+                        </div>
+                        <div>
+                          <label className={lbl}>Status peserta</label>
+                          <select value={form.participant_status || ""} onChange={(e) => set("participant_status", e.target.value)} className={inp}>
+                            <option value="">- Pilih -</option>
+                            {PARTICIPANT_STATUS_OPTIONS.map((status) => <option key={status}>{status}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={lbl}>Tanggal bergabung</label>
+                          <input type="date" value={form.joined_at || ""} onChange={(e) => set("joined_at", e.target.value)} className={inp} />
+                        </div>
+                      </div>
                       <div className="flex gap-2">
                         <select
                           data-testid="detail-kelompok"
@@ -1056,6 +1209,9 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                 </div>
               </div>
             )}
+          </div>
+              <div className="mt-3 lg:hidden">{accountCard("detail-account-card-mobile")}</div>
+            </div>
           </div>
         )}
     </Modal>

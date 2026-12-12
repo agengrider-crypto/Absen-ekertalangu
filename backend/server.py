@@ -1929,9 +1929,7 @@ async def admin_update_user(user_id: str, body: PesertaUpdate, admin: dict = Dep
     if body.marital is not None:
         updates["marital"] = body.marital if body.marital in MARITAL_OPTIONS else None
         # Kategori selalu dihitung server; nilai dari klien diabaikan.
-        kategori = kategori_dari_status(updates["marital"])
-        if kategori:
-            updates["kategori"] = kategori
+        updates["kategori"] = kategori_dari_status(updates["marital"])
     if body.photo is not None:
         updates["photo"] = body.photo or None
     if body.kelompok_id is not None:
