@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  X, Loader2, Save, KeyRound, ArrowRightLeft, Power, Camera, MoreHorizontal, Trash2,
+  X, Loader2, Save, KeyRound, ArrowRightLeft, Power, Camera, MoreHorizontal, Trash2, ChevronRight,
   Phone, MessageCircle, Mail, MapPin, GraduationCap, User as UserIcon, HeartHandshake,
   QrCode, Printer, Download, ClipboardList, History, CalendarDays, CheckCircle2,
 } from "lucide-react";
@@ -10,7 +10,6 @@ import { api, formatApiErrorDetail } from "@/lib/api";
 import { PARTICIPANTS } from "@/constants/testIds";
 import { waNumber } from "@/components/ContactButtons";
 import { DateField } from "@/components/DateField";
-import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
 import {
   EDUCATION_OPTIONS, MUBALIGH_OPTIONS, MARITAL_OPTIONS, ACTION_LABELS,
@@ -114,6 +113,31 @@ function ProfileBlock({ title, onEdit, children, testid }) {
   );
 }
 
+function ParticipantActionCard({ user }) {
+  if (!user) return null;
+  const badge = statusBadge(user.status, user.needs_completion);
+  const initials = (user.name || "?").split(" ").map((word) => word[0]).slice(0, 2).join("").toUpperCase();
+  return (
+    <div className="mb-4 flex items-center gap-3 rounded-[14px] bg-[#F6F4EE] p-3" data-testid="participant-action-card">
+      <div className="flex h-[46px] w-[46px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E3F3EA] text-sm font-bold text-[#0E4E31]">
+        {user.photo ? <img src={user.photo} alt={user.name} className="h-full w-full object-cover" /> : initials}
+      </div>
+      <div className="min-w-0">
+        <div className="truncate text-sm font-bold text-[#14201A]">{user.name}</div>
+        <div className="mt-1 flex flex-wrap gap-1">
+          <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>{badge.label}</span>
+          {(user.roles || []).map((role) => (
+            <span key={role} className="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#5F6B63]">{ROLE_NAMES[role] || role}</span>
+          ))}
+        </div>
+        <div className="mt-1 truncate text-[11px] text-[#5F6B63]">
+          {user.jenjang ? jenjangLabel(user.jenjang) : "-"} · {user.username || "-"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StatCard({ label, value, color = "text-[#14201A]" }) {
   return (
     <div className="rounded-xl border border-[#E7E3D8] bg-white p-3 text-center">
@@ -144,7 +168,11 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
   const [animatedAttendancePercent, setAnimatedAttendancePercent] = useState(0);
   const [attendanceBarPercent, setAttendanceBarPercent] = useState(0);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsCloseRequestRef = useRef(null);
+  const [pendingAction, setPendingAction] = useState(null);
   const [hapusConfirm, setHapusConfirm] = useState(false);
+  const [deactivateConfirm, setDeactivateConfirm] = useState(false);
+  const [qrActionOpen, setQrActionOpen] = useState(false);
   const [gagal, setGagal] = useState(false);
   const [statusLogin, setStatusLogin] = useState(null);
   const [resetConfirm, setResetConfirm] = useState(false);
@@ -320,18 +348,19 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
     }
   };
 
-  const resetPassword = () => setResetConfirm(true);
-
   const doReset = async () => {
     setResetConfirm(false);
     setBusy("reset");
     try {
       const { data } = await api.post(`/admin/users/${userId}/reset-password`);
       setResetResult({ password: data.sandi_sementara, username: data.username });
+      setStatusLogin((current) => ({ ...current, sandi_masih_default: true, wajib_ganti: true }));
       onChanged?.();
       load();
+      return true;
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
     } finally {
       setBusy("");
     }
@@ -343,10 +372,13 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
     try {
       await api.patch(`/admin/users/${userId}`, { status: next });
       toast.success(next === "active" ? "Peserta diaktifkan kembali" : "Peserta dinonaktifkan sementara");
+      setDeactivateConfirm(false);
       onChanged?.();
       load();
+      return true;
     } catch (e) {
       toast.error(formatApiErrorDetail(e.response?.data?.detail));
+      return false;
     } finally {
       setBusy("");
     }
@@ -391,8 +423,8 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
     }
   };
 
-  const printQr = () => {
-    const svg = document.getElementById(`peserta-qr-${userId}`);
+  const printQr = (elementId = `peserta-qr-${userId}`) => {
+    const svg = document.getElementById(elementId);
     if (!svg) return;
     const win = window.open("", "_blank", "width=520,height=640");
     if (!win) { toast.error("Izinkan pop-up untuk mencetak QR."); return; }
@@ -412,8 +444,8 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
     win.print();
   };
 
-  const downloadQr = () => {
-    const svg = document.getElementById(`peserta-qr-${userId}`);
+  const downloadQr = (elementId = `peserta-qr-${userId}`) => {
+    const svg = document.getElementById(elementId);
     if (!svg) return;
     const source = new XMLSerializer().serializeToString(svg);
     const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
@@ -490,42 +522,38 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
     }
   };
 
-  const actions = data ? [    canManageRoles && {
-      key: "ubah", testid: "quick-edit", label: "Ubah Data",
-      desc: "Nama, kontak, kelompok, foto", icon: UserIcon,
-      onClick: () => { setTab("profil"); setEditing(true); },
-    },
+  const chooseParticipantAction = (action) => {
+    setPendingAction(action);
+    actionsCloseRequestRef.current?.();
+  };
+
+  const closeActions = () => {
+    setActionsOpen(false);
+    const action = pendingAction;
+    setPendingAction(null);
+    if (action === "edit") startEditing("identity");
+    else if (action === "move") { setMoveTarget(undefined); setMoveConfirm(true); }
+    else if (action === "qr") setQrActionOpen(true);
+    else if (action === "reset") setResetConfirm(true);
+    else if (action === "deactivate") setDeactivateConfirm(true);
+    else if (action === "delete") setHapusConfirm(true);
+  };
+
+  const menuActions = data ? [
+    canManageRoles && { key: "edit", label: "Ubah data", description: "Nama, kontak, kelompok, foto", icon: UserIcon },
+    canManageRoles && { key: "move", label: "Pindah sambung", description: "Pindahkan ke kelompok lain", icon: ArrowRightLeft },
+    { key: "qr", label: "QR barcode", description: "Lihat, cetak, dan unduh QR permanen", icon: QrCode },
+    canResetPassword && { key: "reset", label: "Reset sandi", description: "Sandi sementara memakai tanggal lahir", icon: KeyRound },
     canManageRoles && {
-      key: "pindah", testid: "quick-move", label: "Pindah Sambung",
-      desc: "Pindahkan ke kelompok lain", icon: ArrowRightLeft,
-      onClick: () => { setTab("profil"); setEditing(true); },
-    },
-    {
-      key: "qr", testid: "quick-qr", label: "QR Barcode Peserta",
-      desc: "Lihat, cetak & unduh QR permanen", icon: QrCode,
-      onClick: () => { setTab("qr"); },
-    },
-    canResetPassword && {
-      key: "reset", testid: "quick-reset", label: "Reset Sandi",
-      desc: "Sandi sementara memakai tanggal lahir", icon: KeyRound,
-      onClick: () => { setResetConfirm(true); return false; },
-    },
-    canManageRoles && {
-      key: "nonaktif", testid: "quick-deactivate",
-      label: data.status === "active" ? "Nonaktifkan Sementara" : "Aktifkan Kembali",
-      desc: data.status === "active"
-        ? "Tidak tampil sebagai peserta aktif, data & riwayat tetap tersimpan"
-        : "Pulihkan peserta ke daftar aktif",
+      key: "deactivate",
+      label: data.status === "active" ? "Nonaktifkan sementara" : "Aktifkan kembali",
+      description: data.status === "active" ? "Tidak tampil sebagai peserta aktif" : "Tampilkan kembali sebagai peserta aktif",
       icon: Power,
-      onClick: () => { toggleStatus(); return false; },
     },
-    canDelete && {
-      key: "hapus", testid: "quick-delete", label: "Hapus Akun",
-      desc: "Hapus permanen akun ini beserta datanya",
-      icon: Trash2,
-      onClick: () => { setHapusConfirm(true); return false; },
-    },
+    canDelete && { key: "delete", label: "Hapus akun", description: "Hapus permanen akun beserta datanya", icon: Trash2, danger: true },
   ].filter(Boolean) : [];
+  const regularMenuActions = menuActions.filter((action) => !action.danger);
+  const deleteMenuActions = menuActions.filter((action) => action.danger);
   const accountCard = (testid) => (
     <section className={`${card} p-4`} data-testid={testid}>
       <h3 className="mb-3 text-[11px] font-bold tracking-[0.12em] text-[#14633F]">AKUN</h3>
@@ -1248,125 +1276,236 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
         </div>
       </Modal>
 
-      {actionsOpen && (
-        <ActionModal
-          testid="peserta-more-actions"
-          title="Aksi Peserta"
-          subtitle={data?.name}
-          onClose={() => setActionsOpen(false)}
-          actions={actions}
-        />
-      )}
-
-      {hapusConfirm && (
-        <Modal
-          onClose={() => setHapusConfirm(false)}
-          title="Hapus Akun?"
-          testid="modal-hapus-akun"
-          maxWidth={480}
-          zIndex={70}
-          bodyClassName="p-6 text-center"
-        >
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#FBE5E3] text-[#A32A2A]"><Trash2 size={24} /></div>
-          <p className="mt-1.5 text-sm text-[#5F6B63]">
-            Hapus permanen <b className="text-[#14201A]">{data?.name}</b>? Akun, data profil,
-            dan riwayatnya tidak bisa dikembalikan.
-          </p>
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <button data-testid="button-hapus-cancel" onClick={() => setHapusConfirm(false)}
-              className="h-11 rounded-xl border-2 border-[#E7E3D8] font-semibold text-[#5F6B63] hover:bg-[#F0EEE6]">Batal</button>
-            <button data-testid="button-hapus-confirm" onClick={doHapus}
-              className="h-11 rounded-xl bg-[#A32A2A] font-bold text-white hover:bg-[#8A1F1F]">Ya, Hapus</button>
+      <Modal
+        open={actionsOpen}
+        onClose={closeActions}
+        closeRequestRef={actionsCloseRequestRef}
+        title="Aksi peserta"
+        testid="peserta-more-actions"
+        maxWidth={440}
+        centerOnMobile
+        hideClose
+        bodyClassName="bg-white p-4"
+        header={(
+          <div className="flex items-center justify-between px-4 py-3">
+            <h2 id="peserta-more-actions-title" className="text-[11px] font-bold tracking-[0.14em] text-[#8A948D]">AKSI PESERTA</h2>
+            <button type="button" aria-label="Tutup" onClick={() => actionsCloseRequestRef.current?.()}
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-[#5F6B63] transition-colors duration-[120ms] hover:bg-[#F0EEE6] motion-reduce:transition-none">
+              <X size={18} />
+            </button>
           </div>
-        </Modal>
-      )}
-
-      {moveConfirm && (
-        <Modal
-          onClose={() => setMoveConfirm(false)}
-          title="Konfirmasi Pindah Sambung"
-          testid="move-confirm-dialog"
-          maxWidth={480}
-          zIndex={70}
-          bodyClassName="p-5"
-        >
-            <p className="mb-3 text-sm text-[#5F6B63]">
-              Pindahkan <b>{data?.name}</b> ke{" "}
-              <b>{(() => {
-                const kid = moveTarget !== undefined ? moveTarget : (form.kelompok_id || "");
-                if (!kid) return "Tanpa Kelompok";
-                return kelompokList.find((k) => k.id === kid)?.name || "kelompok terpilih";
-              })()}</b>?
-            </p>
-            <label className={lbl}>Keterangan (opsional)</label>
-            <textarea
-              data-testid="move-keterangan"
-              value={moveKeterangan}
-              onChange={(e) => setMoveKeterangan(e.target.value)}
-              rows={3}
-              placeholder="cth: pindah domisili, ikut keluarga, dsb."
-              className="w-full resize-none rounded-xl border border-[#8A948D] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#14633F]"
-            />
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button
-                data-testid="button-move-no"
-                onClick={() => setMoveConfirm(false)}
-                className="h-11 rounded-xl border-2 border-[#E7E3D8] text-sm font-semibold text-[#5F6B63] hover:bg-[#F0EEE6]"
-              >
-                Tidak
+        )}
+      >
+        <ParticipantActionCard user={data} />
+        <div className="space-y-1">
+          {regularMenuActions.map((action) => {
+            const Icon = action.icon;
+            return (
+              <button key={action.key} type="button" data-testid={`quick-${action.key}`}
+                onClick={() => chooseParticipantAction(action.key)}
+                className="flex min-h-[58px] w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors duration-[120ms] hover:bg-[#F6F4EE] motion-reduce:transition-none">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E3F3EA] text-[#14633F]">
+                  <Icon size={17} strokeWidth={1.8} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-[#14201A]">{action.label}</span>
+                  <span className="mt-0.5 block whitespace-nowrap text-[10px] leading-tight text-[#5F6B63]">{action.description}</span>
+                </span>
+                <ChevronRight size={18} className="shrink-0 text-[#8A948D]" />
               </button>
-              <button
-                data-testid="button-move-yes"
-                onClick={doMove}
-                className="h-11 rounded-xl bg-[#14633F] text-sm font-bold text-white hover:bg-[#0E4E31]"
-              >
-                Ya, Pindahkan
-              </button>
-            </div>
-        </Modal>
-      )}
+            );
+          })}
+        </div>
+        {deleteMenuActions.length > 0 && (
+          <div className="mt-3 border-t border-[#E7E3D8] pt-3">
+            {deleteMenuActions.map((action) => {
+              const Icon = action.icon;
+              return (
+                <button key={action.key} type="button" data-testid={`quick-${action.key}`}
+                  onClick={() => chooseParticipantAction(action.key)}
+                  className="flex min-h-[58px] w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors duration-[120ms] hover:bg-[#FBE5E3] motion-reduce:transition-none">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FBE5E3] text-[#A32A2A]">
+                    <Icon size={17} strokeWidth={1.8} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-[#A32A2A]">{action.label}</span>
+                    <span className="mt-0.5 block whitespace-nowrap text-[10px] leading-tight text-[#5F6B63]">{action.description}</span>
+                  </span>
+                  <ChevronRight size={18} className="shrink-0 text-[#A32A2A]" />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </Modal>
 
-      {resetConfirm && (
-        <Modal
-          onClose={() => setResetConfirm(false)}
-          title="Reset Kata Sandi?"
-          testid="modal-reset-confirm"
-          maxWidth={480}
-          zIndex={70}
-          bodyClassName="p-6 text-center"
-        >
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#FBF1D6] text-[#8A5A00]"><KeyRound size={24} /></div>
-            <p className="mt-1.5 text-sm text-[#5F6B63]">
-              Apakah Anda yakin mereset kata sandi <b className="text-[#14201A]">{data?.name}</b>? Sandi sementara memakai tanggal lahir (DDMMYYYY) dan wajib diganti saat peserta masuk berikutnya.
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button data-testid="button-reset-cancel" onClick={() => setResetConfirm(false)}
-                className="h-11 rounded-xl border-2 border-[#E7E3D8] font-semibold text-[#5F6B63] hover:bg-[#F0EEE6]">Tidak</button>
-              <button data-testid="button-reset-confirm" onClick={doReset}
-                className="h-11 rounded-xl bg-[#5F6B63] font-bold text-white hover:bg-[#8A5A00]">Ya, Reset</button>
-            </div>
-        </Modal>
-      )}
+      <Modal
+        open={hapusConfirm}
+        onClose={() => setHapusConfirm(false)}
+        title="Hapus akun ini?"
+        testid="modal-hapus-akun"
+        maxWidth={480}
+        zIndex={70}
+        bodyClassName="p-5"
+        footer={(
+          <div className="flex justify-end gap-2">
+            <button data-testid="button-hapus-cancel" onClick={() => setHapusConfirm(false)}
+              className="h-11 rounded-xl border border-[#E7E3D8] px-4 text-sm font-semibold text-[#5F6B63] transition-colors duration-[120ms] hover:bg-[#F0EEE6] motion-reduce:transition-none">Batal</button>
+            <button data-testid="button-hapus-confirm" onClick={doHapus}
+              className="h-11 rounded-xl bg-[#A32A2A] px-4 text-sm font-bold text-white transition-colors duration-[120ms] hover:bg-[#8A1F1F] motion-reduce:transition-none">Hapus akun</button>
+          </div>
+        )}
+      >
+        <ParticipantActionCard user={data} />
+        <p className="text-sm leading-relaxed text-[#5F6B63]">Akun dan seluruh datanya dihapus permanen dan tidak bisa dikembalikan.</p>
+        <p className="mt-3 rounded-xl bg-[#FBE5E3] p-3 text-sm font-medium text-[#A32A2A]">
+          Riwayat kehadiran {data?.name} juga ikut terhapus.
+        </p>
+      </Modal>
 
-      {resetResult && (
-        <Modal
-          onClose={() => setResetResult(null)}
-          title="Kata Sandi Direset"
-          testid="modal-reset-result"
-          maxWidth={480}
-          zIndex={70}
-          bodyClassName="p-6 text-center"
+      <Modal
+        open={moveConfirm}
+        onClose={() => setMoveConfirm(false)}
+        title="Pindah sambung"
+        testid="move-confirm-dialog"
+        maxWidth={480}
+        zIndex={70}
+        bodyClassName="p-5"
+        footer={(
+          <div className="flex justify-end gap-2">
+            <button data-testid="button-move-no" onClick={() => setMoveConfirm(false)}
+              className="h-11 rounded-xl border border-[#E7E3D8] px-4 text-sm font-semibold text-[#5F6B63] hover:bg-[#F0EEE6]">Batal</button>
+            <button data-testid="button-move-yes" onClick={doMove} disabled={busy === "move" || moveTarget === undefined || moveTarget === (form?.kelompok_id || "")}
+              className="h-11 rounded-xl bg-[#14633F] px-4 text-sm font-bold text-white hover:bg-[#0E4E31] disabled:opacity-50">
+              {busy === "move" ? <Loader2 className="mr-1 inline animate-spin" size={15} /> : null}Pindahkan
+            </button>
+          </div>
+        )}
+      >
+        <ParticipantActionCard user={data} />
+        <label className={lbl}>Kelompok tujuan</label>
+        <select
+          data-testid="move-target"
+          value={moveTarget !== undefined ? moveTarget : (form?.kelompok_id || "")}
+          onChange={(event) => setMoveTarget(event.target.value)}
+          disabled={busy === "move"}
+          className={inp}
         >
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#E3F3EA] text-[#0E4E31]"><CheckCircle2 size={24} /></div>
-            <p className="mt-1.5 text-sm text-[#5F6B63]">Nama pengguna:</p>
-            <div className="my-2 rounded-xl bg-[#F0EEE6] px-3 py-2 font-semibold text-[#0E4E31]" data-testid={PARTICIPANTS.resetUsername}>{resetResult.username || data?.name}</div>
-            <p className="mt-2 text-sm text-[#5F6B63]">Kata sandi sementara:</p>
-            <div className="my-2 rounded-xl bg-[#F0EEE6] py-3 font-mono text-2xl font-bold tracking-widest text-[#0E4E31]" data-testid="reset-result-password">{resetResult.password}</div>
-            <p className="text-xs text-[#5F6B63]">Sampaikan dengan aman. Peserta harus mengganti kata sandi ini dan melengkapi data akun setelah masuk.</p>
-            <button data-testid="button-reset-result-close" onClick={() => setResetResult(null)}
-              className="mt-4 h-11 w-full rounded-xl bg-[#0B6B52] font-bold text-white hover:bg-[#0E4E31]">Tutup</button>
-        </Modal>
-      )}
+          <option value="">Tanpa kelompok</option>
+          {kelompokList.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+        </select>
+        <p className="mt-1.5 text-xs text-[#5F6B63]">Pindahkan peserta ke kelompok lain atau pilih tanpa kelompok.</p>
+        <label className={`${lbl} mt-4`}>Keterangan (opsional)</label>
+        <textarea
+          data-testid="move-keterangan"
+          value={moveKeterangan}
+          onChange={(event) => setMoveKeterangan(event.target.value)}
+          rows={3}
+          placeholder="Contoh: pindah domisili, ikut keluarga, dan sebagainya."
+          className="w-full resize-none rounded-xl border border-[#8A948D] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#14633F]"
+        />
+      </Modal>
+
+      <Modal
+        open={resetConfirm}
+        onClose={() => setResetConfirm(false)}
+        title="Reset sandi?"
+        testid="modal-reset-confirm"
+        maxWidth={480}
+        zIndex={70}
+        bodyClassName="p-5"
+        footer={(
+          <div className="flex justify-end gap-2">
+            <button data-testid="button-reset-cancel" onClick={() => setResetConfirm(false)}
+              className="h-11 rounded-xl border border-[#E7E3D8] px-4 text-sm font-semibold text-[#5F6B63] hover:bg-[#F0EEE6]">Batal</button>
+            <button data-testid="button-reset-confirm" onClick={doReset} disabled={busy === "reset"}
+              className="h-11 rounded-xl bg-[#14633F] px-4 text-sm font-bold text-white hover:bg-[#0E4E31] disabled:opacity-60">
+              {busy === "reset" ? <Loader2 className="mr-1 inline animate-spin" size={15} /> : null}Reset sandi
+            </button>
+          </div>
+        )}
+      >
+        <ParticipantActionCard user={data} />
+        <p className="text-sm leading-relaxed text-[#5F6B63]">
+          Kata sandi sementara memakai tanggal lahir (DDMMYY) dan wajib diganti saat peserta masuk berikutnya.
+        </p>
+      </Modal>
+
+      <Modal
+        open={deactivateConfirm}
+        onClose={() => setDeactivateConfirm(false)}
+        title={data?.status === "active" ? "Nonaktifkan sementara?" : "Aktifkan kembali?"}
+        testid="modal-deactivate-confirm"
+        maxWidth={480}
+        zIndex={70}
+        bodyClassName="p-5"
+        footer={(
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setDeactivateConfirm(false)}
+              className="h-11 rounded-xl border border-[#E7E3D8] px-4 text-sm font-semibold text-[#5F6B63] hover:bg-[#F0EEE6]">Batal</button>
+            <button onClick={toggleStatus} disabled={busy === "status"}
+              className="h-11 rounded-xl bg-[#14633F] px-4 text-sm font-bold text-white hover:bg-[#0E4E31] disabled:opacity-60">
+              {busy === "status" ? <Loader2 className="mr-1 inline animate-spin" size={15} /> : null}
+              {data?.status === "active" ? "Nonaktifkan sementara" : "Aktifkan kembali"}
+            </button>
+          </div>
+        )}
+      >
+        <ParticipantActionCard user={data} />
+        <p className="text-sm text-[#5F6B63]">
+          {data?.status === "active"
+            ? "Peserta tidak tampil sebagai peserta aktif. Data dan riwayat tetap tersimpan."
+            : "Peserta kembali tampil sebagai peserta aktif."}
+        </p>
+      </Modal>
+
+      <Modal
+        open={qrActionOpen}
+        onClose={() => setQrActionOpen(false)}
+        title="QR barcode"
+        testid="modal-qr-action"
+        maxWidth={480}
+        zIndex={70}
+        bodyClassName="p-5"
+      >
+        <ParticipantActionCard user={data} />
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#E7E3D8] bg-white p-4">
+          <QRCodeSVG id={`peserta-qr-action-${userId}`} value={`EKT:${userId}`} title={`Barcode identitas ${data?.name}`} size={190} level="M" fgColor="#000000" bgColor="#FFFFFF" />
+          <div className="text-center text-sm font-semibold text-[#14201A]">{data?.name}</div>
+          <div className="grid w-full grid-cols-2 gap-2">
+            <button type="button" onClick={() => printQr(`peserta-qr-action-${userId}`)}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#14633F] text-sm font-semibold text-white hover:bg-[#0E4E31]">
+              <Printer size={15} /> Cetak
+            </button>
+            <button type="button" onClick={() => downloadQr(`peserta-qr-action-${userId}`)}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#E7E3D8] text-sm font-semibold text-[#0E4E31] hover:border-[#14633F]">
+              <Download size={15} /> Unduh
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(resetResult)}
+        onClose={() => setResetResult(null)}
+        title="Kata sandi direset"
+        testid="modal-reset-result"
+        maxWidth={480}
+        zIndex={70}
+        bodyClassName="p-5"
+      >
+        <ParticipantActionCard user={data} />
+        <div className="text-center">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#E3F3EA] text-[#0E4E31]"><CheckCircle2 size={24} /></div>
+          <p className="text-sm text-[#5F6B63]">Nama pengguna:</p>
+          <div className="my-2 rounded-xl bg-[#F0EEE6] px-3 py-2 font-semibold text-[#0E4E31]" data-testid={PARTICIPANTS.resetUsername}>{resetResult?.username || data?.name}</div>
+          <p className="mt-2 text-sm text-[#5F6B63]">Kata sandi sementara:</p>
+          <div className="my-2 rounded-xl bg-[#F0EEE6] py-3 font-mono text-2xl font-bold tracking-widest text-[#0E4E31]" data-testid="reset-result-password">{resetResult?.password}</div>
+          <p className="text-xs text-[#5F6B63]">Sampaikan dengan aman. Peserta harus mengganti kata sandi ini dan melengkapi data akun setelah masuk.</p>
+          <button data-testid="button-reset-result-close" onClick={() => setResetResult(null)}
+            className="mt-4 h-11 w-full rounded-xl bg-[#0B6B52] font-bold text-white hover:bg-[#0E4E31]">Tutup</button>
+        </div>
+      </Modal>
     </>
   );
 }

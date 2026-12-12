@@ -375,25 +375,25 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
             <button type="button" data-testid={PARTICIPANTS.importExcelButton} onClick={() => importFileRef.current?.click()}
               disabled={importing}
               aria-label="Import Excel"
-              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] disabled:opacity-55">
+              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none disabled:opacity-55">
               {importing ? <Loader2 size={15} className="mr-1 shrink-0 animate-spin" /> : <Upload size={15} className="mr-1 shrink-0" />}
               Import
             </button>
             <button type="button" data-testid={PARTICIPANTS.exportExcelButton} onClick={exportExcel}
               disabled={!users || exporting}
               aria-label="Export Excel"
-              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap border-l border-[#D5D8D5] px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] disabled:opacity-55">
+              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap border-l border-[#D5D8D5] px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none disabled:opacity-55">
               {exporting ? <Loader2 size={15} className="mr-1 shrink-0 animate-spin" /> : <Download size={15} className="mr-1 shrink-0" />}
               Export
             </button>
             <button type="button" data-testid={PARTICIPANTS.openBulkData}
               onClick={() => navigate(`/area/${role}?tab=peserta-bulk`)}
-              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap border-l border-[#D5D8D5] px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA]">
+              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap border-l border-[#D5D8D5] px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none">
               <ListPlus size={15} className="mr-1 shrink-0" /> Bulk data
             </button>
           </div>
           <button type="button" data-testid={PARTICIPANTS.openAdd} onClick={() => setModal("add")}
-            className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] lg:w-auto">
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] motion-reduce:transition-none lg:w-auto">
             <Plus size={15} /> Tambah peserta
           </button>
           <input ref={importFileRef} data-testid={PARTICIPANTS.importExcelFile} type="file" accept=".xlsx,.xlsm,.csv,.txt" onChange={importFile} className="hidden" />
@@ -1180,7 +1180,7 @@ function AddModal({ onClose, onDone }) {
           <button type="button" aria-expanded={extraOpen} onClick={() => setExtraOpen((open) => !open)}
             className="flex w-full items-center justify-between text-left">
             <h3 className="text-base font-bold text-[#14201A]">Data tambahan (opsional)</h3>
-            <span className={`transition-transform duration-200 motion-reduce:transition-none ${extraOpen ? "rotate-45" : "rotate-0"}`}>
+            <span className={`transition-transform duration-200 motion-reduce:transition-none ${extraOpen ? "rotate-180" : "rotate-0"}`}>
               {extraOpen ? <Minus size={18} className="text-[#14633F]" /> : <Plus size={18} className="text-[#14633F]" />}
             </span>
           </button>
