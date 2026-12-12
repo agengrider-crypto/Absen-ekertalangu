@@ -53,6 +53,8 @@ const PendataanView = lazy(() => import("./PendataanView"));
 const PenjagaAbsen = lazy(() => import("@/pages/peserta/PenjagaAbsen"));
 const PendaftaranKegiatanView = lazy(() => import("./PendaftaranKegiatanView"));
 const CaraPakaiSettings = lazy(() => import("./CaraPakaiSettings"));
+const ProfilTab = lazy(() => import("@/pages/peserta/ProfilTab"));
+const KartuAnggotaPage = lazy(() => import("@/pages/peserta/KartuAnggotaPage"));
 
 /** Indikator muat sederhana untuk panel menu. */
 function PanelLoading() {
@@ -259,7 +261,12 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi
   );
 }
 
-export default function AdminLayout({ user, role = "admin", alamatLamaKalender = false }) {
+export default function AdminLayout({
+  user,
+  role = "admin",
+  alamatLamaKalender = false,
+  specialPage = null,
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
@@ -349,6 +356,11 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
 
   const go = (key, filter = "semua") => {
     if (!allKeys.includes(key)) return;
+    if (specialPage) {
+      setDrawer(false);
+      navigate(`/area/${role}?tab=${encodeURIComponent(key)}`);
+      return;
+    }
     if (key === "rekap-bulanan") setMonthlyRecapFilter(filter);
     if (key === "rekap-harian") setRekapHarianDate(null);
     setActive(key);
@@ -368,6 +380,8 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
 
   // Jejak halaman: "E-Kertalangu / <menu>" atau tiga tingkat saat ada sub-halaman.
   const trailItems = (() => {
+    if (specialPage === "profil") return [{ label: "Profil saya" }];
+    if (specialPage === "kartu-anggota") return [{ label: "Kartu anggota" }];
     const label = TRAIL_LABEL[active] || "Dashboard";
     const parentKey = TRAIL_PARENT[active];
     const parentLabel = parentKey ? (GROUP_LABEL[parentKey] || TRAIL_LABEL[parentKey]) : null;
@@ -388,7 +402,7 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
       {/* Sidebar desktop */}
       <aside className={`hidden lg:flex fixed inset-y-0 left-0 ${collapsed ? "w-[76px]" : "w-[264px]"} bg-white border-r border-[#E7E3D8] flex-col z-30 transition-[width] duration-200`}>
         <SidebarShell
-          active={active} onNav={go} onLogout={doLogout} menu={menu}
+          active={specialPage ? null : active} onNav={go} onLogout={doLogout} menu={menu}
           collapsed={collapsed} onToggleCollapse={() => setCollapsed((value) => !value)}
           panelLabel={role === "pengurus" ? "Panel Pengurus" : "Panel Admin"}
           testIdFor={adminTestId}
@@ -464,8 +478,19 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
           style={{ paddingBottom: "calc(64px + 56px + 32px + 32px + 56px + 52px + 12px + env(safe-area-inset-bottom))" }}
         >
           <DemoBanner />
-          <ErrorBoundary resetKey={active}>
+          <ErrorBoundary resetKey={`${active}-${specialPage || ""}`}>
           <Suspense fallback={<PanelLoading />}>
+          {specialPage === "profil" && (
+            <ProfilTab
+              user={user}
+              cardPath={`/area/${role}/kartu-anggota`}
+            />
+          )}
+          {specialPage === "kartu-anggota" && (
+            <KartuAnggotaPage profilePath={`/area/${role}/profil`} />
+          )}
+          {!specialPage && (
+          <>
           {active === "dashboard" && (
             <DashboardView
               user={user}
@@ -551,12 +576,14 @@ export default function AdminLayout({ user, role = "admin", alamatLamaKalender =
           {active === "kelompok" && <KelompokView />}
           {active === "log" && role === "admin" && <LogAktivitas />}
           {active === "hakakses" && role === "admin" && <HakAkses currentUserId={user?.id} />}
+          </>
+          )}
           </Suspense>
           </ErrorBoundary>
         </main>
       </div>
       <MobileBottomNav
-        active={active}
+        active={specialPage ? null : active}
         menuOpen={drawer}
         onNavigate={go}
         onOpenMenu={() => setDrawer(true)}

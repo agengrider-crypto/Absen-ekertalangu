@@ -64,7 +64,7 @@ function prefersReducedMotion() {
     && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
-export default function KartuAnggotaPage() {
+export default function KartuAnggotaPage({ profilePath = "/area/peserta" }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -84,7 +84,8 @@ export default function KartuAnggotaPage() {
   const qrValue = user?.id ? `EKT:${user.id}` : "";
   const memberId = String(user?.member_id || "").trim();
   const active = (user?.status || "active") === "active";
-  const qrUsable = Boolean(active && qrValue);
+  const qrUsable = Boolean(active && qrValue && user?.roles?.includes("peserta"));
+  const profileNavigationState = profilePath === "/area/peserta" ? { openProfile: true } : undefined;
   const cardDetails = [
     { label: "NAMA", value: user?.name },
     { label: "JENJANG", value: user?.jenjang },
@@ -118,14 +119,15 @@ export default function KartuAnggotaPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [fullscreenQr, closeFullscreenQr]);
 
-  if (!user?.roles?.includes("peserta")) return <Navigate to="/roles" replace />;
-  if (!location.state?.fromProfile) return <Navigate to="/area/peserta?tab=profil" replace />;
+  if (!location.state?.fromProfile) {
+    return <Navigate to={profilePath} state={profileNavigationState} replace />;
+  }
 
   const backToProfile = () => {
     if (leaving) return;
     setLeaving(true);
     const delay = prefersReducedMotion() ? 0 : 150;
-    setTimeout(() => navigate("/area/peserta?tab=profil"), delay);
+    setTimeout(() => navigate(profilePath, { state: profileNavigationState }), delay);
   };
 
   const saveCardImage = async () => {

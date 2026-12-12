@@ -36,6 +36,8 @@ export default function ProfileMenu({ role }) {
   const multiRole = allowedRoles.length > 1;
   const activeRole = getActiveRole(allowedRoles) || role || allowedRoles[0];
   const activeRoleLabel = roleLabel(activeRole);
+  const panelRole = role || activeRole || "peserta";
+  const isStaffArea = panelRole === "admin" || panelRole === "pengurus";
   const incomplete = (user?.missing_fields || []).length > 0;
   const isStaff = roles.some((r) => r === "admin" || r === "pengurus");
   // Guided tour hanya muncul SEKALI (khusus admin & pengurus). Update berikutnya
@@ -153,7 +155,33 @@ export default function ProfileMenu({ role }) {
       {showSwitch && <RoleSwitcher current={activeRole} onClose={() => setShowSwitch(false)} />}
 
       {showProfile && (
-        <ProfileModal photo={photo} onPhotoChange={setPhoto} onClose={() => setShowProfile(false)} />
+        <ProfileModal
+          photo={photo}
+          role={panelRole}
+          onClose={(action) => {
+            setShowProfile(false);
+            if (action === "updates") {
+              setShowUpdates(true);
+              return;
+            }
+            if (action === "profile" || action === "complete") {
+              navigate(
+                isStaffArea ? `/area/${panelRole}/profil` : "/area/peserta",
+                {
+                  state: {
+                    openProfile: !isStaffArea,
+                    focusMissing: action === "complete",
+                  },
+                },
+              );
+            } else if (action === "member-card") {
+              navigate(
+                isStaffArea ? `/area/${panelRole}/kartu-anggota` : "/area/peserta/kartu-anggota",
+                { state: { fromProfile: true } },
+              );
+            }
+          }}
+        />
       )}
 
       {showUpdates && (

@@ -1,0 +1,15 @@
+.profile-window-overlay .app-animated-backdrop[data-state="open"] {
+  animation-duration: 150ms !important;
+}
+
+.profile-window-overlay .app-animated-backdrop[data-state="closed"],
+.profile-window-panel[data-state="closed"] {
+  animation-duration: 150ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-window-overlay .app-animated-backdrop[data-state],
+  .profile-window-panel[data-state] {
+    animation: none !important;
+  }
+}

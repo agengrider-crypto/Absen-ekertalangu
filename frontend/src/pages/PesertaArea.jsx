@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useCallback, lazy, Suspense } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Home, CalendarDays, ScanLine, User, ArrowLeftRight, LogOut, Bell, ClipboardList, Megaphone, X, HeartHandshake, LifeBuoy, MailWarning, MessagesSquare, CheckCircle2, PlayCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -51,11 +51,15 @@ const PENJAGA_TAB = { key: "penjaga", label: "Penjaga absensi", icon: ClipboardL
 const TUTORIAL_TAB = { key: "tutorial-video", label: "Tutorial video", icon: PlayCircle };
 
 export default function PesertaArea({ user }) {
+  const location = useLocation();
   const navigate = useNavigate();
   const { logout } = useAuth();
   const [params] = useSearchParams();
-  const bukaProfilAwal = params.get("tab") === "profil";
+  const bukaProfilAwal = params.get("tab") === "profil" || Boolean(location.state?.openProfile);
   const [tab, setTab] = useState(() => bukaProfilAwal ? "profil" : "beranda");
+  const [profileFocusRequest, setProfileFocusRequest] = useState(
+    () => Boolean(location.state?.focusMissing),
+  );
   const [scanMode, setScanMode] = useState("scan"); // scan | qr
   const [updates, setUpdates] = useState([]);
   const [unread, setUnread] = useState(0);
@@ -66,13 +70,20 @@ export default function PesertaArea({ user }) {
   const [switcher, setSwitcher] = useState(false);
   const [penjaga, setPenjaga] = useState(false);
   const multiRole = (user?.roles?.length || 0) > 1;
+  const onProfileFocusHandled = useCallback(() => setProfileFocusRequest(false), []);
 
   // Layar Absensi/Scan penjaga punya bar navigasi sendiri → sembunyikan bar peserta.
   const penjagaSubLayar = tab === "penjaga" && Boolean(params.get("jaga")) && Boolean(params.get("layar"));
 
   useEffect(() => {
-    if (bukaProfilAwal) navigate("/area/peserta", { replace: true });
-  }, [bukaProfilAwal, navigate]);
+    if (!bukaProfilAwal) return;
+    setTab("profil");
+    setProfileFocusRequest(Boolean(location.state?.focusMissing));
+    const remainingParams = new URLSearchParams(location.search);
+    remainingParams.delete("tab");
+    const query = remainingParams.toString();
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: true, state: null });
+  }, [bukaProfilAwal, location.pathname, location.search, location.state, navigate]);
 
   // Tab "Penjaga Absen" hanya muncul bila pengurus menunjuk akun ini sebagai
   // penjaga absen pada kegiatan yang masih berjalan.
@@ -205,7 +216,13 @@ export default function PesertaArea({ user }) {
         <TutorialVideoView role="peserta" userId={user?.id} onViewed={tutorialsViewed} />
       )}
       {tab === "bantuan" && <BantuanView />}
-      {tab === "profil" && <ProfilTab user={user} />}
+      {tab === "profil" && (
+        <ProfilTab
+          user={user}
+          focusMissing={profileFocusRequest}
+          onFocusMissingHandled={onProfileFocusHandled}
+        />
+      )}
     </Suspense>
   );
 

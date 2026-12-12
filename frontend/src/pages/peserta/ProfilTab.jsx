@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Camera, ChevronRight, CreditCard, Info, Loader2, Save, Trash2,
 } from "lucide-react";
@@ -12,15 +12,14 @@ import AboutApp from "@/components/AboutApp";
 import { bacaTipsTampil, simpanTipsTampil } from "@/components/TipsBar";
 import { MARITAL_OPTIONS } from "@/pages/admin/adminUtils";
 import {
+  getProfileCompleteness, hasMemberCard, PROFILE_REQUIRED_FIELD_KEYS,
+} from "@/lib/profileCompleteness";
+import {
   EDUCATION_OPTIONS, HOBBY_OPTIONS, OCCUPATION_OPTIONS,
 } from "@/constants/participantProfileOptions";
 import "./ProfilTab.css";
 
-const REQUIRED_FIELDS = ["name", "phone", "gender", "dob", "address"];
-const COMPLETION_FIELDS = [
-  ...REQUIRED_FIELDS,
-  "birthplace", "education", "occupation", "marital", "hobby", "parent_name", "email",
-];
+const REQUIRED_FIELDS = PROFILE_REQUIRED_FIELD_KEYS;
 const OPTIONAL_FIELDS = [
   { key: "education", label: "Pendidikan", note: "Pilih pendidikan terakhir.", options: EDUCATION_OPTIONS, testId: "profil-education" },
   { key: "occupation", label: "Pekerjaan", note: "Pilih yang paling sesuai.", options: OCCUPATION_OPTIONS, testId: "profil-occupation" },
@@ -94,12 +93,19 @@ function ProfileField({ id, label, required, note, missing, pulse, className = "
   );
 }
 
-export default function ProfilTab({ user }) {
+export default function ProfilTab({
+  user,
+  cardPath = "/area/peserta/kartu-anggota",
+  focusMissing = false,
+  onFocusMissingHandled,
+}) {
   const { refresh } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const fileRef = useRef(null);
   const formRef = useRef(null);
   const fieldRefs = useRef({});
+  const focusRequestHandled = useRef(false);
   const displayedProgressRef = useRef(0);
   const [photo, setPhoto] = useState(null);
   const [f, setF] = useState(() => profileFieldsFrom(user));
@@ -114,11 +120,10 @@ export default function ProfilTab({ user }) {
   const [displayedProgress, setDisplayedProgress] = useState(0);
   const [progressStripVisible, setProgressStripVisible] = useState(() => {
     const initial = profileFieldsFrom(user);
-    return Math.round((COMPLETION_FIELDS.filter((key) => isFilled(initial[key])).length / COMPLETION_FIELDS.length) * 100) < 100;
+    return getProfileCompleteness(initial).percentage < 100;
   });
 
-  const filledCount = COMPLETION_FIELDS.filter((key) => isFilled(savedFields[key])).length;
-  const progress = Math.round((filledCount / COMPLETION_FIELDS.length) * 100);
+  const progress = getProfileCompleteness(savedFields).percentage;
   const progressCompleteAnimationDone = progress === 100 && displayedProgress === 100;
   const filledOptionalCount = OPTIONAL_FIELDS.filter((field) => isFilled(f[field.key])).length;
   const missingOptionalCount = OPTIONAL_FIELDS.length - filledOptionalCount;
@@ -145,7 +150,7 @@ export default function ProfilTab({ user }) {
     user?.jenjang,
     user?.member_id ? `ID anggota: ${user.member_id}` : "",
   ].filter(Boolean).join(" · ");
-  const canShowMemberCard = Boolean(user?.id || user?.member_id);
+  const canShowMemberCard = hasMemberCard(user);
 
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -217,7 +222,7 @@ export default function ProfilTab({ user }) {
   const set = (key, value) => setF((current) => ({ ...current, [key]: value }));
   const bindField = (key) => (node) => { fieldRefs.current[key] = node; };
 
-  const focusField = (key) => {
+  const focusField = useCallback((key) => {
     const node = fieldRefs.current[key];
     if (!node) return;
     formRef.current?.scrollIntoView({
@@ -231,13 +236,34 @@ export default function ProfilTab({ user }) {
       requestAnimationFrame(() => setHighlightField(key));
       setTimeout(() => setHighlightField((current) => (current === key ? null : current)), 650);
     }, focusDelay);
-  };
+  }, [reducedMotion]);
 
-  const completeProfile = () => {
-    const firstMissing = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS.map((field) => field.key)]
-      .find((key) => !isFilled(f[key]));
+  const completeProfile = useCallback(() => {
+    const firstMissing = getProfileCompleteness(f).firstMissing;
     if (firstMissing) focusField(firstMissing);
-  };
+  }, [f, focusField]);
+
+  useEffect(() => {
+    if (!(focusMissing || location.state?.focusMissing)) {
+      focusRequestHandled.current = false;
+      return;
+    }
+    if (focusRequestHandled.current) return;
+    focusRequestHandled.current = true;
+    completeProfile();
+    onFocusMissingHandled?.();
+    if (location.state?.focusMissing) {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [
+    completeProfile,
+    focusMissing,
+    location.pathname,
+    location.search,
+    location.state?.focusMissing,
+    navigate,
+    onFocusMissingHandled,
+  ]);
 
   const onPickPhoto = async (event) => {
     const file = event.target.files?.[0];
@@ -298,7 +324,7 @@ export default function ProfilTab({ user }) {
     if (leaving) return;
     setLeaving(true);
     const delay = reducedMotion ? 0 : 150;
-    setTimeout(() => navigate("/area/peserta/kartu-anggota", { state: { fromProfile: true } }), delay);
+    setTimeout(() => navigate(cardPath, { state: { fromProfile: true } }), delay);
   };
 
   const renderField = (definition, {

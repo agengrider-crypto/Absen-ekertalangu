@@ -21,6 +21,13 @@ export default function RoleArea() {
   const location = useLocation();
   // Alamat lama /area/<role>/kalender → Daftar Kegiatan tampilan kalender.
   const alamatLamaKalender = /\/kalender\/?$/.test(location.pathname);
+  const specialPage = role === "admin" || role === "pengurus"
+    ? location.pathname.endsWith("/kartu-anggota")
+      ? "kartu-anggota"
+      : location.pathname.endsWith("/profil")
+        ? "profil"
+        : null
+    : null;
 
   useEffect(() => {
     if (canOpenRole(user, role)) setActiveRole(role);
@@ -33,7 +40,14 @@ export default function RoleArea() {
 
   // Admin & Pengurus: full-screen panel with sidebar navigation
   if (role === "admin" || role === "pengurus") {
-    return <AdminLayout user={user} role={role} alamatLamaKalender={alamatLamaKalender} />;
+    return (
+      <AdminLayout
+        user={user}
+        role={role}
+        alamatLamaKalender={alamatLamaKalender}
+        specialPage={specialPage}
+      />
+    );
   }
 
   // Peserta: mobile-first area with bottom navigation

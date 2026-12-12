@@ -35,6 +35,7 @@ export default function Modal({
   fullScreenMobile = false,
   initialFocusRef,
   closeRequestRef,
+  closeDuration = null,
 }) {
   const panelRef = useRef(null);
   const restoreRef = useRef(null);
@@ -56,8 +57,8 @@ export default function Modal({
       setRendered(false);
       closingRef.current = false;
       closeRef.current?.();
-    }, reducedMotion ? 80 : 140);
-  }, []);
+    }, reducedMotion ? (closeDuration ? 0 : 80) : (closeDuration || 140));
+  }, [closeDuration]);
 
   useEffect(() => {
     if (open) {
@@ -76,8 +77,8 @@ export default function Modal({
     closeTimerRef.current = setTimeout(() => {
       setRendered(false);
       closingRef.current = false;
-    }, reducedMotion ? 80 : 140);
-  }, [open]);
+    }, reducedMotion ? (closeDuration ? 0 : 80) : (closeDuration || 140));
+  }, [closeDuration, open]);
 
   useEffect(() => {
     if (!closeRequestRef) return undefined;

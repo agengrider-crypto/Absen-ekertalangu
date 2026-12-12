@@ -191,6 +191,10 @@ function AppRoutes() {
         <Route path="/absen-kode" element={<KodeAbsen />} />
         <Route path="/roles" element={<Protected><RoleDashboard /></Protected>} />
         <Route path="/area/peserta/kartu-anggota" element={<Protected><KartuAnggotaPage /></Protected>} />
+        <Route path="/area/admin/profil" element={<Protected><RoleArea /></Protected>} />
+        <Route path="/area/admin/kartu-anggota" element={<Protected><RoleArea /></Protected>} />
+        <Route path="/area/pengurus/profil" element={<Protected><RoleArea /></Protected>} />
+        <Route path="/area/pengurus/kartu-anggota" element={<Protected><RoleArea /></Protected>} />
         <Route path="/area/:role" element={<Protected><RoleArea /></Protected>} />
         {/* Alamat lama Kalender Kegiatan → Daftar Kegiatan tampilan kalender. */}
         <Route path="/area/:role/kalender" element={<Protected><RoleArea /></Protected>} />

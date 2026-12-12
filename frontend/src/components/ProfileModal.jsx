@@ -1,307 +1,219 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Camera, Trash2, Loader2, User as UserIcon, Save, Pencil,
-  Phone, Mail, MapPin, Shield, CalendarDays, GraduationCap, MessageCircle, AlertCircle, HeartHandshake,
-} from "lucide-react";
-import { toast } from "sonner";
-import { api, formatApiErrorDetail } from "@/lib/api";
-import { resizeImageFile } from "@/lib/image";
-import { useAuth } from "@/context/AuthContext";
-import { formatTanggal, MARITAL_OPTIONS, maritalLabel } from "@/pages/admin/adminUtils";
-import UpdateModal from "@/components/UpdateModal";
+import { ChevronRight, CreditCard, PencilLine, Sparkles, X } from "lucide-react";
 import Modal from "@/components/Modal";
-import { roleLabel } from "@/lib/roles";
+import { useAuth } from "@/context/AuthContext";
+import { getProfileCompleteness, hasMemberCard } from "@/lib/profileCompleteness";
+import { getActiveRole, roleLabel, visibleRoles } from "@/lib/roles";
+import "./ProfileModal.css";
 
-const inp = "w-full h-11 px-3.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white";
+const PROFILE_ACTIONS = [
+  {
+    key: "profile",
+    label: "Ubah data profil",
+    description: "Nama, kontak, pendidikan, pekerjaan",
+    icon: PencilLine,
+  },
+  {
+    key: "member-card",
+    label: "Kartu anggota",
+    description: "Lihat dan simpan kartu",
+    icon: CreditCard,
+  },
+  {
+    key: "updates",
+    label: "Pembaruan terbaru",
+    description: "Fitur dan perbaikan aplikasi",
+    icon: Sparkles,
+  },
+];
 
-function Row({ icon: Icon, label, value }) {
+function Avatar({ photo, initials }) {
   return (
-    <div className="flex items-start gap-3 py-2.5 border-b border-[#E7E3D8] last:border-0">
-      <Icon size={16} className="text-[#5F6B63] mt-0.5 shrink-0" />
-      <div className="min-w-0">
-        <div className="text-xs text-[#5F6B63]">{label}</div>
-        <div className="text-sm font-medium text-[#14201A] break-words">{value || "-"}</div>
-      </div>
+    <div className="flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-full bg-[#14633F] text-2xl font-bold text-white">
+      {photo ? <img src={photo} alt="Foto profil" className="h-full w-full object-cover" /> : initials}
     </div>
   );
 }
 
-function Field({ label, required, children }) {
+function MenuRow({ action, onClick }) {
+  const Icon = action.icon;
   return (
-    <div>
-      <label className="block text-sm font-semibold text-[#14201A] mb-1.5">
-        {label} {required && <span className="text-[#A32A2A]">*</span>}
-      </label>
-      {children}
-    </div>
+    <button
+      type="button"
+      data-testid={`profile-modal-${action.key}`}
+      onClick={onClick}
+      className="flex min-h-[62px] w-full items-center gap-3 px-3 text-left transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none"
+    >
+      <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[#E3F3EA] text-[#14633F]">
+        <Icon size={17} strokeWidth={1.8} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold text-[#14201A]">{action.label}</span>
+        <span className="mt-0.5 block truncate text-xs text-[#7A847D]">{action.description}</span>
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-[#7A847D]" />
+    </button>
   );
 }
 
-/**
- * Profil pengguna \u2014 tersedia untuk SEMUA peran (admin, pengurus, peserta).
- * Tampil sebagai action modal (bottom-sheet di HP, dialog di desktop) sehingga
- * tidak pernah terpotong ke atas seperti dropdown.
- */
-export default function ProfileModal({ photo, onPhotoChange, onClose, startEditing = false }) {
-  const { user, refresh } = useAuth();
-  const [preview, setPreview] = useState(photo || null);
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(startEditing);
-  const [showReleaseNotes, setShowReleaseNotes] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const fileRef = useRef(null);
-
-  const [f, setF] = useState({
-    name: user?.name || "", phone: user?.phone || "", whatsapp: user?.whatsapp || "",
-    dob: user?.dob || "", birthplace: user?.birthplace || "", address: user?.address || "",
-    gender: user?.gender || "", education: user?.education || "",
-    marital: user?.marital || "",
-  });
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
-
-  useEffect(() => { setPreview(photo || null); }, [photo]);
+export default function ProfileModal({ photo, onClose, role = "peserta" }) {
+  const { user } = useAuth();
+  const closeRequestRef = useRef(null);
+  const actionRef = useRef(null);
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== "undefined"
+      && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches),
+  );
+  const [progressStarted, setProgressStarted] = useState(false);
+  const [displayedProgress, setDisplayedProgress] = useState(0);
+  const completeness = getProfileCompleteness(user);
+  const roles = visibleRoles(user);
+  const activeRole = role || getActiveRole(roles) || roles[0];
+  const initials = (user?.name || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+  const actions = PROFILE_ACTIONS.filter(
+    (action) => action.key !== "member-card" || hasMemberCard(user),
+  );
 
   useEffect(() => {
-    if (!photo && user?.has_photo) {
-      api.get("/me/photo").then(({ data }) => setPreview(data.photo || null)).catch(() => {});
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!query) return undefined;
+    const onChange = (event) => setReducedMotion(event.matches);
+    if (query.addEventListener) query.addEventListener("change", onChange);
+    else query.addListener(onChange);
+    return () => {
+      if (query.removeEventListener) query.removeEventListener("change", onChange);
+      else query.removeListener(onChange);
+    };
   }, []);
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  const initials = (user?.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-  const missing = user?.missing_fields || [];
-
-  const onFile = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setBusy(true);
-    try {
-      const dataUrl = await resizeImageFile(file, 320);
-      await api.post("/me/photo", { photo: dataUrl });
-      setPreview(dataUrl);
-      onPhotoChange?.(dataUrl);
-      await refresh();
-      toast.success("Foto profil diperbarui");
-    } catch (err) {
-      toast.error(err?.response ? formatApiErrorDetail(err.response?.data?.detail) : (err.message || "Gagal mengunggah foto"));
-    } finally {
-      setBusy(false);
+    if (reducedMotion) {
+      setProgressStarted(true);
+      setDisplayedProgress(completeness.percentage);
+      return undefined;
     }
-  };
 
-  const removePhoto = async () => {
-    setBusy(true);
-    try {
-      await api.post("/me/photo", { photo: null });
-      setPreview(null);
-      onPhotoChange?.(null);
-      await refresh();
-      toast.success("Foto profil dihapus");
-    } catch (err) {
-      toast.error(formatApiErrorDetail(err.response?.data?.detail));
-    } finally {
-      setBusy(false);
-    }
-  };
+    let startTime;
+    let frame;
+    const animate = (time) => {
+      if (startTime === undefined) startTime = time;
+      const ratio = Math.min((time - startTime) / 600, 1);
+      const eased = 1 - ((1 - ratio) ** 3);
+      setDisplayedProgress(Math.round(completeness.percentage * eased));
+      if (ratio < 1) frame = requestAnimationFrame(animate);
+    };
+    frame = requestAnimationFrame(() => {
+      setProgressStarted(true);
+      frame = requestAnimationFrame(animate);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [completeness.percentage, reducedMotion]);
 
-  const save = async () => {
-    const need = [
-      ["name", "Nama Lengkap"], ["gender", "Jenis Kelamin"],
-      ["dob", "Tanggal Lahir"], ["phone", "No. HP"], ["address", "Alamat"],
-    ].filter(([k]) => !String(f[k] || "").trim()).map(([, l]) => l);
-    if (need.length) {
-      toast.error(`Mohon lengkapi: ${need.join(", ")}`);
-      return;
-    }
-    setSaving(true);
-    try {
-      await api.patch("/me/profile", f);
-      await refresh();
-      toast.success("Alhamdulillah, profil berhasil disimpan.");
-      setEditing(false);
-    } catch (err) {
-      toast.error(formatApiErrorDetail(err.response?.data?.detail));
-    } finally {
-      setSaving(false);
-    }
+  const closeWithAction = (action) => {
+    actionRef.current = action;
+    closeRequestRef.current?.();
   };
 
   return (
-    <>
     <Modal
-      onClose={onClose}
-      title="Profil Saya"
+      title="Profil saya"
       testid="profile-modal"
       closeTestId="button-close-profile"
-      maxWidth={640}
-      bodyClassName="bg-[#F6F4EE] p-5 space-y-4"
-    >
-          {missing.length > 0 && (
-            <div className="rounded-2xl border-2 border-[#EAD596] bg-[#FBF1D6] p-3.5 flex items-start gap-2.5" data-testid="profile-missing-warning">
-              <AlertCircle size={18} className="text-[#6B4500] shrink-0 mt-0.5" />
-              <div className="text-sm text-[#6B4500]">
-                Data berikut masih kosong: <b>{missing.join(", ")}</b>. Mohon dilengkapi.
-              </div>
-            </div>
-          )}
-
-          {/* Foto */}
-          <div className="flex flex-col items-center gap-3">
-            <div className="h-28 w-28 rounded-full overflow-hidden bg-[#14633F] text-white flex items-center justify-center text-3xl font-bold border-4 border-white shadow">
-              {preview ? (
-                <img src={preview} alt="Foto profil" className="h-full w-full object-cover" data-testid="profile-photo" />
-              ) : initials}
-            </div>
-            <div className="flex gap-2">
-              <button
-                data-testid="button-upload-photo"
-                onClick={() => fileRef.current?.click()}
-                disabled={busy}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31] disabled:opacity-60"
-              >
-                {busy ? <Loader2 className="animate-spin" size={16} /> : <Camera size={16} />} {preview ? "Ganti Foto" : "Unggah Foto"}
-              </button>
-              {preview && (
-                <button
-                  data-testid="button-remove-photo"
-                  onClick={removePhoto}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border-2 border-[#A32A2A] text-[#A32A2A] font-semibold text-sm hover:bg-[#FBE5E3] disabled:opacity-60"
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </div>
-            <p className="text-xs text-[#5F6B63] text-center">Format JPG/PNG, otomatis diperkecil ke 320px.</p>
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="hidden" onChange={onFile} data-testid="input-photo-file" />
-          </div>
-
-          {/* Peran */}
-          <div className="flex flex-wrap gap-1.5 justify-center">
-            {(user?.roles || []).map((r) => (
-              <span key={r} className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#E3F3EA] text-[#0E4E31]">{roleLabel(r)}</span>
-            ))}
-          </div>
-
-          {editing ? (
-            <div className="bg-white rounded-2xl p-4 border border-[#E7E3D8] space-y-3.5" data-testid="profile-edit-form">
-              <Field label="Nama Lengkap" required>
-                <input data-testid="profile-edit-name" value={f.name} onChange={(e) => set("name", e.target.value)} className={inp} />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Jenis Kelamin" required>
-                  <select data-testid="profile-edit-gender" value={f.gender} onChange={(e) => set("gender", e.target.value)} className={inp}>
-                    <option value="">— Pilih —</option>
-                    <option value="L">Laki-laki</option>
-                    <option value="P">Perempuan</option>
-                  </select>
-                </Field>
-                <Field label="Tanggal Lahir" required>
-                  <input data-testid="profile-edit-dob" type="date" value={f.dob} onChange={(e) => set("dob", e.target.value)} className={inp} />
-                </Field>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="No. HP" required>
-                  <input data-testid="profile-edit-phone" value={f.phone} onChange={(e) => set("phone", e.target.value)} className={inp} />
-                </Field>
-                <Field label="WhatsApp">
-                  <input data-testid="profile-edit-whatsapp" value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} className={inp} />
-                </Field>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Tempat Lahir">
-                  <input data-testid="profile-edit-birthplace" value={f.birthplace} onChange={(e) => set("birthplace", e.target.value)} className={inp} />
-                </Field>
-                <Field label="Pendidikan">
-                  <input data-testid="profile-edit-education" value={f.education} onChange={(e) => set("education", e.target.value)} className={inp} />
-                </Field>
-              </div>
-              <Field label="Status Pernikahan">
-                <select data-testid="profile-edit-marital" value={f.marital} onChange={(e) => set("marital", e.target.value)} className={inp}>
-                  <option value="">— Pilih —</option>
-                  {MARITAL_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </Field>
-              <Field label="Alamat" required>
-                <textarea
-                  data-testid="profile-edit-address"
-                  value={f.address}
-                  onChange={(e) => set("address", e.target.value)}
-                  rows={2}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] resize-none bg-white"
-                />
-              </Field>
-              <div className="flex gap-2 pt-1">
-                <button
-                  data-testid="profile-edit-cancel"
-                  onClick={() => setEditing(false)}
-                  className="h-12 px-4 rounded-xl border-2 border-[#E7E3D8] text-[#5F6B63] font-semibold hover:bg-[#F0EEE6]"
-                >
-                  Batal
-                </button>
-                <button
-                  data-testid="profile-edit-save"
-                  onClick={save}
-                  disabled={saving}
-                  className="flex-1 h-12 rounded-xl bg-[#14633F] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60"
-                >
-                  {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />} Simpan Profil
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="bg-white rounded-2xl p-4 border border-[#E7E3D8]" data-testid="profile-view">
-                <div className="text-base font-bold text-[#14201A] mb-2">{user?.name}</div>
-                <Row icon={UserIcon} label="Username" value={user?.username} />
-                <Row icon={UserIcon} label="Jenis Kelamin" value={user?.gender === "L" ? "Laki-laki" : user?.gender === "P" ? "Perempuan" : null} />
-                <Row icon={CalendarDays} label="Tanggal Lahir" value={user?.dob ? formatTanggal(user.dob) : null} />
-                <Row icon={MapPin} label="Tempat Lahir" value={user?.birthplace} />
-                <Row icon={Phone} label="Nomor HP" value={user?.phone} />
-                <Row icon={MessageCircle} label="WhatsApp" value={user?.whatsapp} />
-                <Row icon={Mail} label="Email" value={user?.email} />
-                <Row icon={GraduationCap} label="Pendidikan" value={user?.education} />
-                <Row icon={HeartHandshake} label="Status Pernikahan" value={user?.marital ? maritalLabel(user.marital) : null} />
-                <Row icon={MapPin} label="Alamat" value={user?.address} />
-                <Row icon={Shield} label="Status Akun" value={user?.status === "active" ? "🟢 Aktif" : user?.status === "pending" ? "Belum aktivasi" : user?.status === "calon" ? "Calon peserta" : "⚪ Nonaktif Sementara"} />
-              </div>
-              <button
-                type="button"
-                data-testid="profile-release-notes-open"
-                onClick={() => setShowReleaseNotes(true)}
-                className="w-full rounded-2xl border-2 border-[#D9D4C5] bg-white p-4 text-left hover:border-[#14633F]"
-              >
-                <span className="block font-bold text-[#14201A]">Pembaruan Terbaru</span>
-                <span className="mt-1 block text-sm text-[#5F6B63]">Lihat fitur dan perbaikan terbaru aplikasi.</span>
-              </button>
-              <button
-                data-testid="profile-edit-open"
-                onClick={() => {
-                  setF({
-                    name: user?.name || "", phone: user?.phone || "", whatsapp: user?.whatsapp || "",
-                    dob: user?.dob || "", birthplace: user?.birthplace || "", address: user?.address || "",
-                    gender: user?.gender || "", education: user?.education || "",
-                    marital: user?.marital || "",
-                  });
-                  setEditing(true);
-                }}
-                className="w-full h-12 rounded-xl bg-[#14633F] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31]"
-              >
-                <Pencil size={18} /> Ubah Data Profil
-              </button>
-            </>
-          )}
-    </Modal>
-      {showReleaseNotes && (
-        <UpdateModal forceOpen onClose={() => setShowReleaseNotes(false)} />
+      onClose={() => {
+        const action = actionRef.current;
+        actionRef.current = null;
+        onClose?.(action);
+      }}
+      closeRequestRef={closeRequestRef}
+      closeDuration={150}
+      maxWidth={400}
+      maxHeight="90vh"
+      centerOnMobile
+      className="profile-window-panel !rounded-[18px] border border-[#E7E3D8] bg-[#F6F4EE]"
+      overlayClassName="profile-window-overlay"
+      bodyClassName="space-y-3 bg-[#F6F4EE] p-4"
+      header={(
+        <div className="flex h-[52px] items-center justify-between bg-white px-4">
+          <h2 id="profile-modal-title" className="font-heading text-base font-bold text-[#14201A]">
+            Profil saya
+          </h2>
+          <button
+            type="button"
+            data-testid="button-close-profile"
+            aria-label="Tutup profil"
+            onClick={() => closeRequestRef.current?.()}
+            className="flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-[#D9D4C5] text-[#5F6B63] transition-colors duration-[120ms] hover:bg-[#F0EEE6] motion-reduce:transition-none"
+          >
+            <X size={16} />
+          </button>
+        </div>
       )}
-    </>
+    >
+      <section className="flex flex-col items-center px-2 pb-1 pt-2 text-center">
+        <Avatar photo={photo} initials={initials} />
+        <h3 className="mt-2 max-w-full truncate font-heading text-[19px] font-bold text-[#14201A]">
+          {user?.name || "Pengguna"}
+        </h3>
+        <p className="mt-0.5 max-w-full truncate text-xs text-[#7A847D]">{user?.username || "-"}</p>
+        <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+          {roles.map((item) => {
+            const active = item === activeRole;
+            return (
+              <span
+                key={item}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  active ? "bg-[#14633F] text-white" : "bg-[#E3F3EA] text-[#0E4E31]"
+                }`}
+              >
+                {roleLabel(item)}
+              </span>
+            );
+          })}
+        </div>
+      </section>
+
+      {completeness.percentage < 100 && (
+        <section
+          className="rounded-xl border border-[#E7E3D8] bg-white px-3.5 py-3"
+          data-testid="profile-completeness"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-[#14201A]">
+              Data kamu {displayedProgress}% lengkap
+            </span>
+            <button
+              type="button"
+              data-testid="profile-completeness-link"
+              onClick={() => closeWithAction("complete")}
+              className="inline-flex shrink-0 items-center gap-0.5 text-sm font-bold text-[#14633F] transition-colors duration-[120ms] hover:text-[#0E4E31] motion-reduce:transition-none"
+            >
+              Lengkapi <ChevronRight size={16} />
+            </button>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E7E3D8]">
+            <div
+              className="h-full rounded-full bg-[#14633F] transition-[width] duration-[600ms] ease-out motion-reduce:transition-none"
+              style={{ width: `${progressStarted ? completeness.percentage : 0}%` }}
+              data-testid="profile-completeness-progress"
+            />
+          </div>
+        </section>
+      )}
+
+      <section
+        className="overflow-hidden rounded-xl border border-[#E7E3D8] bg-white divide-y divide-[#E7E3D8]"
+        data-testid="profile-modal-actions"
+      >
+        {actions.map((action) => (
+          <MenuRow key={action.key} action={action} onClick={() => closeWithAction(action.key)} />
+        ))}
+      </section>
+    </Modal>
   );
 }
