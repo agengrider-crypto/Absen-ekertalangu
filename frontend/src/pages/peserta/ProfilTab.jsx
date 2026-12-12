@@ -1,164 +1,508 @@
-import { useEffect, useRef, useState } from "react";
-import { Loader2, Camera, Save, User as UserIcon, Trash2, AlertCircle, Info } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Camera, ChevronRight, CreditCard, Info, Loader2, Save, Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { roleLabel } from "@/lib/roles";
 import { resizeImageFile } from "@/lib/image";
-import ContactButtons from "@/components/ContactButtons";
 import AboutApp from "@/components/AboutApp";
 import { bacaTipsTampil, simpanTipsTampil } from "@/components/TipsBar";
 import { MARITAL_OPTIONS } from "@/pages/admin/adminUtils";
+import {
+  EDUCATION_OPTIONS, HOBBY_OPTIONS, OCCUPATION_OPTIONS,
+} from "@/constants/participantProfileOptions";
+import "./ProfilTab.css";
 
-function Field({ label, required, children }) {
+const REQUIRED_FIELDS = ["name", "phone", "gender", "dob", "address"];
+const COMPLETION_FIELDS = [
+  ...REQUIRED_FIELDS,
+  "birthplace", "education", "occupation", "marital", "hobby", "parent_name", "email",
+];
+const OPTIONAL_FIELDS = [
+  { key: "education", label: "Pendidikan", note: "Pilih pendidikan terakhir.", options: EDUCATION_OPTIONS, testId: "profil-education" },
+  { key: "occupation", label: "Pekerjaan", note: "Pilih yang paling sesuai.", options: OCCUPATION_OPTIONS, testId: "profil-occupation" },
+  { key: "parent_name", label: "Nama orang tua", note: "Boleh diisi salah satu.", testId: "profil-parent-name" },
+  { key: "hobby", label: "Hobi / keahlian", note: "Membantu saat memilih petugas kegiatan.", options: HOBBY_OPTIONS, testId: "profil-hobby" },
+  { key: "birthplace", label: "Tempat lahir", note: "Kota atau daerah kelahiran.", testId: "profil-birthplace" },
+  { key: "marital", label: "Status pernikahan", note: "Pilih status pernikahan.", options: MARITAL_OPTIONS, testId: "profil-marital" },
+  { key: "email", label: "Email", note: "Tidak wajib.", type: "email", testId: "profil-email" },
+];
+const REQUIRED_DEFINITIONS = [
+  { key: "name", label: "Nama lengkap", note: "Sesuai nama sehari-hari.", testId: "profil-name" },
+  { key: "phone", label: "Nomor HP", note: "Untuk dihubungi pengurus.", type: "tel", testId: "profil-phone" },
+  { key: "gender", label: "Jenis kelamin", note: "Pilih sesuai identitas.", options: [
+    { value: "L", label: "Laki-laki" },
+    { value: "P", label: "Perempuan" },
+  ], testId: "profil-gender" },
+  { key: "dob", label: "Tanggal lahir", note: "Dipakai untuk jenjang.", type: "date", testId: "profil-dob" },
+  { key: "address", label: "Alamat", note: "Cukup nama jalan atau daerah.", full: true, type: "textarea", testId: "profil-address" },
+];
+const WHATSAPP_FIELD = {
+  key: "whatsapp",
+  label: "WhatsApp",
+  note: "Kosongkan jika sama dengan No HP.",
+  type: "tel",
+  testId: "profil-whatsapp",
+};
+const INPUT_BASE = "h-11 w-full rounded-xl border px-3.5 text-sm text-[#14201A] outline-none focus:border-[#14633F]";
+const OPTIONAL_INPUT_BASE = "bg-white border-[#8A948D]";
+
+function isFilled(value) {
+  return String(value ?? "").trim().length > 0;
+}
+
+function profileFieldsFrom(user) {
+  return {
+    name: user?.name || "",
+    phone: user?.phone || "",
+    whatsapp: user?.whatsapp || "",
+    gender: user?.gender || "",
+    dob: user?.dob || "",
+    address: user?.address || "",
+    birthplace: user?.birthplace || "",
+    education: user?.education || "",
+    occupation: user?.occupation || "",
+    marital: user?.marital || "",
+    hobby: user?.hobby || "",
+    parent_name: user?.parent_name || "",
+    email: user?.email || "",
+  };
+}
+
+function reducedMotionEnabled() {
+  return typeof window !== "undefined"
+    && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+}
+
+function ProfileField({ id, label, required, note, missing, pulse, className = "", style, children }) {
   return (
-    <div>
-      <label className="text-sm font-semibold text-[#14201A]">
+    <div
+      className={`${className} ${pulse ? "profil-field-pulse" : ""}`}
+      style={style}
+      data-testid={`profil-field-${id}`}
+    >
+      <label htmlFor={id} className="text-sm font-semibold text-[#14201A]">
         {label} {required && <span className="text-[#A32A2A]">*</span>}
       </label>
       <div className="mt-1.5">{children}</div>
+      {note && <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#7A847D]">{note}</p>}
+      {missing && <p className="mt-1 text-[11.5px] font-medium text-[#946B12]">Belum diisi</p>}
     </div>
   );
 }
 
-const inp = "w-full h-11 px-3.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white";
-
 export default function ProfilTab({ user }) {
   const { refresh } = useAuth();
+  const navigate = useNavigate();
   const fileRef = useRef(null);
+  const formRef = useRef(null);
+  const fieldRefs = useRef({});
+  const displayedProgressRef = useRef(0);
   const [photo, setPhoto] = useState(null);
-  const [f, setF] = useState({
-    name: user?.name || "", phone: user?.phone || "", whatsapp: user?.whatsapp || "",
-    dob: user?.dob || "", birthplace: user?.birthplace || "", address: user?.address || "",
-    gender: user?.gender || "", education: user?.education || "",
-    marital: user?.marital || "",
-  });
+  const [f, setF] = useState(() => profileFieldsFrom(user));
+  const [savedFields, setSavedFields] = useState(() => profileFieldsFrom(user));
   const [saving, setSaving] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [tipsTampil, setTipsTampil] = useState(() => bacaTipsTampil());
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const [leaving, setLeaving] = useState(false);
+  const [highlightField, setHighlightField] = useState(null);
+  const [reducedMotion, setReducedMotion] = useState(reducedMotionEnabled);
+  const [barStarted, setBarStarted] = useState(false);
+  const [displayedProgress, setDisplayedProgress] = useState(0);
+  const [progressStripVisible, setProgressStripVisible] = useState(() => {
+    const initial = profileFieldsFrom(user);
+    return Math.round((COMPLETION_FIELDS.filter((key) => isFilled(initial[key])).length / COMPLETION_FIELDS.length) * 100) < 100;
+  });
+
+  const filledCount = COMPLETION_FIELDS.filter((key) => isFilled(savedFields[key])).length;
+  const progress = Math.round((filledCount / COMPLETION_FIELDS.length) * 100);
+  const progressCompleteAnimationDone = progress === 100 && displayedProgress === 100;
+  const filledOptionalCount = OPTIONAL_FIELDS.filter((field) => isFilled(f[field.key])).length;
+  const missingOptionalCount = OPTIONAL_FIELDS.length - filledOptionalCount;
+  const optionalHeadingOrder = REQUIRED_DEFINITIONS.length + filledOptionalCount;
+  const optionalOrders = useMemo(() => {
+    let filledIndex = 0;
+    let missingIndex = 0;
+    return Object.fromEntries(OPTIONAL_FIELDS.map((field) => {
+      if (isFilled(f[field.key])) {
+        return [field.key, REQUIRED_DEFINITIONS.length + filledIndex++];
+      }
+      return [field.key, optionalHeadingOrder + 1 + missingIndex++];
+    }));
+  }, [f, optionalHeadingOrder]);
+  const initials = (user?.name || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+  const metadata = [
+    (user?.roles || []).map(roleLabel).filter(Boolean).join(" · "),
+    user?.jenjang,
+    user?.member_id ? `ID anggota: ${user.member_id}` : "",
+  ].filter(Boolean).join(" · ");
+  const canShowMemberCard = Boolean(user?.id || user?.member_id);
 
   useEffect(() => {
-    api.get("/me/photo").then(({ data }) => setPhoto(data.photo || null)).catch(() => {});
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!query) return undefined;
+    const onChange = (event) => setReducedMotion(event.matches);
+    if (query.addEventListener) query.addEventListener("change", onChange);
+    else query.addListener(onChange);
+    return () => {
+      if (query.removeEventListener) query.removeEventListener("change", onChange);
+      else query.removeListener(onChange);
+    };
   }, []);
 
-  const onPickPhoto = async (e) => {
-    const file = e.target.files?.[0];
+  useEffect(() => {
+    let active = true;
+    api.get("/me/photo")
+      .then(({ data }) => { if (active) setPhoto(data.photo || null); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setBarStarted(true);
+      return undefined;
+    }
+    const frame = requestAnimationFrame(() => setBarStarted(true));
+    return () => cancelAnimationFrame(frame);
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      displayedProgressRef.current = progress;
+      setDisplayedProgress(progress);
+      return undefined;
+    }
+    const startValue = displayedProgressRef.current;
+    let startTime;
+    let frame;
+    const animate = (time) => {
+      if (startTime === undefined) startTime = time;
+      const ratio = Math.min((time - startTime) / 600, 1);
+      const eased = 1 - ((1 - ratio) ** 3);
+      const next = Math.round(startValue + ((progress - startValue) * eased));
+      displayedProgressRef.current = next;
+      setDisplayedProgress(next);
+      if (ratio < 1) frame = requestAnimationFrame(animate);
+    };
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [progress, reducedMotion]);
+
+  useEffect(() => {
+    if (progress < 100) {
+      setProgressStripVisible(true);
+      return undefined;
+    }
+    if (reducedMotion) {
+      setProgressStripVisible(false);
+      return undefined;
+    }
+    const timer = setTimeout(
+      () => setProgressStripVisible(false),
+      850,
+    );
+    return () => clearTimeout(timer);
+  }, [progress, reducedMotion]);
+
+  const set = (key, value) => setF((current) => ({ ...current, [key]: value }));
+  const bindField = (key) => (node) => { fieldRefs.current[key] = node; };
+
+  const focusField = (key) => {
+    const node = fieldRefs.current[key];
+    if (!node) return;
+    formRef.current?.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "start",
+    });
+    const focusDelay = reducedMotion ? 0 : 280;
+    setTimeout(() => {
+      node.focus({ preventScroll: true });
+      setHighlightField(null);
+      requestAnimationFrame(() => setHighlightField(key));
+      setTimeout(() => setHighlightField((current) => (current === key ? null : current)), 650);
+    }, focusDelay);
+  };
+
+  const completeProfile = () => {
+    const firstMissing = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS.map((field) => field.key)]
+      .find((key) => !isFilled(f[key]));
+    if (firstMissing) focusField(firstMissing);
+  };
+
+  const onPickPhoto = async (event) => {
+    const file = event.target.files?.[0];
     if (!file) return;
     try {
       const dataUrl = await resizeImageFile(file, 320);
       await api.post("/me/photo", { photo: dataUrl });
       setPhoto(dataUrl);
       toast.success("Foto diperbarui");
-    } catch (err) { toast.error(err.message || "Gagal mengunggah foto"); }
-    e.target.value = "";
+    } catch (error) {
+      toast.error(error.message || "Gagal mengunggah foto");
+    }
+    event.target.value = "";
   };
 
   const removePhoto = async () => {
-    try { await api.post("/me/photo", { photo: null }); setPhoto(null); toast.success("Foto dihapus"); }
-    catch (e) { toast.error("Gagal menghapus foto"); }
+    try {
+      await api.post("/me/photo", { photo: null });
+      setPhoto(null);
+      toast.success("Foto dihapus");
+    } catch {
+      toast.error("Gagal menghapus foto");
+    }
   };
 
   const save = async () => {
-    const need = [
-      ["name", "Nama Lengkap"], ["gender", "Jenis Kelamin"],
-      ["dob", "Tanggal Lahir"], ["phone", "No. HP"], ["address", "Alamat"],
-    ].filter(([k]) => !String(f[k] || "").trim()).map(([, l]) => l);
-    if (need.length) { toast.error(`Mohon lengkapi: ${need.join(", ")}`); return; }
+    const firstRequiredMissing = REQUIRED_FIELDS.find((key) => !isFilled(f[key]));
+    if (firstRequiredMissing) {
+      toast.error("Mohon lengkapi semua data wajib.");
+      focusField(firstRequiredMissing);
+      return;
+    }
+    const email = String(f.email || "").trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("Format email belum benar.");
+      focusField("email");
+      return;
+    }
     setSaving(true);
     try {
-      await api.patch("/me/profile", f);
+      const payload = Object.fromEntries(
+        Object.entries(f).map(([key, value]) => [key, String(value || "").trim()]),
+      );
+      const { data } = await api.patch("/me/profile", payload);
+      const updated = profileFieldsFrom(data);
+      setF(updated);
+      setSavedFields(updated);
       await refresh();
-      toast.success("Alhamdulillah, profil berhasil disimpan.");
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
-    setSaving(false);
+      toast.success("Profil berhasil disimpan.");
+    } catch (error) {
+      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const missing = user?.missing_fields || [];
+  const openMemberCard = () => {
+    if (leaving) return;
+    setLeaving(true);
+    const delay = reducedMotion ? 0 : 150;
+    setTimeout(() => navigate("/area/peserta/kartu-anggota", { state: { fromProfile: true } }), delay);
+  };
+
+  const renderField = (definition, {
+    order,
+    required = false,
+    optional = false,
+    full = false,
+  } = {}) => {
+    const { key, label, note, testId, type, options } = definition;
+    const missing = optional && !isFilled(f[key]);
+    const controlClass = `${INPUT_BASE} ${missing ? "border-[#E0A82E] bg-[#FFFAEB]" : OPTIONAL_INPUT_BASE}`;
+    const controlProps = {
+      id: `profil-${key}`,
+      ref: bindField(key),
+      value: f[key],
+      onChange: (event) => set(key, event.target.value),
+      className: controlClass,
+      "data-testid": testId || `profil-${key}`,
+      autoComplete: key === "name" ? "name" : undefined,
+    };
+    let control;
+    if (options) {
+      control = (
+        <select {...controlProps}>
+          <option value="">Pilih {label.toLowerCase()}</option>
+          {isFilled(f[key]) && !options.some((option) => (
+            (typeof option === "string" ? option : option.value) === f[key]
+          )) && <option value={f[key]}>{f[key]}</option>}
+          {options.map((option) => {
+            const value = typeof option === "string" ? option : option.value;
+            const optionLabel = typeof option === "string" ? option : option.label;
+            return <option key={value} value={value}>{optionLabel}</option>;
+          })}
+        </select>
+      );
+    } else if (type === "textarea") {
+      control = <textarea {...controlProps} rows={3} className={`${controlClass} h-[88px] resize-y py-2.5`} />;
+    } else {
+      control = <input {...controlProps} type={type || "text"} />;
+    }
+    return (
+      <ProfileField
+        key={key}
+        id={`profil-${key}`}
+        label={label}
+        required={required}
+        note={note}
+        missing={missing}
+        pulse={highlightField === key}
+        className={full ? "md:col-span-2" : ""}
+        style={{ order: order ?? 0 }}
+      >
+        {control}
+      </ProfileField>
+    );
+  };
+
+  const optionalWhatsappOrder = REQUIRED_DEFINITIONS.length + OPTIONAL_FIELDS.length
+    + (missingOptionalCount > 0 ? 1 : 0);
 
   return (
-    <div className="space-y-4">
-      <h1 className="font-heading text-2xl font-bold text-[#14201A]">Profil Saya</h1>
+    <div
+      className={`profil-page-enter mx-auto w-full max-w-[560px] space-y-4 ${leaving ? "profil-page-exit pointer-events-none" : ""}`}
+      data-testid="profil-page"
+    >
+      <h1 className="font-heading text-2xl font-bold text-[#14201A]">Profil saya</h1>
 
-      {missing.length > 0 && (
-        <div className="rounded-2xl border-2 border-[#EAD596] bg-[#FBF1D6] p-4 flex items-start gap-3" data-testid="profil-missing-warning">
-          <AlertCircle size={19} className="text-[#6B4500] shrink-0 mt-0.5" />
-          <div className="text-sm text-[#6B4500]">
-            Data berikut masih kosong: <b>{missing.join(", ")}</b>. Mohon dilengkapi agar kehadiran Anda dapat diverifikasi.
+      <section className="rounded-2xl border border-[#E7E3D8] bg-white p-4 sm:p-5" data-testid="profil-identity-card">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="relative h-14 w-14 shrink-0">
+              <div className="h-14 w-14 overflow-hidden rounded-full border border-[#14633F]/20 bg-[#E3F3EA]">
+                {photo ? (
+                  <img src={photo} alt={`Foto ${user?.name || "peserta"}`} className="h-full w-full object-cover" data-testid="profil-photo" />
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center text-lg font-bold text-[#0E4E31]">
+                    {initials}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                data-testid="profil-photo-pick"
+                onClick={() => fileRef.current?.click()}
+                aria-label="Ubah foto profil"
+                className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#14633F] text-white shadow transition-colors duration-[120ms] hover:bg-[#0E4E31] motion-reduce:transition-none"
+              >
+                <Camera size={12} />
+              </button>
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={onPickPhoto} />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate font-heading text-[19px] font-bold text-[#14201A]">{user?.name || "Peserta"}</div>
+              <p className="mt-0.5 truncate text-xs text-[#7A847D]">{metadata}</p>
+              {photo && (
+                <button
+                  type="button"
+                  data-testid="profil-photo-remove"
+                  onClick={removePhoto}
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#A32A2A] transition-colors duration-[120ms] hover:text-[#7E1D1D] motion-reduce:transition-none"
+                >
+                  <Trash2 size={11} /> Hapus foto
+                </button>
+              )}
+            </div>
           </div>
+          {canShowMemberCard && (
+            <button
+              type="button"
+              data-testid="profil-member-card"
+              onClick={openMemberCard}
+              className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-[#14633F] px-3 text-sm font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none sm:w-auto"
+            >
+              <CreditCard size={16} /> Kartu anggota
+            </button>
+          )}
         </div>
+      </section>
+
+      {progressStripVisible && (
+        <section
+          className={`profil-progress-strip overflow-hidden rounded-[14px] bg-[#FBF1D6] ${progressCompleteAnimationDone ? "max-h-0 p-0 opacity-0" : "max-h-24 px-4 py-3 opacity-100"}`}
+          data-testid="profil-completeness"
+          aria-hidden={progressCompleteAnimationDone}
+        >
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-[#6B4500]">Data kamu {displayedProgress}% lengkap</p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E9D9A6]">
+                <div
+                  className="profil-progress-fill h-full rounded-full bg-[#D39A22]"
+                  style={{ width: `${barStarted ? progress : 0}%` }}
+                  data-testid="profil-completeness-progress"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="profil-complete-button"
+              onClick={completeProfile}
+              className="h-9 shrink-0 rounded-lg bg-[#14633F] px-3 text-sm font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] motion-reduce:transition-none"
+            >
+              Lengkapi
+            </button>
+          </div>
+        </section>
       )}
 
-      <div className="bg-white rounded-2xl border border-[#E7E3D8] p-5 flex flex-col items-center">
-        <div className="relative">
-          <div className="h-24 w-24 rounded-full overflow-hidden bg-[#E3F3EA] flex items-center justify-center border-2 border-[#14633F]/20">
-            {photo ? <img src={photo} alt="Foto" className="h-full w-full object-cover" data-testid="profil-photo" /> : <UserIcon size={40} className="text-[#0E4E31]" />}
-          </div>
-          <button data-testid="profil-photo-pick" onClick={() => fileRef.current?.click()} className="absolute -bottom-1 -right-1 h-9 w-9 rounded-full bg-[#14633F] text-white flex items-center justify-center shadow-md"><Camera size={16} /></button>
-          <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={onPickPhoto} />
+      <section
+        ref={formRef}
+        className="scroll-mt-4 rounded-2xl border border-[#E7E3D8] bg-white p-4 sm:p-5"
+        data-testid="profil-data-form"
+      >
+        <h2 className="mb-4 text-[11px] font-bold tracking-[0.13em] text-[#14633F]">DATA DIRI</h2>
+        <div className="grid grid-cols-1 gap-x-4 gap-y-4 md:grid-cols-2">
+          {REQUIRED_DEFINITIONS.map((definition, index) => renderField(definition, {
+            order: index,
+            required: true,
+            full: definition.full,
+          }))}
+          {missingOptionalCount > 0 && (
+            <div
+              className="col-span-full border-t border-dashed border-[#8A948D] pt-3 text-[11px] font-bold tracking-[0.12em] text-[#14633F]"
+              style={{ order: optionalHeadingOrder }}
+              data-testid="profil-incomplete-optional-heading"
+            >
+              Belum diisi (opsional)
+            </div>
+          )}
+          {OPTIONAL_FIELDS.map((definition) => renderField(definition, {
+            order: optionalOrders[definition.key],
+            optional: true,
+          }))}
+          {renderField(WHATSAPP_FIELD, { order: optionalWhatsappOrder, optional: true })}
         </div>
-        {photo && <button data-testid="profil-photo-remove" onClick={removePhoto} className="mt-3 text-xs text-[#A32A2A] font-semibold inline-flex items-center gap-1"><Trash2 size={12} /> Hapus foto</button>}
-      </div>
-
-      {/* Fase 7 — Tombol Telepon & WhatsApp untuk nomor pada profil ini */}
-      <ContactButtons
-        phone={f.phone}
-        whatsapp={f.whatsapp}
-        name={f.name}
-        testidPrefix="profil-kontak"
-        label="Kontak Saya"
-      />
-
-      <div className="bg-white rounded-2xl border border-[#E7E3D8] p-5 space-y-4">
-        <Field label="Nama Lengkap" required><input data-testid="profil-name" value={f.name} onChange={(e) => set("name", e.target.value)} className={inp} /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="No. HP" required><input data-testid="profil-phone" value={f.phone} onChange={(e) => set("phone", e.target.value)} className={inp} /></Field>
-          <Field label="WhatsApp"><input data-testid="profil-whatsapp" value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} className={inp} /></Field>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Tempat Lahir"><input data-testid="profil-birthplace" value={f.birthplace} onChange={(e) => set("birthplace", e.target.value)} className={inp} /></Field>
-          <Field label="Tanggal Lahir" required><input data-testid="profil-dob" type="date" value={f.dob} onChange={(e) => set("dob", e.target.value)} className={inp} /></Field>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Jenis Kelamin" required>
-            <select data-testid="profil-gender" value={f.gender} onChange={(e) => set("gender", e.target.value)} className={inp}>
-              <option value="">—</option>
-              <option value="L">Laki-laki</option>
-              <option value="P">Perempuan</option>
-            </select>
-          </Field>
-          <Field label="Pendidikan"><input data-testid="profil-education" value={f.education} onChange={(e) => set("education", e.target.value)} className={inp} /></Field>
-        </div>
-        <Field label="Status Pernikahan">
-          <select data-testid="profil-marital" value={f.marital} onChange={(e) => set("marital", e.target.value)} className={inp}>
-            <option value="">—</option>
-            {MARITAL_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Alamat" required><textarea data-testid="profil-address" value={f.address} onChange={(e) => set("address", e.target.value)} rows={2} className="w-full px-3.5 py-2.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] resize-none" /></Field>
-
-        <button data-testid="profil-save" onClick={save} disabled={saving} className="w-full h-12 rounded-xl bg-[#14633F] text-white font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60">
-          {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />} Simpan Profil
+        <button
+          type="button"
+          data-testid="profil-save"
+          onClick={save}
+          disabled={saving}
+          className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#14633F] font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] disabled:opacity-60 motion-reduce:transition-none"
+        >
+          {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
+          Simpan profil
         </button>
-      </div>
+      </section>
 
       <button
         type="button"
         data-testid="profil-about-open"
         onClick={() => setShowAbout(true)}
-        className="w-full rounded-2xl border-2 border-[#E7E3D8] bg-white p-4 text-left hover:border-[#14633F]"
+        className="flex w-full items-center justify-between rounded-2xl border border-[#E7E3D8] bg-white p-4 text-left transition-colors duration-[120ms] hover:border-[#14633F] motion-reduce:transition-none"
       >
-        <span className="flex items-center gap-2 font-bold text-[#14201A]"><Info size={16} /> Tentang Aplikasi</span>
-        <span className="mt-1 block text-sm text-[#5F6B63]">Versi, pengembang, update terbaru, dan tour panduan.</span>
+        <span className="inline-flex items-center gap-2 font-semibold text-[#14201A]">
+          <Info size={16} className="text-[#14633F]" /> Tentang aplikasi
+        </span>
+        <ChevronRight size={18} className="text-[#5F6B63]" />
       </button>
 
-      {/* Saklar tips jalur menu (hanya berpengaruh di HP). */}
       <div className="rounded-2xl border border-[#E7E3D8] bg-white p-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#14201A]">Tampilkan tips</p>
-            <p className="mt-0.5 text-xs text-[#5F6B63]">
-              Tips jalur menu bergantian di bawah menu HP.
-            </p>
+            <p className="mt-0.5 text-xs text-[#5F6B63]">Tips jalur menu bergantian di bawah menu HP.</p>
           </div>
           <button
             type="button"
@@ -172,11 +516,11 @@ export default function ProfilTab({ user }) {
               simpanTipsTampil(baru);
               window.dispatchEvent(new Event("tips-tampil-berubah"));
             }}
-            className={`mt-0.5 flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors motion-reduce:transition-none ${
+            className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 motion-reduce:transition-none ${
               tipsTampil ? "bg-[#14633F]" : "bg-[#D9D4C5]"
             }`}
           >
-            <span className={`h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${
+            <span className={`h-5 w-5 rounded-full bg-white transition-transform duration-150 motion-reduce:transition-none ${
               tipsTampil ? "translate-x-5" : "translate-x-0"
             }`} />
           </button>

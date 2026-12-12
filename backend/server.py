@@ -6536,6 +6536,10 @@ class ProfileUpdate(BaseModel):
     gender: Optional[str] = None
     education: Optional[str] = None
     marital: Optional[str] = None
+    occupation: Optional[str] = None
+    hobby: Optional[str] = None
+    parent_name: Optional[str] = None
+    email: Optional[str] = None
 
 
 class CompleteAccountInput(ProfileUpdate):
@@ -6551,10 +6555,20 @@ async def get_my_profile(user: dict = Depends(get_current_user)):
 @api_router.patch("/me/profile")
 async def update_my_profile(body: ProfileUpdate, user: dict = Depends(get_current_user)):
     updates = {}
-    for field in ["name", "phone", "whatsapp", "birthplace", "address", "education"]:
+    for field in [
+        "name", "phone", "whatsapp", "birthplace", "address", "education",
+        "occupation", "hobby", "parent_name",
+    ]:
         val = getattr(body, field)
         if val is not None:
-            updates[field] = val
+            updates[field] = val.strip() or None
+    if body.email is not None:
+        email = body.email.strip().lower()
+        if email and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+            raise HTTPException(status_code=422, detail="Format email tidak valid.")
+        if email and await db.users.find_one({"email": email, "_id": {"$ne": user["_id"]}}):
+            raise HTTPException(status_code=409, detail="Email sudah digunakan.")
+        updates["email"] = email or None
     if body.dob is not None:
         updates["dob"] = normalize_dob(body.dob)
     if body.gender is not None:
