@@ -188,14 +188,20 @@ export default function ProfileMenu({ role }) {
         <UpdateModal
           forceOpen
           user={user}
-          role={activeRole}
+          role={panelRole}
           onClose={() => { setShowUpdates(false); setUnreadUpdate(hasUnreadUpdate(user?.id, role)); }}
           onNavigate={(rute) => {
             setShowUpdates(false);
             setUnreadUpdate(hasUnreadUpdate(user?.id, role));
             if (!rute) return;
             const key = String(rute).replace(/^\/area\/(admin|pengurus)\/?/, "").replace(/\/+$/, "");
-            navigate(`/area/admin?tab=${key || "dashboard"}`);
+            if (isStaffArea && (key === "profil" || key === "kartu-anggota")) {
+              navigate(`/area/${panelRole}/${key}`, key === "kartu-anggota"
+                ? { state: { fromProfile: true } }
+                : undefined);
+              return;
+            }
+            navigate(`/area/${isStaffArea ? panelRole : "admin"}?tab=${key || "dashboard"}`);
           }}
         />
       )}

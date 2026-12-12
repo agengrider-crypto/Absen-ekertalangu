@@ -19,6 +19,33 @@ export const APP_INFO = {
 
 const CHANGELOG_SOURCE = [
   {
+    id: "2026-12-12-profil-kartu-anggota-panel",
+    date: "2026-12-12",
+    jenis: "fitur",
+    peran: ["admin", "pengurus"],
+    tujuan: "/area/admin/profil",
+    title: "Profil dan Kartu anggota di panel Admin/Pengurus",
+    keterangan:
+      "Buka Profil saya dan Kartu anggota langsung di panel aktif. Tombol navigasi dan muat ulang tetap membuka halaman yang dituju.",
+    items: [
+      "Buka Profil saya dari jendela avatar; Kartu anggota tersedia dari halaman Profil.",
+      "Tautan Lengkapi dan Ubah data profil tetap berada di panel Admin atau Pengurus.",
+    ],
+  },
+  {
+    id: "2026-12-12-label-asal-daerah",
+    date: "2026-12-12",
+    jenis: "perbaikan",
+    peran: ["admin", "pengurus", "peserta"],
+    title: "Label Asal daerah lebih jelas",
+    keterangan:
+      "Label Asal kelompok / daerah disederhanakan menjadi Asal daerah, dengan contoh pengisian Banyuwangi.",
+    items: [
+      "Data yang tersimpan tetap memakai kolom yang sama.",
+      "Label diperbarui pada form peserta, detail profil, dan Kartu anggota.",
+    ],
+  },
+  {
     id: "2026-12-12-pop-up-pengumuman",
     date: "2026-12-12",
     jenis: "fitur",

@@ -370,6 +370,10 @@ export default function AdminLayout({
 
   /** Rute halaman (mis. "/area/admin/kalender") → kunci menu. */  const goRute = (rute) => {
     const key = String(rute || "").replace(/^\/area\/(admin|pengurus)\/?/, "").replace(/\/+$/, "");
+    if (key === "profil" || key === "kartu-anggota") {
+      navigate(`/area/${role}/${key}`);
+      return;
+    }
     // Alamat lama "scan-presensi" dialihkan ke Meja presensi.
     go(key === "scan-presensi" ? "meja-presensi" : (key || "dashboard"));
   };
