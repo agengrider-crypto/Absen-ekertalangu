@@ -239,7 +239,11 @@ export default function ProfilTab({
   }, [reducedMotion]);
 
   const completeProfile = useCallback(() => {
-    const firstMissing = getProfileCompleteness(f).firstMissing;
+    const completeness = getProfileCompleteness(f);
+    const firstMissingOptional = OPTIONAL_FIELDS.find(
+      (field) => completeness.missingFields.includes(field.key),
+    )?.key;
+    const firstMissing = firstMissingOptional || completeness.firstMissing;
     if (firstMissing) focusField(firstMissing);
   }, [f, focusField]);
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { ChevronLeft, Download, Loader2, Maximize, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
@@ -67,7 +67,6 @@ function prefersReducedMotion() {
 export default function KartuAnggotaPage({ profilePath = "/area/peserta" }) {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const qrRef = useRef(null);
   const [photo, setPhoto] = useState(null);
   const [savingImage, setSavingImage] = useState(false);
@@ -119,8 +118,8 @@ export default function KartuAnggotaPage({ profilePath = "/area/peserta" }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [fullscreenQr, closeFullscreenQr]);
 
-  if (!location.state?.fromProfile) {
-    return <Navigate to={profilePath} state={profileNavigationState} replace />;
+  if (profilePath === "/area/peserta" && !user?.roles?.includes("peserta")) {
+    return <Navigate to="/roles" replace />;
   }
 
   const backToProfile = () => {

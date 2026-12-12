@@ -14,8 +14,9 @@ const META = {
   peserta: { icon: UserCheck, title: "Area Peserta", color: "#14201A" },
 };
 
-export default function RoleArea() {
-  const { role } = useParams();
+export default function RoleArea({ roleOverride }) {
+  const { role: routeRole } = useParams();
+  const role = roleOverride || routeRole;
   const navigate = useNavigate();
   const { user } = useAuth();
   const location = useLocation();
