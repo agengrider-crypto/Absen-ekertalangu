@@ -369,29 +369,31 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
           <Users size={20} /> Peserta &amp; Akun
           {users && <span className="text-sm font-medium text-[#5F6B63]">({users.length})</span>}
         </h1>
-        <div className="flex w-full flex-col gap-2 lg:w-auto lg:flex-row lg:items-center lg:gap-1.5">
-          <div className="grid w-full grid-cols-3 gap-1 lg:flex lg:w-auto">
+        <div className="flex w-full flex-col gap-[10px] lg:w-auto lg:flex-row lg:items-center">
+          <div className="grid h-[37px] w-full grid-cols-3 overflow-hidden rounded-[11px] border-[1.5px] border-[#8A948D] lg:w-auto lg:grid-cols-none lg:grid-flow-col">
             <button type="button" data-testid={PARTICIPANTS.importExcelButton} onClick={() => importFileRef.current?.click()}
               disabled={importing}
-              className="inline-flex h-[34px] min-w-0 items-center justify-center whitespace-nowrap rounded-lg border border-[#14633F] px-[10px] text-[12.5px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] disabled:opacity-55">
-              {importing ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Upload size={13} className="mr-1 shrink-0" />}
-              ↑ Import Excel
+              aria-label="Import Excel"
+              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] disabled:opacity-55">
+              {importing ? <Loader2 size={15} className="mr-1 shrink-0 animate-spin" /> : <Upload size={15} className="mr-1 shrink-0" />}
+              Import
             </button>
             <button type="button" data-testid={PARTICIPANTS.exportExcelButton} onClick={exportExcel}
               disabled={!users || exporting}
-              className="inline-flex h-[34px] min-w-0 items-center justify-center whitespace-nowrap rounded-lg border border-[#14633F] px-[10px] text-[12.5px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] disabled:opacity-55">
-              {exporting ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Download size={13} className="mr-1 shrink-0" />}
-              ↓ Export Excel
+              aria-label="Export Excel"
+              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap border-l border-[#D5D8D5] px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] disabled:opacity-55">
+              {exporting ? <Loader2 size={15} className="mr-1 shrink-0 animate-spin" /> : <Download size={15} className="mr-1 shrink-0" />}
+              Export
             </button>
             <button type="button" data-testid={PARTICIPANTS.openBulkData}
               onClick={() => navigate(`/area/${role}?tab=peserta-bulk`)}
-              className="inline-flex h-[34px] min-w-0 items-center justify-center whitespace-nowrap rounded-lg border border-[#14633F] px-[10px] text-[12.5px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
-              <ListPlus size={13} className="mr-1 shrink-0" /> ≡ Bulk data
+              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap border-l border-[#D5D8D5] px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA]">
+              <ListPlus size={15} className="mr-1 shrink-0" /> Bulk data
             </button>
           </div>
           <button type="button" data-testid={PARTICIPANTS.openAdd} onClick={() => setModal("add")}
-            className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white hover:bg-[#0E4E31] lg:ml-0.5 lg:w-auto">
-            <Plus size={16} /> Tambah peserta
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] lg:w-auto">
+            <Plus size={15} /> Tambah peserta
           </button>
           <input ref={importFileRef} data-testid={PARTICIPANTS.importExcelFile} type="file" accept=".xlsx,.xlsm,.csv,.txt" onChange={importFile} className="hidden" />
         </div>
