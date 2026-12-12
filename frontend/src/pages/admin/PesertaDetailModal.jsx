@@ -734,7 +734,7 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                       <ProfileBlock title="KELOMPOK" testid="detail-profile-group" onEdit={canManageRoles ? () => startEditing("group") : null}>
                         <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-1">
                           <InfoRow label="Jenjang" value={data.jenjang ? jenjangLabel(data.jenjang) : null} />
-                          <InfoRow label="Asal kelompok / daerah" value={data.group_origin} />
+                          <InfoRow label="Asal daerah" value={data.group_origin} />
                           <InfoRow label="Status peserta" value={data.participant_status} />
                           <InfoRow label="Tanggal bergabung" value={data.joined_at ? formatTanggal(data.joined_at) : null} />
                         </div>
@@ -982,8 +982,8 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                           </select>
                         </div>
                         <div>
-                          <label className={lbl}>Asal kelompok / daerah</label>
-                          <input value={form.group_origin || ""} onChange={(e) => set("group_origin", e.target.value)} className={inp} />
+                          <label className={lbl}>Asal daerah</label>
+                          <input value={form.group_origin || ""} onChange={(e) => set("group_origin", e.target.value)} className={inp} placeholder="Contoh: Banyuwangi" />
                         </div>
                         <div>
                           <label className={lbl}>ID anggota</label>

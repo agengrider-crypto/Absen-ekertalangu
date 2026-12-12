@@ -89,7 +89,7 @@ export default function KartuAnggotaPage({ profilePath = "/area/peserta" }) {
   const cardDetails = [
     { label: "NAMA", value: user?.name },
     { label: "JENJANG", value: user?.jenjang },
-    { label: "ASAL KELOMPOK / DAERAH", value: user?.group_origin },
+    { label: "ASAL DAERAH", value: user?.group_origin },
   ].filter((field) => String(field.value || "").trim());
 
   const closeFullscreenQr = useCallback(() => {

@@ -1286,9 +1286,9 @@ function AddModal({ onClose, onDone }) {
                     {note("Kosong jika belum punya.")}
                   </label>
                   <label>
-                    {fieldLabel("Asal kelompok / daerah")}
-                    <input value={values.group_origin} onChange={(e) => set("group_origin", e.target.value)} className={inp} />
-                    {note("Kelompok atau daerah sambung peserta.")}
+                    {fieldLabel("Asal daerah")}
+                    <input value={values.group_origin} onChange={(e) => set("group_origin", e.target.value)} className={inp} placeholder="Contoh: Banyuwangi" />
+                    {note("Daerah asal peserta, misalnya Banyuwangi.")}
                   </label>
                   <label>
                     {fieldLabel("Status peserta")}
