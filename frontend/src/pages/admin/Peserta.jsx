@@ -393,7 +393,7 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
             </button>
           </div>
           <button type="button" data-testid={PARTICIPANTS.openAdd} onClick={() => setModal("add")}
-            className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] motion-reduce:transition-none lg:w-auto">
+            className="hidden h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] motion-reduce:transition-none lg:inline-flex">
             <Plus size={15} /> Tambah peserta
           </button>
           <input ref={importFileRef} data-testid={PARTICIPANTS.importExcelFile} type="file" accept=".xlsx,.xlsm,.csv,.txt" onChange={importFile} className="hidden" />
@@ -1112,7 +1112,7 @@ function AddModal({ onClose, onDone }) {
         onClick={() => set(key, !checked)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-150 motion-reduce:transition-none disabled:cursor-not-allowed ${checked ? "bg-[#14633F]" : "bg-[#C8CECA]"}`}
       >
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none ${checked ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+        <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none ${checked ? "translate-x-5" : "translate-x-0"}`} />
       </button>
       </div>
     );
