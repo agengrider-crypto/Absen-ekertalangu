@@ -13,6 +13,7 @@ const Register = lazy(() => import("@/pages/Register"));
 const Activate = lazy(() => import("@/pages/Activate"));
 const RoleDashboard = lazy(() => import("@/pages/RoleDashboard"));
 const RoleArea = lazy(() => import("@/pages/RoleArea"));
+const KartuAnggotaPage = lazy(() => import("@/pages/peserta/KartuAnggotaPage"));
 const PublicRekap = lazy(() => import("@/pages/PublicRekap"));
 const PublicRekapGabungan = lazy(() => import("@/pages/PublicRekapGabungan"));
 const PublicRekapBulanan = lazy(() => import("@/pages/PublicRekapBulanan"));
@@ -189,6 +190,7 @@ function AppRoutes() {
         <Route path="/rekap-pendaftaran/:token" element={<PublicRekapPendaftaran />} />
         <Route path="/absen-kode" element={<KodeAbsen />} />
         <Route path="/roles" element={<Protected><RoleDashboard /></Protected>} />
+        <Route path="/area/peserta/kartu-anggota" element={<Protected><KartuAnggotaPage /></Protected>} />
         <Route path="/area/:role" element={<Protected><RoleArea /></Protected>} />
         {/* Alamat lama Kalender Kegiatan → Daftar Kegiatan tampilan kalender. */}
         <Route path="/area/:role/kalender" element={<Protected><RoleArea /></Protected>} />

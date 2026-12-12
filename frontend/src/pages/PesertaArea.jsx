@@ -53,7 +53,9 @@ const TUTORIAL_TAB = { key: "tutorial-video", label: "Tutorial video", icon: Pla
 export default function PesertaArea({ user }) {
   const navigate = useNavigate();
   const { logout } = useAuth();
-  const [tab, setTab] = useState("beranda");
+  const [params] = useSearchParams();
+  const bukaProfilAwal = params.get("tab") === "profil";
+  const [tab, setTab] = useState(() => bukaProfilAwal ? "profil" : "beranda");
   const [scanMode, setScanMode] = useState("scan"); // scan | qr
   const [updates, setUpdates] = useState([]);
   const [unread, setUnread] = useState(0);
@@ -63,11 +65,14 @@ export default function PesertaArea({ user }) {
   const panelPresent = useAnimatedPresence(panel);
   const [switcher, setSwitcher] = useState(false);
   const [penjaga, setPenjaga] = useState(false);
-  const [params] = useSearchParams();
   const multiRole = (user?.roles?.length || 0) > 1;
 
   // Layar Absensi/Scan penjaga punya bar navigasi sendiri → sembunyikan bar peserta.
   const penjagaSubLayar = tab === "penjaga" && Boolean(params.get("jaga")) && Boolean(params.get("layar"));
+
+  useEffect(() => {
+    if (bukaProfilAwal) navigate("/area/peserta", { replace: true });
+  }, [bukaProfilAwal, navigate]);
 
   // Tab "Penjaga Absen" hanya muncul bila pengurus menunjuk akun ini sebagai
   // penjaga absen pada kegiatan yang masih berjalan.
