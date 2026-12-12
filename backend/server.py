@@ -132,6 +132,11 @@ MUBALIGH_OPTIONS = ["belum", "sudah"]
 # Status pernikahan peserta (dropdown)
 MARITAL_OPTIONS = ["belum_menikah", "sudah_menikah"]
 GENDER_OPTIONS = ["L", "P"]
+PESERTA_EDUCATION_OPTIONS = [
+    "Belum sekolah", "TK / PAUD", "SD / MI", "SMP / MTs", "SMA / SMK / MA",
+    "D1 – D3", "S1 / D4", "S2", "S3", "Lainnya",
+]
+PESERTA_STATUS_OPTIONS = ["Baru", "Tetap", "Pindahan", "Tamu"]
 
 def _jsonable(value):
     """Ubah ObjectId (termasuk bersarang di list/dict) menjadi str."""
@@ -263,6 +268,7 @@ def public_user(user: dict, include_photo: bool = False, include_kendala: bool =
     data = {
         "id": str(user["_id"]),
         "name": user.get("name"),
+        "nickname": user.get("nickname"),
         "email": user.get("email"),
         "username": user.get("username"),
         "phone": user.get("phone"),
@@ -272,8 +278,15 @@ def public_user(user: dict, include_photo: bool = False, include_kendala: bool =
         "address": user.get("address"),
         "gender": _derive_gender(user),
         "education": user.get("education"),
+        "occupation": user.get("occupation"),
+        "hobby": user.get("hobby"),
         "mubaligh": user.get("mubaligh"),
         "marital": user.get("marital"),
+        "parent_name": user.get("parent_name"),
+        "member_id": user.get("member_id"),
+        "group_origin": user.get("group_origin"),
+        "participant_status": user.get("participant_status"),
+        "joined_at": user.get("joined_at"),
         "kategori": user.get("kategori"),
         "kelompok_id": user.get("kelompok_id"),
         "jenjang": user.get("jenjang"),
@@ -327,6 +340,8 @@ class ActivationComplete(BaseModel):
 
 class AdminCreateUser(BaseModel):
     name: str
+    nickname: Optional[str] = None
+    username: Optional[str] = None
     phone: Optional[str] = None
     whatsapp: Optional[str] = None
     email: Optional[str] = None
@@ -335,11 +350,20 @@ class AdminCreateUser(BaseModel):
     address: Optional[str] = None
     gender: Optional[str] = None
     education: Optional[str] = None
+    occupation: Optional[str] = None
+    hobby: Optional[str] = None
+    parent_name: Optional[str] = None
+    member_id: Optional[str] = None
+    group_origin: Optional[str] = None
+    participant_status: Optional[str] = None
+    joined_at: Optional[str] = None
+    photo: Optional[str] = None
     mubaligh: Optional[str] = None
     marital: Optional[str] = None
     kelompok_id: Optional[str] = None
     roles: List[str] = ["peserta"]
     password: Optional[str] = None
+    activate_now: Optional[bool] = None
     jenjang: Optional[str] = None
     nomor_wa_wali: Optional[str] = None
 
@@ -379,6 +403,8 @@ class BulkActivateInput(BaseModel):
 
 class PesertaUpdate(BaseModel):
     name: Optional[str] = None
+    nickname: Optional[str] = None
+    username: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
     whatsapp: Optional[str] = None
@@ -387,6 +413,13 @@ class PesertaUpdate(BaseModel):
     address: Optional[str] = None
     gender: Optional[str] = None
     education: Optional[str] = None
+    occupation: Optional[str] = None
+    hobby: Optional[str] = None
+    parent_name: Optional[str] = None
+    member_id: Optional[str] = None
+    group_origin: Optional[str] = None
+    participant_status: Optional[str] = None
+    joined_at: Optional[str] = None
     mubaligh: Optional[str] = None
     marital: Optional[str] = None
     photo: Optional[str] = None
@@ -1421,30 +1454,62 @@ async def admin_create_user(body: AdminCreateUser, admin: dict = Depends(require
     if not name:
         raise HTTPException(status_code=400, detail="Nama wajib diisi")
     roles = [r for r in body.roles if r in VALID_ROLES] or ["peserta"]
+    active_now = bool(body.activate_now) if body.activate_now is not None else bool(body.password)
     email = body.email.strip().lower() if body.email else None
     phone = body.phone.strip() if body.phone else None
     if email and await db.users.find_one({"email": email}):
         raise HTTPException(status_code=409, detail="Email sudah terdaftar")
     if phone and await db.users.find_one({"phone": phone}):
         raise HTTPException(status_code=409, detail="Nomor HP sudah terdaftar")
-    username = await unique_username_from_name(name) if "peserta" in roles else None
+    requested_username = (body.username or "").strip().lower() or None
+    if requested_username and await db.users.find_one(
+        {"username": {"$regex": f"^{re.escape(requested_username)}$", "$options": "i"}}
+    ):
+        raise HTTPException(status_code=409, detail="Nama pengguna sudah digunakan")
+    username = requested_username or (
+        await unique_username_from_name(name)
+        if "peserta" in roles or body.activate_now is not None
+        else None
+    )
+    dob = normalize_dob(body.dob)
+    if active_now and not dob:
+        raise HTTPException(status_code=400, detail="Tanggal lahir wajib valid untuk mengaktifkan akun")
+    if active_now and body.password and len(body.password) < 6:
+        raise HTTPException(status_code=400, detail="Kata sandi minimal 6 karakter")
+    if body.participant_status and body.participant_status not in PESERTA_STATUS_OPTIONS:
+        raise HTTPException(status_code=400, detail="Status peserta tidak valid")
+    if body.joined_at:
+        try:
+            datetime.strptime(body.joined_at, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Tanggal bergabung tidak valid")
 
     doc = {
-        "name": name, "email": email, "username": username, "phone": phone,
+        "name": name, "nickname": (body.nickname or "").strip() or None,
+        "email": email, "username": username, "phone": phone,
         "whatsapp": body.whatsapp.strip() if body.whatsapp else None,
-        "dob": normalize_dob(body.dob),
+        "dob": dob,
         "birthplace": body.birthplace.strip() if body.birthplace else None,
         "address": body.address.strip() if body.address else None,
         "gender": normalize_gender(body.gender),
-        "education": body.education if body.education in EDUCATION_OPTIONS else None,
+        "education": body.education if body.education in EDUCATION_OPTIONS or body.education in PESERTA_EDUCATION_OPTIONS else None,
+        "occupation": (body.occupation or "").strip() or None,
+        "hobby": (body.hobby or "").strip() or None,
         "mubaligh": body.mubaligh if body.mubaligh in MUBALIGH_OPTIONS else None,
         "marital": body.marital if body.marital in MARITAL_OPTIONS else None,
+        "parent_name": (body.parent_name or "").strip() or None,
+        "member_id": (body.member_id or "").strip() or None,
+        "group_origin": (body.group_origin or "").strip() or None,
+        "participant_status": body.participant_status or None,
+        "joined_at": body.joined_at or None,
         "kategori": kategori_dari_status(body.marital),
         "kelompok_id": body.kelompok_id or None,
         "roles": roles, "source": "admin",
         "avatar_gender": "female" if normalize_gender(body.gender) == "P" else "male",
         "token_version": 0, "created_at": datetime.now(timezone.utc).isoformat(),
     }
+    if body.photo:
+        doc["photo"] = body.photo
     # Jenjang: pakai isian admin; bila kosong, isi otomatis dari umur sebagai
     # NILAI AWAL (ditandai jenjang_saran sampai admin mengonfirmasi).
     jenjang = body.jenjang if body.jenjang in JENJANG_BY_ID else None
@@ -1457,8 +1522,10 @@ async def admin_create_user(body: AdminCreateUser, admin: dict = Depends(require
             doc["jenjang"] = saran
             doc["jenjang_saran"] = True
     doc["nomor_wa_wali"] = normalize_wa_wali(body.nomor_wa_wali)
-    if body.password:
-        doc["password_hash"] = hash_password(body.password)
+    if active_now:
+        initial_password = body.password or dob.split("-")[2] + dob.split("-")[1] + dob.split("-")[0]
+        doc["password_hash"] = hash_password(initial_password)
+        doc["must_change_password"] = True
         doc["status"] = "active"
     else:
         doc["password_hash"] = None
@@ -1791,6 +1858,21 @@ async def admin_update_user(user_id: str, body: PesertaUpdate, admin: dict = Dep
     updates = {}
     if body.name is not None and body.name.strip():
         updates["name"] = body.name.strip()
+    if body.nickname is not None:
+        updates["nickname"] = body.nickname.strip() or None
+    if body.username is not None:
+        username = body.username.strip().lower()
+        if username:
+            duplicate = await db.users.find_one(
+                {"username": {"$regex": f"^{re.escape(username)}$", "$options": "i"},
+                 "_id": {"$ne": oid}}
+            )
+            if duplicate:
+                raise HTTPException(status_code=409, detail="Nama pengguna sudah digunakan")
+            updates["username"] = username
+        else:
+            updates["username"] = await unique_username_from_name(
+                updates.get("name", user.get("name") or "peserta"), exclude_id=oid)
     if body.email is not None:
         email = body.email.strip().lower() or None
         if email and await db.users.find_one({"email": email, "_id": {"$ne": oid}}):
@@ -1820,7 +1902,28 @@ async def admin_update_user(user_id: str, body: PesertaUpdate, admin: dict = Dep
         updates["gender"] = g
         updates["avatar_gender"] = "female" if g == "P" else "male"
     if body.education is not None:
-        updates["education"] = body.education if body.education in EDUCATION_OPTIONS else None
+        updates["education"] = body.education if body.education in EDUCATION_OPTIONS or body.education in PESERTA_EDUCATION_OPTIONS else None
+    if body.occupation is not None:
+        updates["occupation"] = body.occupation.strip() or None
+    if body.hobby is not None:
+        updates["hobby"] = body.hobby.strip() or None
+    if body.parent_name is not None:
+        updates["parent_name"] = body.parent_name.strip() or None
+    if body.member_id is not None:
+        updates["member_id"] = body.member_id.strip() or None
+    if body.group_origin is not None:
+        updates["group_origin"] = body.group_origin.strip() or None
+    if body.participant_status is not None:
+        if body.participant_status and body.participant_status not in PESERTA_STATUS_OPTIONS:
+            raise HTTPException(status_code=400, detail="Status peserta tidak valid")
+        updates["participant_status"] = body.participant_status or None
+    if body.joined_at is not None:
+        if body.joined_at:
+            try:
+                datetime.strptime(body.joined_at, "%Y-%m-%d")
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Tanggal bergabung tidak valid")
+        updates["joined_at"] = body.joined_at or None
     if body.mubaligh is not None:
         updates["mubaligh"] = body.mubaligh if body.mubaligh in MUBALIGH_OPTIONS else None
     if body.marital is not None:

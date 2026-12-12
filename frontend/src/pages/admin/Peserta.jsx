@@ -26,6 +26,7 @@ import NonaktifSementaraModal from "./NonaktifSementaraModal";
 import { genderLabel, statusBadge, MARITAL_OPTIONS, potensiGenerus, isGenerus, isGenerusKategori, kategoriPeserta, jenjangEfektif, jenjangLabel, umurPerJuli, golonganPeserta } from "./adminUtils";
 
 const inp = "w-full h-[46px] px-3.5 rounded-xl border border-[#8A948D] text-base outline-none focus:border-[#14633F] bg-white";
+const card = "border border-[#E7E3D8] bg-white";
 
 /**
  * FASE 10 — KELENGKAPAN DATA: tanggal lahir & status pernikahan dipakai untuk
@@ -968,47 +969,163 @@ function ModalShell({ title, children, onClose, testid, wide = false }) {
 }
 
 function AddModal({ onClose, onDone }) {
-  const [values, setValues] = useState({ name: "", gender: "", dob: "", phone: "" });
+  const [values, setValues] = useState(() => {
+    const today = new Date();
+    today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+    return {
+      role: "peserta", name: "", gender: "", dob: "", nickname: "", username: "",
+      birthplace: "", marital: "", jenjang: "", education: "", occupation: "", hobby: "",
+      photo: null, parent_name: "", nomor_wa_wali: "", member_id: "", group_origin: "",
+      participant_status: "Baru", joined_at: today.toISOString().slice(0, 10),
+      phone: "", whatsapp: "", email: "", address: "", activate_now: true,
+      password: "", send_login_info: false,
+    };
+  });
+  const [errors, setErrors] = useState({});
+  const [extraOpen, setExtraOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const dobInvalid = Boolean(values.name.trim() && values.dob.trim() && !isValidParticipantDob(values.dob));
-  const phoneInvalid = Boolean(values.name.trim() && values.phone.trim() && !isValidParticipantPhone(values.phone));
-  const set = (key, value) => setValues((current) => ({ ...current, [key]: value }));
+  const [jenjangList, setJenjangList] = useState([]);
+  const refs = useRef({});
+  const photoRef = useRef(null);
+  const hasContact = Boolean(values.whatsapp.trim() || values.phone.trim());
+  const phoneInvalid = Boolean(values.phone.trim() && !isValidParticipantPhone(values.phone.trim()));
+  const whatsappInvalid = Boolean(values.whatsapp.trim() && !isValidParticipantPhone(values.whatsapp.trim()));
+  const set = (key, value) => {
+    setValues((current) => ({ ...current, [key]: value }));
+    setErrors((current) => current[key] ? ({ ...current, [key]: "" }) : current);
+  };
+
+  useEffect(() => {
+    api.get("/program/jenjang")
+      .then(({ data }) => setJenjangList(data.items || []))
+      .catch((error) => toast.error(formatApiErrorDetail(error.response?.data?.detail)));
+  }, []);
+
+  const note = (text) => <span className="mt-1 block text-xs leading-relaxed text-[#8A948D]">{text}</span>;
+  const fieldLabel = (label, required = false) => (
+    <span className="mb-1 block text-sm font-semibold text-[#14201A]">
+      {label}{required && <span className="ml-1 text-[#A32A2A]">*</span>}
+    </span>
+  );
+  const fieldError = (key) => errors[key] && <span className="mt-1 block text-xs text-[#A32A2A]">{errors[key]}</span>;
+  const fieldClass = (key) => `${inp} ${errors[key] ? "border-[#A32A2A] focus:border-[#A32A2A]" : ""}`;
+  const fieldRef = (key) => (node) => { refs.current[key] = node; };
 
   const submit = async (event) => {
     event.preventDefault();
     const name = values.name.trim();
-    if (!name) {
-      toast.error("Nama wajib diisi.");
+    const nextErrors = {};
+    if (!values.role) nextErrors.role = "Pilih peran akun.";
+    if (!name) nextErrors.name = "Nama lengkap wajib diisi.";
+    if (!values.gender) nextErrors.gender = "Pilih jenis kelamin.";
+    if (!isValidParticipantDob(values.dob)) nextErrors.dob = "Tanggal lahir wajib diisi dengan format DD-MM-YYYY.";
+    if (phoneInvalid) nextErrors.phone = "No HP diawali 08 atau 62.";
+    if (whatsappInvalid) nextErrors.whatsapp = "Nomor WhatsApp diawali 08 atau 62.";
+    if (values.activate_now && values.password && values.password.length < 6) {
+      nextErrors.password = "Kata sandi minimal 6 karakter.";
+    }
+    if (Object.keys(nextErrors).length) {
+      setErrors(nextErrors);
+      const firstInvalid = ["role", "name", "gender", "dob", "phone", "whatsapp", "password"]
+        .find((key) => nextErrors[key]);
+      refs.current[firstInvalid]?.focus();
       return;
     }
-    if (dobInvalid || phoneInvalid) return;
     setSaving(true);
     try {
-      await api.post("/admin/users", {
+      const password = values.activate_now
+        ? values.password || values.dob.replace(/-/g, "")
+        : null;
+      const { data } = await api.post("/admin/users", {
         name,
         gender: values.gender || null,
         dob: values.dob ? values.dob.split("-").reverse().join("-") : null,
         phone: values.phone.trim() || null,
-        roles: ["peserta"],
+        whatsapp: values.whatsapp.trim() || null,
+        email: values.email.trim() || null,
+        address: values.address.trim() || null,
+        birthplace: values.birthplace.trim() || null,
+        marital: values.marital || null,
+        jenjang: values.jenjang || null,
+        education: values.education || null,
+        occupation: values.occupation || null,
+        hobby: values.hobby || null,
+        nickname: values.nickname.trim() || values.username.trim() || null,
+        username: values.username.trim() || values.nickname.trim() || null,
+        photo: values.photo,
+        parent_name: values.parent_name.trim() || null,
+        nomor_wa_wali: values.nomor_wa_wali.trim() || null,
+        member_id: values.member_id.trim() || null,
+        group_origin: values.group_origin.trim() || null,
+        participant_status: values.participant_status || null,
+        joined_at: values.joined_at || null,
+        roles: [values.role],
+        activate_now: values.activate_now,
+        password,
       });
+      if (values.send_login_info && hasContact) {
+        const contactNumber = (values.whatsapp.trim() || values.phone.trim()).replace(/\D/g, "");
+        const waNumber = contactNumber.startsWith("0") ? `62${contactNumber.slice(1)}` : contactNumber;
+        const initialPassword = password || values.dob.replace(/-/g, "");
+        const message = [
+          `Info login ${name}`,
+          `Nama pengguna: ${data.username || values.username || values.nickname}`,
+          `Kata sandi awal: ${initialPassword}`,
+          "Setelah masuk, segera ganti kata sandi demi keamanan.",
+        ].join("\n");
+        window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+      }
       onDone(name);
     } catch (error) {
-      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+      const detail = error.response?.data?.detail;
+      if (error.response?.status === 409 && /nama pengguna/i.test(String(detail || ""))) {
+        setErrors((current) => ({ ...current, username: "Nama pengguna sudah dipakai orang lain." }));
+        refs.current.username?.focus();
+      } else {
+        toast.error(formatApiErrorDetail(detail));
+      }
     } finally {
       setSaving(false);
     }
   };
 
-  const fieldClass = (invalid) => `${inp} ${invalid ? "border-red-600 focus:border-red-600" : ""}`;
+  const sectionHeading = (title) => (
+    <div className="mb-3 border-t border-dashed border-[#8A948D] pt-3 text-[11px] font-bold tracking-[0.12em] text-[#14633F]">
+      {title}
+    </div>
+  );
+  const switchControl = (key, label, description, disabled = false) => {
+    const checked = Boolean(values[key] && (key !== "send_login_info" || (hasContact && values.activate_now)));
+    return (
+      <div className={`flex items-center justify-between gap-3 ${disabled ? "opacity-45" : ""}`}>
+      <div>
+        <div className="text-sm font-semibold text-[#14201A]">{label}</div>
+        {note(description)}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-label={label}
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={() => set(key, !checked)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-150 motion-reduce:transition-none disabled:cursor-not-allowed ${checked ? "bg-[#14633F]" : "bg-[#C8CECA]"}`}
+      >
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none ${checked ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+      </button>
+      </div>
+    );
+  };
 
   return (
     <Modal
       onClose={onClose}
       title="Tambah peserta"
-      subtitle="Hanya nama yang wajib diisi."
       testid={PARTICIPANTS.addModal}
-      maxWidth={480}
+      maxWidth={720}
+      maxHeight="90vh"
       centerOnMobile
+      bodyClassName="bg-[#F6F4EE] p-4 sm:p-5"
       footer={(
         <div className="flex justify-end gap-2">
           <button type="button" data-testid={PARTICIPANTS.addCancel} onClick={onClose}
@@ -1022,36 +1139,212 @@ function AddModal({ onClose, onDone }) {
         </div>
       )}
     >
-      <form id="peserta-quick-add-form" onSubmit={submit} className="space-y-3" data-testid={PARTICIPANTS.addForm}>
-        <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-[#14201A]">Nama *</span>
-          <input data-testid={PARTICIPANTS.addName} autoFocus required value={values.name}
-            onChange={(event) => set("name", event.target.value)} placeholder="Nama peserta"
-            className={`${inp} text-sm`} />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-[#14201A]">Jenis kelamin</span>
-          <select data-testid={PARTICIPANTS.addGender} value={values.gender} onChange={(event) => set("gender", event.target.value)}
-            className={`${inp} text-sm`}>
-            <option value="">-</option>
-            <option value="L">Laki-laki</option>
-            <option value="P">Perempuan</option>
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-[#14201A]">Tanggal lahir</span>
-          <input data-testid={PARTICIPANTS.addDob} inputMode="numeric" autoComplete="bday" value={values.dob}
-            onChange={(event) => set("dob", formatParticipantDobInput(event.target.value))}
-            placeholder="DD-MM-YYYY" className={fieldClass(dobInvalid)} />
-          {dobInvalid && <span className="mt-1 block text-xs text-red-700">Tanggal lahir pakai format DD-MM-YYYY.</span>}
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-[#14201A]">No HP</span>
-          <input data-testid={PARTICIPANTS.addPhone} inputMode="tel" value={values.phone}
-            onChange={(event) => set("phone", event.target.value)} placeholder="08 atau 62"
-            className={fieldClass(phoneInvalid)} />
-          {phoneInvalid && <span className="mt-1 block text-xs text-red-700">No HP diawali 08 atau 62.</span>}
-        </label>
+      <form id="peserta-quick-add-form" onSubmit={submit} className="space-y-4" data-testid={PARTICIPANTS.addForm}>
+        <section className={`${card} rounded-2xl p-4 sm:p-5`}>
+          <h3 className="mb-4 text-base font-bold text-[#14201A]">Wajib diisi</h3>
+          <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
+            <label>
+              {fieldLabel("Peran akun", true)}
+              <select ref={fieldRef("role")} value={values.role} onChange={(e) => set("role", e.target.value)} className={fieldClass("role")}>
+                <option value="peserta">Peserta</option>
+                <option value="pengurus">Pengurus</option>
+              </select>
+              {note("Menentukan menu yang bisa dibuka.")}{fieldError("role")}
+            </label>
+            <label>
+              {fieldLabel("Nama lengkap", true)}
+              <input ref={fieldRef("name")} data-testid={PARTICIPANTS.addName} autoFocus value={values.name}
+                onChange={(e) => set("name", e.target.value)} placeholder="Nama peserta" className={fieldClass("name")} />
+              {note("Ditulis sesuai nama sehari-hari.")}{fieldError("name")}
+            </label>
+            <label>
+              {fieldLabel("Jenis kelamin", true)}
+              <select ref={fieldRef("gender")} data-testid={PARTICIPANTS.addGender} value={values.gender}
+                onChange={(e) => set("gender", e.target.value)} className={fieldClass("gender")}>
+                <option value="">Pilih jenis kelamin</option>
+                <option value="L">Laki-laki</option><option value="P">Perempuan</option>
+              </select>
+              {note("Dipakai untuk pengelompokan data.")}{fieldError("gender")}
+            </label>
+            <label>
+              {fieldLabel("Tanggal lahir", true)}
+              <input ref={fieldRef("dob")} data-testid={PARTICIPANTS.addDob} inputMode="numeric" autoComplete="bday"
+                value={values.dob} onChange={(e) => { set("dob", formatParticipantDobInput(e.target.value)); setErrors((current) => ({ ...current, dob: "" })); }}
+                placeholder="DD-MM-YYYY" className={fieldClass("dob")} />
+              {note("Untuk aktivasi akun (kata sandi awal) dan jenjang.")}{fieldError("dob")}
+            </label>
+          </div>
+        </section>
+
+        <section className={`${card} rounded-2xl p-4 sm:p-5`}>
+          <button type="button" aria-expanded={extraOpen} onClick={() => setExtraOpen((open) => !open)}
+            className="flex w-full items-center justify-between text-left">
+            <h3 className="text-base font-bold text-[#14201A]">Data tambahan (opsional)</h3>
+            <span className={`transition-transform duration-200 motion-reduce:transition-none ${extraOpen ? "rotate-45" : "rotate-0"}`}>
+              {extraOpen ? <Minus size={18} className="text-[#14633F]" /> : <Plus size={18} className="text-[#14633F]" />}
+            </span>
+          </button>
+          <div className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${extraOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+            <div className="overflow-hidden">
+              <div className="mt-4 space-y-4">
+                {sectionHeading("IDENTITAS")}
+                <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
+                  <label>
+                    {fieldLabel("Nama panggilan / nama pengguna")}
+                    <input ref={fieldRef("username")} value={values.username} onChange={(e) => { set("username", e.target.value); setErrors((current) => ({ ...current, username: "" })); }}
+                      placeholder="Kosong = dibuat otomatis dari nama" className={fieldClass("username")} />
+                    {note("Jika diisi dipakai sebagai nama pengguna.")}{fieldError("username")}
+                  </label>
+                  <label>
+                    {fieldLabel("Tempat lahir")}
+                    <input value={values.birthplace} onChange={(e) => set("birthplace", e.target.value)} className={inp} />
+                    {note("Tempat lahir sesuai dokumen atau keterangan keluarga.")}
+                  </label>
+                  <label>
+                    {fieldLabel("Status pernikahan")}
+                    <select value={values.marital} onChange={(e) => set("marital", e.target.value)} className={inp}>
+                      <option value="">Pilih status</option>
+                      {MARITAL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                    {note("Pilih status pernikahan peserta.")}
+                  </label>
+                  <label>
+                    {fieldLabel("Jenjang")}
+                    <select value={values.jenjang} onChange={(e) => set("jenjang", e.target.value)} className={inp}>
+                      <option value="">Otomatis dari umur</option>
+                      {jenjangList.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                    </select>
+                    {note("Kosongkan agar jenjang dihitung otomatis dari umur.")}
+                  </label>
+                  <label>
+                    {fieldLabel("Pendidikan")}
+                    <select value={values.education} onChange={(e) => set("education", e.target.value)} className={inp}>
+                      <option value="">Pilih pendidikan</option>
+                      {["Belum sekolah", "TK / PAUD", "SD / MI", "SMP / MTs", "SMA / SMK / MA", "D1 – D3", "S1 / D4", "S2", "S3", "Lainnya"].map((item) => <option key={item}>{item}</option>)}
+                    </select>
+                    {note("Pilih pendidikan terakhir atau yang sedang ditempuh.")}
+                  </label>
+                  <label>
+                    {fieldLabel("Pekerjaan")}
+                    <select value={values.occupation} onChange={(e) => set("occupation", e.target.value)} className={inp}>
+                      <option value="">Pilih pekerjaan</option>
+                      {["Pelajar / mahasiswa", "Belum bekerja", "Karyawan swasta", "PNS / ASN / TNI / Polri", "Wiraswasta / pengusaha", "Pedagang", "Petani / peternak / nelayan", "Guru / dosen", "Tenaga kesehatan", "Buruh / pekerja harian", "Ibu rumah tangga", "Pensiunan", "Lainnya"].map((item) => <option key={item}>{item}</option>)}
+                    </select>
+                    {note("Pilih pekerjaan utama saat ini.")}
+                  </label>
+                  <label className="md:col-span-2">
+                    {fieldLabel("Hobi / keahlian")}
+                    <select value={values.hobby} onChange={(e) => set("hobby", e.target.value)} className={inp}>
+                      <option value="">Pilih hobi atau keahlian</option>
+                      {["Olahraga", "Musik", "Seni dan desain", "Memasak", "Komputer / IT", "Foto dan video", "Berbicara di depan umum (MC)", "Menulis", "Mengajar", "Teknik / perbengkelan", "Lainnya"].map((item) => <option key={item}>{item}</option>)}
+                    </select>
+                    {note("Pilih yang paling sesuai.")}
+                  </label>
+                  <div className="md:col-span-2">
+                    {fieldLabel("Foto profil")}
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-[#E3F3EA] text-sm font-bold text-[#0E4E31]">
+                        {values.photo ? <img src={values.photo} alt="Pratinjau foto profil" className="h-full w-full object-cover" />
+                          : (values.name || "?").split(" ").map((word) => word[0]).slice(0, 2).join("").toUpperCase()}
+                      </div>
+                      <button type="button" onClick={() => photoRef.current?.click()} className="h-10 rounded-xl border border-[#8A948D] px-3 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">Pilih foto</button>
+                      <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        if (file.size > 1.5 * 1024 * 1024) { toast.error("Ukuran foto maksimal 1.5 MB"); return; }
+                        const reader = new FileReader();
+                        reader.onload = () => set("photo", reader.result);
+                        reader.onerror = () => toast.error("Foto gagal dibaca.");
+                        reader.readAsDataURL(file);
+                      }} />
+                    </div>
+                    {note("Tidak wajib. Bisa ditambahkan nanti dari profil.")}
+                  </div>
+                </div>
+
+                {sectionHeading("KELUARGA")}
+                <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
+                  <label>
+                    {fieldLabel("Nama orang tua")}
+                    <input value={values.parent_name} onChange={(e) => set("parent_name", e.target.value)} className={inp} />
+                    {note("Boleh diisi salah satu.")}
+                  </label>
+                  <label>
+                    {fieldLabel("Nomor WA wali")}
+                    <input value={values.nomor_wa_wali} onChange={(e) => set("nomor_wa_wali", e.target.value)} placeholder="08xxxxxxxxxx" className={inp} />
+                    {note("Disimpan sebagai 62xxxxxxxxxx.")}
+                  </label>
+                </div>
+
+                {sectionHeading("KELOMPOK")}
+                <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
+                  <label>
+                    {fieldLabel("ID anggota")}
+                    <input value={values.member_id} onChange={(e) => set("member_id", e.target.value)} className={inp} />
+                    {note("Kosong jika belum punya.")}
+                  </label>
+                  <label>
+                    {fieldLabel("Asal kelompok / daerah")}
+                    <input value={values.group_origin} onChange={(e) => set("group_origin", e.target.value)} className={inp} />
+                    {note("Kelompok atau daerah sambung peserta.")}
+                  </label>
+                  <label>
+                    {fieldLabel("Status peserta")}
+                    <select value={values.participant_status} onChange={(e) => set("participant_status", e.target.value)} className={inp}>
+                      {["Baru", "Tetap", "Pindahan", "Tamu"].map((item) => <option key={item}>{item}</option>)}
+                    </select>
+                    {note("Status keikutsertaan peserta.")}
+                  </label>
+                  <label>
+                    {fieldLabel("Tanggal bergabung")}
+                    <input type="date" value={values.joined_at} onChange={(e) => set("joined_at", e.target.value)} className={inp} />
+                    {note("Terisi otomatis hari ini, bisa diubah.")}
+                  </label>
+                </div>
+
+                {sectionHeading("KONTAK")}
+                <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
+                  <label>
+                    {fieldLabel("Nomor HP")}
+                    <input ref={fieldRef("phone")} inputMode="tel" value={values.phone} onChange={(e) => { set("phone", e.target.value); setErrors((current) => ({ ...current, phone: "" })); }} placeholder="08 atau 62" className={fieldClass("phone")} />
+                    {note("Nomor yang dapat dihubungi.")}{fieldError("phone")}
+                  </label>
+                  <label>
+                    {fieldLabel("Nomor WhatsApp")}
+                    <input ref={fieldRef("whatsapp")} inputMode="tel" value={values.whatsapp} onChange={(e) => { set("whatsapp", e.target.value); setErrors((current) => ({ ...current, whatsapp: "" })); }} placeholder="08 atau 62" className={fieldClass("whatsapp")} />
+                    {note("Kosongkan jika sama dengan No HP.")}{fieldError("whatsapp")}
+                  </label>
+                  <label>
+                    {fieldLabel("Email")}
+                    <input type="email" value={values.email} onChange={(e) => set("email", e.target.value)} className={inp} />
+                    {note("Alamat email aktif (opsional).")}
+                  </label>
+                  <label className="md:col-span-2">
+                    {fieldLabel("Alamat")}
+                    <textarea rows={2} value={values.address} onChange={(e) => set("address", e.target.value)} className={`${inp} h-auto py-2.5`} />
+                    {note("Alamat tempat tinggal saat ini.")}
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className={`${card} rounded-2xl p-4 sm:p-5`}>
+          <h3 className="mb-4 text-base font-bold text-[#14201A]">Akun</h3>
+          <div className="space-y-4">
+            {switchControl("activate_now", "Aktifkan akun sekarang", "Kalau mati, peserta tersimpan dulu dan akun diaktifkan nanti.")}
+            <label className="block">
+              {fieldLabel("Kata sandi awal")}
+              <input ref={fieldRef("password")} type="password" autoComplete="new-password" value={values.password}
+                onChange={(e) => { set("password", e.target.value); setErrors((current) => ({ ...current, password: "" })); }}
+                disabled={!values.activate_now} placeholder="Otomatis dari tanggal lahir" className={`${fieldClass("password")} disabled:bg-[#F0EEE6]`} />
+              {note("Otomatis dari tanggal lahir (DDMMYYYY). Ketik sendiri untuk mengganti.")}{fieldError("password")}
+            </label>
+            {switchControl("send_login_info", "Kirim info login lewat WhatsApp", "Perlu Nomor WhatsApp atau Nomor HP terisi.", !hasContact || !values.activate_now)}
+          </div>
+        </section>
       </form>
     </Modal>
   );
