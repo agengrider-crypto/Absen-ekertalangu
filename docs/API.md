@@ -308,7 +308,8 @@ Delegasi **otomatis dicabut** saat kegiatan ditutup (manual maupun otomatis).
 | GET | `/api/me/announcements` | login | Pengumuman untuk peran saya |
 | GET | `/api/me/announcement-popups?role=` | login | Antrean pop-up yang belum dilihat; kegiatan disertakan dari data terkini |
 | POST | `/api/me/announcement-popups/{peng_id}/seen` | login | Tandai pop-up sudah dilihat oleh pengguna ini |
-| GET | `/api/me/qr` | login | QR pribadi berputar (`EKP:<token>`, HMAC, jendela 60 detik) |
+| GET | `/api/me/qr` | login | QR pribadi berputar (`EKP:<token>`, HMAC, jendela 5 menit, sekali pakai) |
+| GET | `/api/me/qr/status` | login | Token QR yang berlaku sekarang (tanpa gambar) untuk deteksi pergantian |
 | GET | `/api/me/profile` | login | Data profil |
 | PATCH | `/api/me/profile` | login | `ProfileUpdate` |
 | GET | `/api/me/photo` | login | Foto (data URL) |
@@ -436,6 +437,6 @@ peserta_id, status_akun, status_akun_label, dibuat_pada, diperbarui_pada}`.
 | `WITA` | UTC+8 |
 | `SESSION_DAYS` | 365 |
 | `SHARE_EXPIRE_DAYS` | 7 |
-| `PERSONAL_QR_ROTATE` | 60 detik (+1 window grace) |
+| `PERSONAL_QR_ROTATE` | 300 detik (+1 window grace) |
 | `AUTO_CLOSE_INTERVAL` | 60 detik |
 | Lockout login | 5 gagal / 15 menit |

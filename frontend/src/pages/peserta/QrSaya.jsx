@@ -5,30 +5,41 @@ import { api } from "@/lib/api";
 
 export default function QrSaya({ user }) {
   const [qr, setQr] = useState(null);
-  const [countdown, setCountdown] = useState(0);
   const timerRef = useRef(null);
 
   const fetchQr = useCallback(async () => {
     try {
       const { data } = await api.get("/me/qr");
       setQr(data);
-      setCountdown(data.expires_in || data.rotate_seconds || 60);
     } catch (e) { toast.error("Gagal memuat QR pribadi"); }
   }, []);
 
   useEffect(() => { fetchQr(); }, [fetchQr]);
 
-  // countdown + auto refresh when window rotates
+  // QR berganti sendiri tiap 5 menit, dan langsung diganti setelah berhasil
+  // dipindai petugas (dicek lewat /me/qr/status).
   useEffect(() => {
+    const rotateMs = (qr?.rotate_seconds || 300) * 1000;
     if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) { fetchQr(); return qr?.rotate_seconds || 60; }
-        return c - 1;
-      });
-    }, 1000);
+    timerRef.current = setInterval(fetchQr, rotateMs);
     return () => clearInterval(timerRef.current);
   }, [fetchQr, qr?.rotate_seconds]);
+
+  useEffect(() => {
+    if (!qr?.content) return undefined;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      api.get("/me/qr/status")
+        .then(({ data }) => { if (data?.content && data.content !== qr.content) fetchQr(); })
+        .catch(() => {});
+    };
+    const id = setInterval(check, 10000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [fetchQr, qr?.content]);
 
   const download = () => {
     if (!qr?.image) return;
@@ -48,14 +59,9 @@ export default function QrSaya({ user }) {
           {qr === null ? (
             <div className="flex h-56 w-56 items-center justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={32} /></div>
           ) : (
-            <>
-              <div className="rounded-2xl border border-[#E7E3D8] bg-white p-3">
-                <img data-testid="personal-qr-image" src={qr.image} alt="QR Pribadi" className="h-56 w-56 object-contain" />
-              </div>
-              <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#E3F3EA] px-3 py-1 text-xs font-semibold text-[#0E4E31]" data-testid="qr-countdown">
-                <RefreshCw size={12} /> QR diperbarui otomatis · {countdown}s
-              </span>
-            </>
+            <div className="rounded-2xl border border-[#E7E3D8] bg-white p-3">
+              <img data-testid="personal-qr-image" src={qr.image} alt="QR Pribadi" className="h-56 w-56 object-contain" />
+            </div>
           )}
         </div>
         <p className="mt-3 text-center text-xs leading-relaxed text-[#5F6B63]">

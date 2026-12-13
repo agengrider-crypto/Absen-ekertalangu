@@ -5419,7 +5419,7 @@ async def publik_hadir_mark(token: str, body: PublikHadirInput):
 MUSY_CATEGORIES = ["4S", "tim7", "pleno"]
 MUSY_LABEL = {"4S": "Musyawarah 4S", "tim7": "Musyawarah Tim 7", "pleno": "Musyawarah Pleno"}
 MAX_PINNED = 3
-PERSONAL_QR_ROTATE = 60  # detik
+PERSONAL_QR_ROTATE = 300  # detik (5 menit)
 
 
 def wa_number(phone: Optional[str]) -> Optional[str]:
@@ -6334,11 +6334,17 @@ async def delegate_scan_personal(kegiatan_id: str, body: ScanPersonalInput,
             status_code=400,
             detail="Mohon maaf, QR pribadi ini tidak dikenali atau sudah kadaluarsa. "
                    "Mohon peserta menampilkan ulang QR-nya.")
+    if await _personal_token_used(content):
+        raise HTTPException(
+            status_code=400,
+            detail="Mohon maaf, QR pribadi ini sudah dipakai. "
+                   "Mohon peserta menampilkan ulang QR-nya.")
     u = await db.users.find_one({"_id": ObjectId(target_id)}) if ObjectId.is_valid(target_id) else None
     if not u or "peserta" not in (u.get("roles") or []):
         raise HTTPException(
             status_code=404,
             detail="Mohon maaf, data peserta untuk QR ini tidak ditemukan.")
+    await _consume_personal_token(content, target_id)
     assert_gender_eligible(k, u)
     existing = await db.absensis.find_one({"kegiatan_id": kegiatan_id, "user_id": target_id})
     if existing and existing.get("status") == "hadir":
@@ -6364,39 +6370,79 @@ def _current_window() -> int:
     return int(datetime.now(timezone.utc).timestamp() // PERSONAL_QR_ROTATE)
 
 
-def make_personal_token(user_id: str, window: int) -> str:
-    msg = f"{user_id}.{window}"
+def make_personal_token(user_id: str, window: int, nonce: str = "") -> str:
+    msg = f"{user_id}.{window}.{nonce}"
     sig = hmac.new(get_jwt_secret().encode(), msg.encode(), hashlib.sha256).hexdigest()[:16]
-    raw = f"{user_id}.{window}.{sig}"
+    raw = f"{user_id}.{window}.{nonce}.{sig}"
     return base64.urlsafe_b64encode(raw.encode()).decode()
 
 
 def verify_personal_token(token: str) -> Optional[str]:
     try:
         raw = base64.urlsafe_b64decode(token.encode()).decode()
-        user_id, window_s, sig = raw.split(".")
+        user_id, window_s, nonce, sig = raw.split(".")
         window = int(window_s)
     except Exception:
         return None
     now_w = _current_window()
     if window not in (now_w, now_w - 1):
         return None
-    expected = hmac.new(get_jwt_secret().encode(), f"{user_id}.{window}".encode(),
+    expected = hmac.new(get_jwt_secret().encode(), f"{user_id}.{window}.{nonce}".encode(),
                         hashlib.sha256).hexdigest()[:16]
     if not hmac.compare_digest(expected, sig):
         return None
     return user_id
 
 
+async def _personal_qr_doc(user_id: str) -> dict:
+    """Token QR pribadi yang sedang berlaku untuk satu pengguna.
+
+    Token tetap sama selama jendela 5 menit berjalan, lalu diganti. Token yang
+    sudah berhasil dipindai dicatat di `personal_qr_used` sehingga langsung
+    diganti dengan token baru (sekali pakai).
+    """
+    window = _current_window()
+    doc = await db.personal_qr.find_one({"_id": user_id})
+    if doc and doc.get("window") == window:
+        token = make_personal_token(user_id, window, doc.get("nonce", ""))
+        if not await db.personal_qr_used.find_one({"_id": token}):
+            return doc
+    doc = {"_id": user_id, "window": window, "nonce": uuid.uuid4().hex[:8],
+           "created_at": now_wita().isoformat()}
+    await db.personal_qr.replace_one({"_id": user_id}, doc, upsert=True)
+    return doc
+
+
+async def _personal_token_used(token: str) -> bool:
+    return await db.personal_qr_used.find_one({"_id": token}) is not None
+
+
+async def _consume_personal_token(token: str, user_id: str) -> None:
+    await db.personal_qr_used.update_one(
+        {"_id": token},
+        {"$set": {"user_id": user_id, "used_at": now_wita().isoformat(),
+                  "expires_at": datetime.now(timezone.utc) + timedelta(days=1)}},
+        upsert=True)
+
+
 @api_router.get("/me/qr")
 async def my_personal_qr(user: dict = Depends(get_current_user)):
-    window = _current_window()
-    token = make_personal_token(str(user["_id"]), window)
+    user_id = str(user["_id"])
+    doc = await _personal_qr_doc(user_id)
+    token = make_personal_token(user_id, doc["window"], doc["nonce"])
     content = f"EKP:{token}"
     now_ts = datetime.now(timezone.utc).timestamp()
-    expires_in = int((window + 1) * PERSONAL_QR_ROTATE - now_ts)
+    expires_in = int((doc["window"] + 1) * PERSONAL_QR_ROTATE - now_ts)
     return {"content": content, "image": make_qr_data_url(content),
             "rotate_seconds": PERSONAL_QR_ROTATE, "expires_in": max(expires_in, 1)}
+
+
+@api_router.get("/me/qr/status")
+async def my_personal_qr_status(user: dict = Depends(get_current_user)):
+    """Token QR yang berlaku sekarang (tanpa gambar) untuk deteksi pergantian."""
+    user_id = str(user["_id"])
+    doc = await _personal_qr_doc(user_id)
+    return {"content": f"EKP:{make_personal_token(user_id, doc['window'], doc['nonce'])}"}
 
 
 @api_router.post("/staff/kegiatan/{kegiatan_id}/scan-personal")
@@ -6425,17 +6471,19 @@ async def scan_personal_qr(kegiatan_id: str, body: ScanPersonalInput, staff: dic
         tolak("DI_LUAR_JAM", f"Di luar jam kegiatan ({jam})")
     content = (body.content or "").strip()
     kartu = content.startswith("EKT:")
+    token = ""
     if kartu:
         # QR permanen pada kartu nama peserta: EKT:<user_id>
         user_id = content[4:].strip()
         if not ObjectId.is_valid(user_id):
             tolak("KODE_TIDAK_DITEMUKAN", "Kartu tidak dikenali")
     else:
-        if content.startswith("EKP:"):
-            content = content[4:]
-        user_id = verify_personal_token(content)
+        token = content[4:] if content.startswith("EKP:") else content
+        user_id = verify_personal_token(token)
         if not user_id:
             tolak("KODE_TIDAK_DITEMUKAN", "Kartu tidak dikenali")
+        if await _personal_token_used(token):
+            tolak("QR_SUDAH_DIPAKAI", "QR sudah dipakai, minta peserta tampilkan ulang")
     u = await db.users.find_one({"_id": ObjectId(user_id)}) if ObjectId.is_valid(user_id) else None
     if not u or "peserta" not in (u.get("roles") or []):
         tolak("KODE_TIDAK_DITEMUKAN", "Kartu tidak dikenali")
@@ -6448,6 +6496,8 @@ async def scan_personal_qr(kegiatan_id: str, body: ScanPersonalInput, staff: dic
         tolak("TIDAK_TERDAFTAR",
               f"Tidak terdaftar di kegiatan ini ({' · '.join(labels).lower()})",
               u.get("name"))
+    if token:
+        await _consume_personal_token(token, user_id)
     existing = await db.absensis.find_one({"kegiatan_id": kegiatan_id, "user_id": user_id})
     if existing and existing.get("status") == "hadir":
         return {"name": u.get("name"), "status": "hadir",
@@ -12007,16 +12057,18 @@ async def presensi_scan(kode: str, body: PresensiScanInput, request: Request):
     # Tautan "sampai kegiatan selesai" sudah mati sendiri di `_presensi_tautan_aktif`.
     content = (body.content or "").strip()
     kartu = content.startswith("EKT:")
+    token = ""
     if kartu:
         user_id = content[4:].strip()
         if not ObjectId.is_valid(user_id):
             tolak("QR tidak dikenal")
     else:
-        if content.startswith("EKP:"):
-            content = content[4:]
-        user_id = verify_personal_token(content)
+        token = content[4:] if content.startswith("EKP:") else content
+        user_id = verify_personal_token(token)
         if not user_id:
             tolak("QR tidak dikenal")
+        if await _personal_token_used(token):
+            tolak("QR sudah dipakai, minta peserta tampilkan ulang")
     u = await db.users.find_one({"_id": ObjectId(user_id)}) if ObjectId.is_valid(user_id) else None
     if not u or "peserta" not in (u.get("roles") or []):
         tolak("QR tidak dikenal")
@@ -12024,6 +12076,8 @@ async def presensi_scan(kode: str, body: PresensiScanInput, request: Request):
         tolak("Peserta nonaktif", u.get("name"))
     if not match_gender_filter(k, u):
         tolak("Tidak terdaftar di kegiatan ini", u.get("name"))
+    if token:
+        await _consume_personal_token(token, user_id)
     existing = await db.absensis.find_one(
         {"kegiatan_id": k["_id"], "user_id": user_id})
     if existing and existing.get("status") == "hadir":
@@ -13384,6 +13438,10 @@ async def _run_init():
     await db.musyawarahs.create_index([("category", 1), ("date", -1)])
     await db.pengumumans.create_index("pinned")
     await db.pengumumans.create_index("pin_roles")
+    try:
+        await db.personal_qr_used.create_index("expires_at", expireAfterSeconds=0)
+    except Exception as exc:  # pragma: no cover
+        logger.warning("Indeks TTL personal_qr_used dilewati: %s", exc)
     await db.delegations.create_index([("kegiatan_id", 1), ("grantee_id", 1), ("active", 1)])
     await db.delegations.create_index("grantee_id")
     await db.tutorial_video.create_index([("peran", 1), ("urutan", 1)])
