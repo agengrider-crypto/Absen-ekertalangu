@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { Loader2, Pin, AlertCircle, CalendarDays, Clock, MapPin, QrCode, ScanLine, ChevronRight, UserCog } from "lucide-react";
+import { Loader2, Pin, AlertCircle, QrCode, ScanLine, ChevronRight, UserCog, Star } from "lucide-react";
 import Modal from "@/components/Modal";
 import ReportHeader from "@/components/ReportHeader";
 import {
@@ -34,12 +34,14 @@ export default function Beranda({ user, onGoto }) {
   const [data, setData] = useState(null);
   const [history, setHistory] = useState(null);
   const [kelas, setKelas] = useState([]);
+  const [kesan, setKesan] = useState([]);
   const [bukaPeng, setBukaPeng] = useState(null);
 
   useEffect(() => {
     api.get("/me/dashboard").then(({ data }) => setData(data)).catch(() => setData(false));
     api.get("/me/attendance-history?months=6").then(({ data }) => setHistory(data)).catch(() => {});
     api.get("/me/pengumuman-kelas").then(({ data }) => setKelas((data.items || []).slice(0, 2))).catch(() => setKelas([]));
+    api.get("/me/kesan-pesan").then(({ data }) => setKesan(data.items || [])).catch(() => setKesan([]));
   }, []);
 
   const greeting = (() => {
@@ -55,66 +57,48 @@ export default function Beranda({ user, onGoto }) {
   const completion = profileCompletion(user);
   const next = (data?.upcoming || [])[0];
   const cur = history?.current || {};
+  const todayYmd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Makassar", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const hariIni = (data?.upcoming || []).find((k) => k.date === todayYmd);
+  const belumKesan = (kesan || []).filter((it) => !it.sudah_kirim).length;
 
   return (
     <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
       <div className="space-y-4">
       <div>
-        <h1 className="font-heading text-[24px] font-bold text-[#14201A] leading-tight" data-testid="peserta-greeting">
+        <h1 className="font-heading text-[24px] font-bold leading-tight text-[#14201A]" data-testid="peserta-greeting">
           Halo, {user?.name}
         </h1>
-        <p className="text-[#5F6B63] text-sm mt-1">{greeting}. Semoga harimu lancar.</p>
+        <p className="mt-1 text-sm text-[#5F6B63]">{greeting}. Semoga harimu lancar.</p>
       </div>
 
-      {/* Kegiatan berikutnya â€” disembunyikan bila tidak ada */}
+      {/* Kartu 1 — kegiatan berikutnya */}
       {next && (
-        <div className="rounded-2xl border border-[#E7E3D8] bg-white p-4" data-testid={`upcoming-${next.id}`}>
+        <div className="rounded-[18px] border border-[#E7E3D8] bg-white p-4" data-testid={`upcoming-${next.id}`}>
           <div className="text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Kegiatan berikutnya</div>
-          <h2 className="font-heading font-bold text-[#14201A] mt-1">{next.name}</h2>
-          <div className="text-sm text-[#5F6B63] mt-1 flex flex-col gap-1">
-            <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} /> {tanggalPanjang(next.date)}</span>
-            <span className="inline-flex items-center gap-1.5"><Clock size={14} /> {next.start_time}â€“{next.end_time} WITA</span>
-            {next.location && <span className="inline-flex items-center gap-1.5"><MapPin size={14} /> {next.location}</span>}
+          <h2 className="mt-1 font-heading font-bold text-[#14201A]">{next.name}</h2>
+          <div className="mt-1 text-sm text-[#5F6B63]">
+            {tanggalPanjang(next.date)} · {next.start_time}–{next.end_time} WITA
           </div>
+          {hariIni && (
+            <button
+              type="button"
+              data-testid="button-goto-scan"
+              onClick={() => onGoto("scan")}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#14633F] text-sm font-semibold text-white hover:bg-[#0E4E31]"
+            >
+              <ScanLine size={18} /> Absen sekarang
+            </button>
+          )}
         </div>
       )}
 
-      {/* Satu-satunya elemen hijau tebal */}
-      <button
-        type="button"
-        data-testid="button-goto-scan"
-        onClick={() => onGoto("scan")}
-        className="flex w-full items-center gap-3 rounded-2xl bg-[#14633F] p-4 text-left text-white shadow-sm transition-colors hover:bg-[#0E4E31]"
-      >
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15"><ScanLine size={22} /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-heading font-bold">Scan QR Kegiatan</span>
-          <span className="block text-xs text-white/80 mt-0.5">Absen mandiri dengan memindai QR kegiatan</span>
-        </span>
-        <ChevronRight size={18} className="shrink-0 text-white/80" />
-      </button>
-
-      <button
-        type="button"
-        data-testid="button-goto-barcode"
-        onClick={() => onGoto("qr")}
-        className="flex w-full items-center gap-2 px-1 py-1 text-left text-sm font-semibold text-[#0E4E31] hover:underline"
-      >
-        <QrCode size={16} /> Tampilkan QR Pribadi saya
-      </button>
-
-      {/* Kehadiran */}
-      <button
-        type="button"
-        data-testid="peserta-kehadiran-card"
-        onClick={() => document.getElementById("riwayat-kehadiran")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-        className="w-full rounded-2xl border border-[#E7E3D8] bg-white p-4 text-left transition-colors focus-visible:border-[#14633F] sm:hover:border-[#14633F]"
-      >
-        <div className="flex items-center gap-4">
+      {/* Kartu 2 — kehadiran */}
+      <div className="rounded-[18px] border border-[#E7E3D8] bg-white p-4" data-testid="peserta-kehadiran-card">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Kehadiran kamu</div>
+        <div className="mt-2 flex items-center gap-4">
           <Ring value={data?.attendance?.ratio ?? 0} />
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-[#14201A]">Kehadiran Anda</div>
-            <div className="text-xs text-[#5F6B63] mt-0.5">
+            <div className="text-sm font-semibold text-[#14201A]">
               {data?.attendance?.hadir ?? 0} dari {data?.attendance?.total ?? 0} pengajian
             </div>
             <div className="mt-2 grid grid-cols-4 gap-1 text-center">
@@ -137,6 +121,42 @@ export default function Beranda({ user, onGoto }) {
             </div>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => document.getElementById("riwayat-kehadiran")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          className="mt-3 inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-[#0E4E31] hover:underline"
+        >
+          Lihat riwayat <ChevronRight size={14} />
+        </button>
+      </div>
+
+      {/* Kartu 3 — kesan & pesan */}
+      <button
+        type="button"
+        data-testid="peserta-kesan-card"
+        onClick={() => document.getElementById("kesan-pesan-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        className="flex w-full items-center gap-3 rounded-[18px] border border-[#E7E3D8] bg-white p-4 text-left hover:border-[#14633F]"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FBF1D6] text-[#6B4500]"><Star size={20} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Kesan &amp; pesan</span>
+          <span className="mt-0.5 block text-sm font-semibold text-[#14201A]">
+            {belumKesan > 0 ? "Ada kegiatan yang menunggu kesanmu" : "Semua kesan sudah terkirim"}
+          </span>
+        </span>
+        {belumKesan > 0 && (
+          <span className="shrink-0 rounded-full bg-[#FBF1D6] px-2 py-0.5 text-xs font-bold text-[#6B4500]">{belumKesan}</span>
+        )}
+        <ChevronRight size={16} className="shrink-0 text-[#B8BDB9]" />
+      </button>
+
+      <button
+        type="button"
+        data-testid="button-goto-barcode"
+        onClick={() => onGoto("qr")}
+        className="flex w-full items-center gap-2 px-1 py-1 text-left text-sm font-semibold text-[#0E4E31] hover:underline"
+      >
+        <QrCode size={16} /> Tampilkan QR Pribadi saya
       </button>
 
       {/* Pengumuman kelas â€” dua terbaru yang masih berlaku */}

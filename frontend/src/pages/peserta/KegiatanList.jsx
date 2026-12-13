@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
 import {
-  typeLabel, typeColor, tanggalPanjang, groupKegiatan,
+  typeLabel, typeColor, tanggalPanjang, MONTH_SHORT,
   AUDIENCE_LABEL, GENDER_FILTER_LABEL,
 } from "@/pages/admin/kegiatanUtils";
 
@@ -47,9 +47,10 @@ function DetailModal({ k, onClose }) {
 }
 
 export default function KegiatanList({ initialDetailId = null, onInitialDetailHandled }) {
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Makassar", year: "numeric", month: "2-digit" }).format(new Date()));
   const [items, setItems] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [tab, setTab] = useState("akan");
   const handledDetailId = useRef(null);
 
   useEffect(() => {
@@ -83,56 +84,103 @@ export default function KegiatanList({ initialDetailId = null, onInitialDetailHa
     return () => { active = false; };
   }, [initialDetailId, items, onInitialDetailHandled]);
 
-  const groups = useMemo(() => groupKegiatan(items || []), [items]);
-
   const shift = (d) => {
     const [y, m] = month.split("-").map(Number);
     const nd = new Date(y, m - 1 + d, 1);
     setMonth(`${nd.getFullYear()}-${String(nd.getMonth() + 1).padStart(2, "0")}`);
   };
-  const monthLabel = new Date(month + "-01").toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+  const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+  const todayYmd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Makassar", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const bulanIni = todayYmd.slice(0, 7) === month;
+  const akanDatang = useMemo(() => (items || [])
+    .filter((k) => k.date >= todayYmd)
+    .sort((a, b) => `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)), [items, todayYmd]);
+  const selesai = useMemo(() => (items || [])
+    .filter((k) => k.date < todayYmd)
+    .sort((a, b) => `${b.date}${b.start_time}`.localeCompare(`${a.date}${a.start_time}`)), [items, todayYmd]);
+  const hariIniItems = bulanIni ? akanDatang.filter((k) => k.date === todayYmd) : [];
+  const akanItems = akanDatang.filter((k) => k.date !== todayYmd);
+  const daftar = tab === "akan" ? akanItems : selesai;
+
+  const Baris = ({ k }) => {
+    const [, bln, tgl] = String(k.date || "").split("-");
+    const sudahHadir = k.my_status === "hadir";
+    return (
+      <button
+        key={k.id}
+        data-testid={`peserta-keg-${k.id}`}
+        onClick={() => setDetail(k)}
+        className="flex w-full items-center gap-3 rounded-[14px] border border-[#E7E3D8] bg-white p-3 text-left hover:border-[#14633F]"
+      >
+        <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-[#F3FAF5] text-[#0E4E31]">
+          <span className="text-base font-bold leading-none">{tgl}</span>
+          <span className="mt-0.5 text-[10px] font-semibold uppercase">{MONTH_SHORT[Number(bln) - 1]}</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-[#14201A]">{k.name}</span>
+          <span className="mt-0.5 block text-xs text-[#5F6B63]">{k.start_time}–{k.end_time} WITA</span>
+        </span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${sudahHadir ? "bg-[#E3F3EA] text-[#0E4E31]" : "bg-[#FBF1D6] text-[#6B4500]"}`}>
+          {sudahHadir ? "Hadir" : "Belum diabsen"}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <div className="space-y-4">
       <h1 className="font-heading text-2xl font-bold text-[#14201A]">Kegiatan</h1>
-      <div className="flex items-center justify-between bg-white rounded-xl border border-[#E7E3D8] p-2">
-        <button onClick={() => shift(-1)} className="h-9 px-3 rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6] font-semibold">‹</button>
+      <div className="flex items-center justify-between rounded-xl border border-[#E7E3D8] bg-white p-2">
+        <button onClick={() => shift(-1)} aria-label="Bulan sebelumnya" className="h-9 px-3 rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6] font-semibold">‹</button>
         <span className="text-sm font-semibold text-[#14201A]">{monthLabel}</span>
-        <button onClick={() => shift(1)} className="h-9 px-3 rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6] font-semibold">›</button>
+        <button onClick={() => shift(1)} aria-label="Bulan berikutnya" className="h-9 px-3 rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6] font-semibold">›</button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1" role="tablist" aria-label="Akan datang atau selesai">
+        {[["akan", `Akan datang · ${akanDatang.length}`], ["selesai", `Selesai · ${selesai.length}`]].map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            data-testid={`peserta-kegiatan-tab-${key}`}
+            onClick={() => setTab(key)}
+            className={`h-10 rounded-lg text-sm font-semibold transition-colors ${tab === key ? "bg-[#14633F] text-white" : "text-[#5F6B63] hover:bg-[#F6F4EE]"}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {items === null ? (
         <div className="p-16 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>
       ) : items.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E7E3D8] p-8 text-center text-[#5F6B63] text-sm">Tidak ada kegiatan bulan ini.</div>
+        <div className="rounded-2xl border border-[#E7E3D8] bg-white p-8 text-center text-sm text-[#5F6B63]">Belum ada kegiatan di bulan ini.</div>
       ) : (
-        <div className="space-y-5">
-          {groups.filter((g) => g.items.length > 0).map((g) => (
-            <section key={g.key} data-testid={`peserta-group-${g.key}`}>
-              <div className="flex items-center gap-2 mb-2">
-                <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${g.cls}`}>{g.label}</span>
-                <span className="text-xs text-[#5F6B63]">{g.items.length} kegiatan</span>
-              </div>
-              <div className="space-y-2">
-                {g.items.map((k) => {
-                  const st = STATUS_STYLE[k.my_status] || STATUS_STYLE.belum_diabsen;
-                  return (
-                    <button key={k.id} data-testid={`peserta-keg-${k.id}`} onClick={() => setDetail(k)} className="w-full text-left bg-white rounded-2xl border border-[#E7E3D8] p-4 hover:border-[#14633F] transition-colors">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: `${typeColor(k.type)}1a`, color: typeColor(k.type) }}>{typeLabel(k.type)}</span>
-                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${st.cls}`}>{st.label}</span>
-                      </div>
-                      <h3 className="font-heading font-bold text-[#14201A] mt-1.5">{k.name}</h3>
-                      <div className="text-sm text-[#5F6B63] mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                        <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} /> {tanggalPanjang(k.date)}</span>
-                        <span className="inline-flex items-center gap-1.5"><Clock size={14} /> {k.start_time}–{k.end_time} WITA</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+        <div className="space-y-4">
+          {tab === "akan" && hariIniItems.length > 0 && (
+            <section data-testid="peserta-group-hari-ini">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Hari ini</div>
+              <div className="space-y-2">{hariIniItems.map((k) => <Baris key={k.id} k={k} />)}</div>
             </section>
-          ))}
+          )}
+          {tab === "akan" && akanItems.length > 0 && (
+            <section data-testid="peserta-group-akan-datang">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Akan datang</div>
+              <div className="space-y-2">{akanItems.map((k) => <Baris key={k.id} k={k} />)}</div>
+            </section>
+          )}
+          {tab === "selesai" && selesai.length > 0 && (
+            <section data-testid="peserta-group-selesai">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[#5F6B63]">Selesai</div>
+              <div className="space-y-2">{selesai.map((k) => <Baris key={k.id} k={k} />)}</div>
+            </section>
+          )}
+          {daftar.length === 0 && (
+            <div className="rounded-2xl border border-[#E7E3D8] bg-white p-8 text-center text-sm text-[#5F6B63]">
+              {tab === "akan" ? "Belum ada kegiatan di bulan ini." : "Belum ada kegiatan selesai di bulan ini."}
+            </div>
+          )}
         </div>
       )}
 

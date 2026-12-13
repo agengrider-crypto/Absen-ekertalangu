@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ScanLine, Info, UserCheck } from "lucide-react";
+import { UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import QrScanner from "@/components/QrScanner";
 
@@ -42,29 +42,24 @@ export default function ScanTab() {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-heading text-2xl font-bold text-[#14201A]">Scan Absensi</h1>
-      <p className="text-sm text-[#5F6B63] flex items-start gap-2">
-        <ScanLine size={16} className="text-[#0E4E31] shrink-0 mt-0.5" />
-        Arahkan kamera ke QR kegiatan yang disediakan pengurus untuk mencatat kehadiran Anda.
-      </p>
-
-      <div className="bg-white rounded-2xl border border-[#E7E3D8] p-4">
-        <QrScanner onDetected={onDetected} paused={done} />
+      <div className="rounded-[18px] border border-[#E7E3D8] bg-white p-4">
+        <div className="rounded-2xl bg-[#111111] p-3">
+          <div className="relative overflow-hidden rounded-xl">
+            <QrScanner onDetected={onDetected} paused={done} />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div className="h-40 w-40 rounded-2xl border-2 border-white/80" />
+            </div>
+          </div>
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-[#5F6B63]">
+          Arahkan kamera ke QR kegiatan dari pengurus. Absen otomatis tercatat setelah QR terbaca.
+        </p>
       </div>
 
-      <div className="bg-[#F6F4EE] border border-[#E7E3D8] rounded-2xl p-4 text-sm text-[#0E4E31] flex gap-2.5">
-        <UserCheck size={18} className="shrink-0 mt-0.5" />
-        <span>
-          Absen ini <b>hanya untuk diri Anda sendiri</b>. Setelah QR terbaca, kehadiran Anda
-          <b> langsung tercatat otomatis</b> tanpa perlu menekan tombol apa pun.
-        </span>
+      <div className="flex gap-2.5 rounded-[18px] border border-[#E7E3D8] bg-white p-4 text-sm text-[#0E4E31]">
+        <UserCheck size={18} className="mt-0.5 shrink-0" />
+        <span>Absen ini hanya untuk dirimu sendiri. Pastikan kegiatan masih berlangsung.</span>
       </div>
-
-      <div className="bg-white border border-[#E7E3D8] rounded-2xl p-4 text-sm text-[#5F6B63] flex gap-2.5">
-        <Info size={18} className="shrink-0 mt-0.5 text-[#5F6B63]" />
-        <span>Pastikan kegiatan masih berlangsung. Bila sudah ditutup, mohon menghubungi pengurus untuk absen susulan.</span>
-      </div>
-
     </div>
   );
 }

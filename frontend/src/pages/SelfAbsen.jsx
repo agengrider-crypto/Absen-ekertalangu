@@ -200,13 +200,20 @@ export default function SelfAbsen() {
           <div className="h-20 w-20 rounded-full bg-[#E3F3EA] text-[#14633F] flex items-center justify-center mx-auto">
             <CheckCircle2 size={44} strokeWidth={2.5} />
           </div>
-          <div className="text-lg font-bold text-[#14201A] mt-3">Absen Berhasil</div>
+          <div className="text-lg font-bold text-[#14201A] mt-3">Absen berhasil</div>
           <p className="text-[#5F6B63] mt-1.5 leading-relaxed">{result.message}</p>
-          <div className="mt-4 inline-flex items-center gap-2 bg-[#F6F4EE] border border-[#E7E3D8] rounded-xl px-4 py-2.5">
-            <UserCheck size={18} className="text-[#14633F]" />
-            <span className="font-bold text-[#0E4E31]">{result.name}</span>
-            <span className="text-[#5F6B63] text-sm">· Hadir {result.arrival_time ? `${hhmm(result.arrival_time)} WITA` : ""}</span>
+          <div className="mt-4 rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] px-4 py-3 text-left">
+            <div className="text-sm font-semibold text-[#14201A]">{k.name}</div>
+            <div className="mt-0.5 text-xs text-[#5F6B63]">{k.start_time}–{k.end_time} WITA</div>
           </div>
+          <button
+            type="button"
+            data-testid="absen-success-home"
+            onClick={() => navigate("/roles")}
+            className="mt-4 h-12 w-full rounded-xl bg-[#14633F] font-semibold text-white hover:bg-[#0E4E31]"
+          >
+            Kembali ke Beranda
+          </button>
         </div>
       ) : closed ? (
         <div className="bg-white rounded-2xl border border-[#FBE5E3] p-6 mt-4 text-center" data-testid="absen-closed">

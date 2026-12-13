@@ -98,7 +98,7 @@ export default function KesanPesan() {
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E7E3D8] p-5" data-testid="kesan-pesan-panel">
+    <div id="kesan-pesan-panel" className="bg-white rounded-2xl border border-[#E7E3D8] p-5" data-testid="kesan-pesan-panel">
       <div className="flex items-center gap-2 text-[#0E4E31] font-heading font-bold">
         <MessageSquareQuote size={18} /> Kesan &amp; Pesan Kegiatan
       </div>

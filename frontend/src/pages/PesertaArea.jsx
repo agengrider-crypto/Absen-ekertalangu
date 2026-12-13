@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useCallback, lazy, Suspense } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Home, CalendarDays, ScanLine, User, ArrowLeftRight, LogOut, Bell, ClipboardList, Megaphone, X, HeartHandshake, LifeBuoy, MailWarning, MessagesSquare, CheckCircle2, PlayCircle } from "lucide-react";
+import { Home, CalendarDays, ScanLine, User, RefreshCw, LogOut, Bell, ClipboardList, Megaphone, X, HeartHandshake, LifeBuoy, MailWarning, MessagesSquare, CheckCircle2, PlayCircle, Menu as MenuIcon, ChevronRight, Info } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { toast } from "sonner";
@@ -18,7 +18,7 @@ import InstallAppButton from "@/components/InstallAppButton";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 import UndanganSaya from "./peserta/UndanganSaya";
-import { K1Mark } from "@/components/Logo";
+import AboutApp from "@/components/AboutApp";
 import { peranDari } from "@/lib/tutorialHalaman";
 import { hasUnreadTutorials, markTutorialsSeen } from "@/lib/tutorialSeen";
 
@@ -47,6 +47,15 @@ const BASE_TABS = [
   { key: "profil", label: "Profil", icon: User },
 ];
 
+// Navigasi bawah HP: Beranda, Kegiatan, Scan (tengah), Profil, Menu.
+const MOBILE_TABS = [
+  { key: "beranda", label: "Beranda", icon: Home },
+  { key: "kegiatan", label: "Kegiatan", icon: CalendarDays },
+  { key: "scan", label: "Scan", icon: ScanLine, center: true },
+  { key: "profil", label: "Profil", icon: User },
+  { key: "menu", label: "Menu", icon: MenuIcon },
+];
+
 const PENJAGA_TAB = { key: "penjaga", label: "Penjaga absensi", icon: ClipboardList };
 const TUTORIAL_TAB = { key: "tutorial-video", label: "Tutorial video", icon: PlayCircle };
 
@@ -60,7 +69,10 @@ export default function PesertaArea({ user }) {
   const [profileFocusRequest, setProfileFocusRequest] = useState(
     () => Boolean(location.state?.focusMissing),
   );
-  const [scanMode, setScanMode] = useState("scan"); // scan | qr
+  const [scanMode, setScanMode] = useState("qr"); // qr | scan
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuPresent = useAnimatedPresence(menuOpen);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [updates, setUpdates] = useState([]);
   const [announcementKegiatanId, setAnnouncementKegiatanId] = useState(null);
   const [unread, setUnread] = useState(0);
@@ -153,6 +165,7 @@ export default function PesertaArea({ user }) {
   const gotoTab = (key) => {
     if (key === "qr") { setScanMode("qr"); setTab("scan"); return; }
     if (key === "scan") setScanMode("scan");
+    if (key === "menu") { setMenuOpen(true); return; }
     setTab(key);
   };
   const clearAnnouncementKegiatan = useCallback(() => setAnnouncementKegiatanId(null), []);
@@ -197,10 +210,10 @@ export default function PesertaArea({ user }) {
       )}
       {tab === "scan" && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1" role="tablist" aria-label="Scan atau QR pribadi">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1" role="tablist" aria-label="QR pribadi atau scan kegiatan">
             {[
-              { key: "scan", label: "Scan Kegiatan" },
-              { key: "qr", label: "QR Saya" },
+              { key: "qr", label: "QR saya" },
+              { key: "scan", label: "Scan kegiatan" },
             ].map((m) => (
               <button
                 key={m.key}
@@ -281,36 +294,26 @@ export default function PesertaArea({ user }) {
       {!layarLebar && (
       <div>
       {/* Top bar */}
-      <header className="sticky top-0 z-30 bg-white text-[#0E4E31] border-b border-[#E7E3D8]">
-        <div className="max-w-lg mx-auto px-4 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-[#E3F3EA] flex items-center justify-center overflow-hidden p-0.5">
-              <K1Mark size={32} variant="light" />
-            </div>
-            <span className="font-heading font-bold text-sm">E-KERTALANGU</span>
+      <header className="sticky top-0 z-30 border-b border-[#E7E3D8] bg-[#FBF9F3]/95 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-lg items-center justify-between px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0E4E31] font-heading text-sm font-bold text-white">K</span>
+            <span className="truncate font-heading text-sm font-bold tracking-wide text-[#0E4E31]">E-KERTALANGU</span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             <InstallAppButton />
-            <button data-testid="peserta-bantuan" onClick={() => setTab("bantuan")}
-              className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${tab === "bantuan" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63] hover:bg-[#E3F3EA] hover:text-[#0E4E31]"}`}
-              title="Bantuan">
-              <LifeBuoy size={18} />
-            </button>
-            <button data-testid="peserta-bell" onClick={openBell} className="relative h-9 w-9 flex items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#E3F3EA] hover:text-[#0E4E31] transition-colors" title="Notifikasi">
-              <Bell size={18} />
-              {unread > 0 && (
-                <span data-testid="peserta-bell-count" className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#14633F] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
-                  {unread > 9 ? "9+" : unread}
-                </span>
-              )}
-            </button>
             {multiRole && (
-              <button data-testid="peserta-switch-role" onClick={() => setSwitcher(true)} className="h-9 w-9 flex items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#E3F3EA] hover:text-[#0E4E31] transition-colors" title="Ganti Peran">
-                <ArrowLeftRight size={18} />
+              <button data-testid="peserta-switch-role" onClick={() => setSwitcher(true)} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E3F3EA] text-[#0E4E31] transition-colors hover:bg-[#D3EBDD]" title="Pindah peran" aria-label="Pindah peran">
+                <RefreshCw size={17} />
               </button>
             )}
-            <button data-testid="peserta-logout" onClick={doLogout} className="h-9 w-9 flex items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#E3F3EA] hover:text-[#A32A2A] transition-colors" title="Keluar">
-              <LogOut size={18} />
+            <button data-testid="peserta-bell" onClick={openBell} className="relative flex h-9 w-9 items-center justify-center rounded-full text-[#0E4E31] transition-colors hover:bg-[#E3F3EA]" title="Pemberitahuan" aria-label="Pemberitahuan">
+              <Bell size={18} />
+              {unread > 0 && (
+                <span data-testid="peserta-bell-count" className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#A32A2A] px-1 text-[10px] font-bold text-white ring-2 ring-[#FBF9F3]">
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -371,12 +374,12 @@ export default function PesertaArea({ user }) {
 
       {/* Bottom navigation — 5 tab, Scan bulat menonjol di tengah.
           TipsBar dirender ke dalam elemen ini (baris terakhir blok). */}
-      <nav data-ek-bottomnav className={`fixed bottom-0 inset-x-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] ${penjagaSubLayar ? "hidden" : ""}`}
+      <nav data-ek-bottomnav className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] ${penjagaSubLayar ? "hidden" : ""}`}
         style={{ "--ek-nav-total": "6.5rem" }}>
-        <div className="max-w-lg mx-auto grid items-end" style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}>
-          {TABS.map((t) => {
+        <div className="mx-auto grid max-w-lg items-end" style={{ gridTemplateColumns: `repeat(${MOBILE_TABS.length}, minmax(0, 1fr))` }}>
+          {MOBILE_TABS.map((t) => {
             const Icon = t.icon;
-            const on = tab === t.key;
+            const on = t.key === "menu" ? menuOpen : tab === t.key;
             if (t.center) {
               return (
                 <button
@@ -387,7 +390,7 @@ export default function PesertaArea({ user }) {
                   className="flex flex-col items-center justify-end gap-0.5 pb-1.5"
                 >
                   <span
-                    className={`-mt-6 flex h-[54px] w-[54px] items-center justify-center rounded-full border-4 border-[#F6F4EE] text-white shadow-[0_8px_20px_-6px_rgba(11,107,82,0.6)] transition-transform active:scale-95 ${
+                    className={`-mt-6 flex h-[54px] w-[54px] items-center justify-center rounded-full border-4 border-[#FBF9F3] text-white shadow-[0_8px_20px_-6px_rgba(11,107,82,0.6)] transition-transform active:scale-95 ${
                       on ? "bg-[#0E4E31]" : "bg-[#14633F]"
                     }`}
                   >
@@ -395,7 +398,8 @@ export default function PesertaArea({ user }) {
                   </span>
                   <span className={`text-[11px] ${on ? "font-semibold text-[#0E4E31]" : "font-medium text-[#5F6B63]"}`}>
                     {t.label}
-                  </span>                </button>
+                  </span>
+                </button>
               );
             }
             return (
@@ -406,14 +410,80 @@ export default function PesertaArea({ user }) {
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 ${on ? "text-[#0E4E31]" : "text-[#5F6B63]"}`}
               >
                 <Icon size={22} strokeWidth={on ? 2.4 : 2} />
-                <span className={`${TABS.length > 5 ? "text-[10px]" : "text-[11px]"} ${on ? "font-semibold" : "font-medium"}`}>{t.label}</span>
+                <span className={`text-[11px] ${on ? "font-semibold" : "font-medium"}`}>{t.label}</span>
                 <span className={`h-1 w-1 rounded-full ${on ? "bg-[#14633F]" : "bg-transparent"}`} />
-                {t.badge && <span className="absolute right-0 top-0 rounded-full bg-[#E3F3EA] px-1 text-[8px] font-bold leading-tight text-[#0E4E31]">{t.badge}</span>}
+                {t.key === "menu" && tutorialUnread && (
+                  <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-[#A32A2A]" aria-label="Ada info baru" />
+                )}
               </button>
             );
           })}
         </div>
       </nav>
+
+      {/* Menu — bottom sheet */}
+      {menuPresent && (
+        <>
+          <div className={`app-animated-backdrop fixed inset-0 z-40 bg-[#111111]/55 ${menuOpen ? "" : "pointer-events-none"}`} data-state={menuOpen ? "open" : "closed"} aria-hidden={!menuOpen} inert={!menuOpen} onClick={() => setMenuOpen(false)} />
+          <div className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-lg px-0" data-state={menuOpen ? "open" : "closed"} aria-hidden={!menuOpen} inert={!menuOpen}>
+            <div className="app-animated-panel rounded-t-[24px] bg-white pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-12px_40px_-12px_rgba(17,17,17,0.35)]" data-testid="peserta-menu-sheet" data-state={menuOpen ? "open" : "closed"}>
+              <div className="mx-auto mt-2 h-1.5 w-11 rounded-full bg-[#E7E3D8]" aria-hidden="true" />
+              <div className="flex items-center justify-between px-5 pb-1 pt-3">
+                <span className="font-heading text-base font-bold text-[#14201A]">Menu</span>
+                <button type="button" onClick={() => setMenuOpen(false)} aria-label="Tutup menu" className="flex h-9 w-9 items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6]">
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="px-3 pb-2">
+                {[
+                  ...(penjaga ? [{ key: "penjaga", icon: ClipboardList, title: "Penjaga absensi", sub: "Bantu absen kegiatan yang ditugaskan" }] : []),
+                  { key: "curhat", icon: HeartHandshake, title: "Ruang Teduh", sub: "Tempat bercerita dan berbagi" },
+                  { key: "tutorial-video", icon: PlayCircle, title: "Tutorial video", sub: "Panduan memakai aplikasi" },
+                  { key: "bantuan", icon: LifeBuoy, title: "Pusat Bantuan", sub: "Pertanyaan dan kontak pengurus" },
+                  { key: "tentang", icon: Info, title: "Tentang aplikasi", sub: "Versi dan pembaruan terbaru" },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      data-testid={`peserta-menu-${item.key}`}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (item.key === "tentang") setAboutOpen(true);
+                        else setTab(item.key);
+                      }}
+                      className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-[#F6F4EE]"
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E3F3EA] text-[#0E4E31]"><Icon size={18} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-[#14201A]">{item.title}</span>
+                        <span className="block truncate text-xs text-[#5F6B63]">{item.sub}</span>
+                      </span>
+                      <ChevronRight size={16} className="shrink-0 text-[#B8BDB9]" />
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  data-testid="peserta-menu-logout"
+                  onClick={() => { setMenuOpen(false); doLogout(); }}
+                  className="mt-1 flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-[#FBE5E3]"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FBE5E3] text-[#A32A2A]"><LogOut size={18} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-[#A32A2A]">Keluar</span>
+                    <span className="block text-xs text-[#5F6B63]">Keluar dari akun ini</span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-[#B8BDB9]" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {aboutOpen && <AboutApp onClose={() => setAboutOpen(false)} />}
 
       {/* Tips jalur menu — dirender ke dalam blok bar navigasi di atas.
           Tidak tampil di layar Absensi penjaga. */}
