@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronUp } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronUp, X } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/Modal";
 import { api, formatApiErrorDetail } from "@/lib/api";
+import { ANNOUNCEMENTS } from "@/constants/testIds";
 
 const STORAGE_PREFIX = "ekertalangu.announcementPopupSeen";
 
@@ -22,7 +23,7 @@ function markSeenLocally(userId, announcementId) {
   try {
     localStorage.setItem(localKey(userId, announcementId), "1");
   } catch {
-    // The backend remains the primary record when local storage is unavailable.
+    // Backend remains the primary record when local storage is unavailable.
   }
 }
 
@@ -37,51 +38,59 @@ function tanggalIndo(value) {
 
 function AnnouncementPopup({ item, onClose }) {
   const closeRequestRef = useRef(null);
-  const actionRef = useRef("");
+  const actionRef = useRef(null);
   const bodyRef = useRef(null);
   const [expanded, setExpanded] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const activity = item.kegiatan;
 
   useEffect(() => {
     const body = bodyRef.current;
     if (body) setHasMore(body.scrollHeight > body.clientHeight + 1);
   }, [item.body]);
 
-  const kegiatanDate = tanggalIndo(item.kegiatan_date);
-  const kegiatanTime = [item.kegiatan_start_time, item.kegiatan_end_time].filter(Boolean).join("–");
+  const activityDate = tanggalIndo(activity?.date);
+  const activityTime = [activity?.start_time, activity?.end_time].filter(Boolean).join("–");
+
+  const header = (
+    <div className="flex items-center gap-3 bg-[#0B6B52] px-5 py-3.5 text-white">
+      <CalendarDays size={20} className="shrink-0" />
+      <h2 id="announcement-popup-title" className="sr-only">Pengumuman</h2>
+      <span className={`min-w-0 flex-1 truncate rounded-full px-2.5 py-1 text-xs font-bold ${item.important ? "bg-[#FBE5E3] text-[#A32A2A]" : "bg-white/15 text-white"}`}>
+        {item.important ? "Penting" : "Pengumuman"}
+      </span>
+      <button
+        type="button"
+        data-testid={ANNOUNCEMENTS.popupClose}
+        aria-label="Tutup pengumuman"
+        onClick={() => closeRequestRef.current?.()}
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/15"
+      >
+        <X size={20} />
+      </button>
+    </div>
+  );
 
   return (
     <Modal
       title="Pengumuman"
-      testid="announcement-popup"
-      closeTestId="announcement-popup-close"
+      testid={ANNOUNCEMENTS.popup}
+      closeTestId={ANNOUNCEMENTS.popupClose}
       closeRequestRef={closeRequestRef}
       onClose={() => onClose(actionRef.current)}
-      maxWidth={520}
+      maxWidth={470}
       centerOnMobile
+      hideClose
+      header={header}
+      closeDuration={150}
+      overlayClassName="announcement-modal-overlay"
       bodyClassName="p-0"
     >
-      <div className="flex items-center gap-2 bg-[#0B6B52] px-5 py-4 text-white">
-        <CalendarDays size={20} />
-        <span className="font-semibold">Ada pengumuman baru</span>
-      </div>
       <div className="space-y-4 p-5">
-        {item.kegiatan_name && (
-          <div className="rounded-xl border border-[#D1E8D9] bg-[#F3FAF5] p-3" data-testid="announcement-popup-activity">
-            <div className="text-xs font-semibold text-[#0E4E31]">{item.kegiatan_name}</div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F6B63]">
-              {kegiatanDate && <span>{kegiatanDate}</span>}
-              {kegiatanTime && <span>{kegiatanTime}</span>}
-            </div>
-          </div>
-        )}
         <div>
-          <div className={`text-xs font-bold uppercase tracking-wide ${item.important ? "text-[#A32A2A]" : "text-[#0E4E31]"}`}>
-            {item.important ? "Penting" : "Pengumuman"}
-          </div>
-          <h2 className="mt-1 break-words font-heading text-lg font-bold leading-snug text-[#14201A]">
+          <h3 className="break-words font-heading text-lg font-bold leading-snug text-[#14201A]">
             {item.title}
-          </h2>
+          </h3>
           {item.body && (
             <div className="mt-2">
               <p
@@ -93,36 +102,50 @@ function AnnouncementPopup({ item, onClose }) {
               {hasMore && (
                 <button
                   type="button"
-                  data-testid="announcement-popup-expand"
+                  data-testid={ANNOUNCEMENTS.popupExpand}
                   onClick={() => setExpanded((value) => !value)}
-                  className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#0E4E31] hover:underline"
+                  className="mt-1 inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-[#0E4E31] hover:underline"
                 >
                   {expanded ? "Lebih sedikit" : "Selengkapnya"}
-                  {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
               )}
             </div>
           )}
         </div>
+
+        {activity && (
+          <div className="rounded-xl border border-[#D1E8D9] bg-[#F3FAF5] p-3" data-testid={ANNOUNCEMENTS.popupActivity}>
+            <div className="text-sm font-semibold text-[#0E4E31]">{activity.name}</div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-[#5F6B63]">
+              {activityDate && <span>{activityDate}</span>}
+              {activityTime && <span>{activityTime} WITA</span>}
+              {activity.location && <span>{activity.location}</span>}
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E7E3D8] pt-4">
-          {item.popup_tombol_teks && item.popup_tombol_tujuan && (
+          {(activity || (item.popup_tombol_teks && item.popup_tombol_tujuan)) && (
             <button
               type="button"
-              data-testid="announcement-popup-action"
+              data-testid={ANNOUNCEMENTS.popupAction}
               onClick={() => {
-                actionRef.current = item.popup_tombol_tujuan;
+                actionRef.current = activity
+                  ? { kegiatan_id: activity.id }
+                  : item.popup_tombol_tujuan;
                 closeRequestRef.current?.();
               }}
-              className="min-h-10 rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white hover:bg-[#0E4E31]"
+              className="min-h-11 rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white hover:bg-[#0E4E31]"
             >
-              {item.popup_tombol_teks}
+              {activity ? "Lihat kegiatan" : item.popup_tombol_teks}
             </button>
           )}
           <button
             type="button"
-            data-testid="announcement-popup-dismiss"
+            data-testid={ANNOUNCEMENTS.popupDismiss}
             onClick={() => closeRequestRef.current?.()}
-            className="min-h-10 px-2 text-sm font-semibold text-[#0E4E31] hover:underline"
+            className="min-h-11 px-2 text-sm font-semibold text-[#0E4E31] hover:underline"
           >
             Tutup
           </button>
@@ -135,9 +158,11 @@ function AnnouncementPopup({ item, onClose }) {
 export default function AnnouncementPopupHost({ user, role, onNavigate }) {
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const nextTimerRef = useRef(null);
 
   useEffect(() => {
     let active = true;
+    clearTimeout(nextTimerRef.current);
     setItems([]);
     setLoaded(false);
     api.get("/me/announcement-popups", { params: { role } })
@@ -154,15 +179,19 @@ export default function AnnouncementPopupHost({ user, role, onNavigate }) {
     return () => { active = false; };
   }, [role, user?.id]);
 
+  useEffect(() => () => clearTimeout(nextTimerRef.current), []);
+
   const dismiss = async (item, destination) => {
-    try {
-      await api.post(`/me/announcement-popups/${item.id}/seen`);
-    } catch (error) {
+    const markRequest = api.post(`/me/announcement-popups/${item.id}/seen`).catch((error) => {
       markSeenLocally(user?.id, item.id);
       toast.error(formatApiErrorDetail(error.response?.data?.detail) || "Penanda dilihat tersimpan di perangkat ini saja.");
-    }
-    setItems((current) => current.filter((entry) => entry.id !== item.id));
+    });
+    const delay = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 200;
+    nextTimerRef.current = window.setTimeout(() => {
+      setItems((current) => current.filter((entry) => entry.id !== item.id));
+    }, delay);
     if (destination) onNavigate?.(destination);
+    await markRequest;
   };
 
   if (!loaded || !items.length) return null;

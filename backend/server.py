@@ -5812,7 +5812,9 @@ async def update_pengumuman(peng_id: str, body: PengumumanUpdate, staff: dict = 
             updates.update({
                 "popup": False,
                 "popup_mulai": None,
-                "popup_selesai": None,
+                "popup_selesai": (
+                    body.popup_selesai if "popup_selesai" in changed else None
+                ),
                 "popup_tombol_teks": "",
                 "popup_tombol_tujuan": None,
                 "popup_untuk": [],
@@ -5838,7 +5840,9 @@ async def my_announcement_popups(role: str, user: dict = Depends(get_current_use
     if role not in VALID_ROLES:
         return []
 
-    docs = await db.pengumumans.find({"popup": True}).sort("created_at", -1).to_list(2000)
+    docs = await db.pengumumans.find(
+        {"popup": True, "arsip": {"$ne": True}}
+    ).sort("created_at", -1).to_list(2000)
     candidate_ids = [str(p["_id"]) for p in docs]
     if not candidate_ids:
         return []
@@ -5848,7 +5852,14 @@ async def my_announcement_popups(role: str, user: dict = Depends(get_current_use
         {"_id": {"$in": seen_keys}}, {"_id": 1}
     ).to_list(len(seen_keys))
     seen = {doc["_id"].split(":", 1)[1] for doc in seen_docs}
-    today = now_wita().date().isoformat()
+    now = now_wita()
+    today = now.date().isoformat()
+    activity_ids = list({p.get("kegiatan_id") for p in docs if p.get("kegiatan_id")})
+    activities = await db.kegiatans.find(
+        {"_id": {"$in": activity_ids}},
+        {"_id": 1, "name": 1, "date": 1, "start_time": 1, "end_time": 1, "location": 1},
+    ).to_list(len(activity_ids)) if activity_ids else []
+    activity_by_id = {activity["_id"]: activity for activity in activities}
 
     visible = []
     for p in docs:
@@ -5862,22 +5873,39 @@ async def my_announcement_popups(role: str, user: dict = Depends(get_current_use
         end = p.get("popup_selesai")
         if start > today or (end and end < today):
             continue
+        activity = activity_by_id.get(p.get("kegiatan_id"))
+        if not end and activity:
+            activity_end = kegiatan_end_dt(
+                activity.get("date"), activity.get("end_time") or "23:59"
+            )
+            if activity_end and now >= activity_end:
+                continue
         item = serialize_pengumuman(p)
-        if p.get("kegiatan_id"):
-            activity = await db.kegiatans.find_one({"_id": p["kegiatan_id"]})
-            if activity:
-                item.update({
-                    "kegiatan_date": activity.get("date"),
-                    "kegiatan_start_time": activity.get("start_time"),
-                    "kegiatan_end_time": activity.get("end_time"),
-                })
+        item["kegiatan"] = None
+        item["kegiatan_name"] = None
+        if activity:
+            item["kegiatan"] = {
+                "id": activity["_id"],
+                "name": activity.get("name"),
+                "date": activity.get("date"),
+                "start_time": activity.get("start_time"),
+                "end_time": activity.get("end_time"),
+                "location": activity.get("location"),
+            }
+            item["kegiatan_name"] = activity.get("name")
+            item["kegiatan_date"] = activity.get("date")
+            item["kegiatan_start_time"] = activity.get("start_time")
+            item["kegiatan_end_time"] = activity.get("end_time")
+            item["kegiatan_location"] = activity.get("location")
         visible.append(item)
     return visible
 
 
 @api_router.post("/me/announcement-popups/{peng_id}/seen")
 async def mark_announcement_popup_seen(peng_id: str, user: dict = Depends(get_current_user)):
-    announcement = await db.pengumumans.find_one({"_id": peng_id, "popup": True}, {"_id": 1})
+    announcement = await db.pengumumans.find_one(
+        {"_id": peng_id, "popup": True, "arsip": {"$ne": True}}, {"_id": 1}
+    )
     if not announcement:
         raise HTTPException(status_code=404, detail="Pengumuman pop-up tidak ditemukan")
     user_id = str(user["_id"])

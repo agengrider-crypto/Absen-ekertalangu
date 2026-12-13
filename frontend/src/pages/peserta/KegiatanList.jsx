@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, CalendarDays, Clock, MapPin, User, BookOpen, Users } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -46,10 +46,11 @@ function DetailModal({ k, onClose }) {
   );
 }
 
-export default function KegiatanList() {
+export default function KegiatanList({ initialDetailId = null, onInitialDetailHandled }) {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [items, setItems] = useState(null);
   const [detail, setDetail] = useState(null);
+  const handledDetailId = useRef(null);
 
   useEffect(() => {
     setItems(null);
@@ -57,6 +58,30 @@ export default function KegiatanList() {
       .then(({ data }) => setItems(data))
       .catch((e) => { toast.error(formatApiErrorDetail(e.response?.data?.detail)); setItems([]); });
   }, [month]);
+
+  useEffect(() => {
+    if (!initialDetailId) {
+      handledDetailId.current = null;
+      return undefined;
+    }
+    if (items === null || handledDetailId.current === initialDetailId) return undefined;
+    handledDetailId.current = initialDetailId;
+    const listedActivity = (items || []).find((item) => item.id === initialDetailId);
+    if (listedActivity) {
+      setDetail(listedActivity);
+      onInitialDetailHandled?.();
+      return undefined;
+    }
+
+    let active = true;
+    api.get(`/me/kegiatan/${initialDetailId}`)
+      .then(({ data }) => { if (active) setDetail(data); })
+      .catch((error) => {
+        if (active) toast.error(formatApiErrorDetail(error.response?.data?.detail));
+      })
+      .finally(() => { if (active) onInitialDetailHandled?.(); });
+    return () => { active = false; };
+  }, [initialDetailId, items, onInitialDetailHandled]);
 
   const groups = useMemo(() => groupKegiatan(items || []), [items]);
 

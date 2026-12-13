@@ -62,6 +62,7 @@ export default function PesertaArea({ user }) {
   );
   const [scanMode, setScanMode] = useState("scan"); // scan | qr
   const [updates, setUpdates] = useState([]);
+  const [announcementKegiatanId, setAnnouncementKegiatanId] = useState(null);
   const [unread, setUnread] = useState(0);
   const [tutorialVideos, setTutorialVideos] = useState(null);
   const [tutorialUnread, setTutorialUnread] = useState(false);
@@ -154,7 +155,13 @@ export default function PesertaArea({ user }) {
     if (key === "scan") setScanMode("scan");
     setTab(key);
   };
+  const clearAnnouncementKegiatan = useCallback(() => setAnnouncementKegiatanId(null), []);
   const navigateAnnouncement = (destination) => {
+    if (destination && typeof destination === "object" && destination.kegiatan_id) {
+      setAnnouncementKegiatanId(destination.kegiatan_id);
+      gotoTab("kegiatan");
+      return;
+    }
     gotoTab(destination === "beranda" ? "beranda" : "kegiatan");
   };
 
@@ -182,7 +189,12 @@ export default function PesertaArea({ user }) {
   const isiHalaman = (
     <Suspense fallback={<TabLoading />}>
       {tab === "beranda" && <><UndanganSaya /><Beranda user={user} onGoto={gotoTab} /></>}
-      {tab === "kegiatan" && <KegiatanList />}
+      {tab === "kegiatan" && (
+        <KegiatanList
+          initialDetailId={announcementKegiatanId}
+          onInitialDetailHandled={clearAnnouncementKegiatan}
+        />
+      )}
       {tab === "scan" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1" role="tablist" aria-label="Scan atau QR pribadi">

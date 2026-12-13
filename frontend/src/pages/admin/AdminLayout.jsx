@@ -338,7 +338,13 @@ export default function AdminLayout({
   // tidak memaksa kembali ke tab tersebut.
   useEffect(() => {
     const params = new URLSearchParams(location.search);
+    const announcementActivityId = params.get("announcementKegiatanId");
     const tab = params.get("tab");
+    if (announcementActivityId) {
+      setKegiatanIdToOpen(announcementActivityId);
+      setActive("kegiatan");
+      params.delete("announcementKegiatanId");
+    }
     if (!tab) return;
     if (tab === "kalender") {
       // Alamat lama: buka Daftar Kegiatan dengan tampilan kalender.
@@ -366,7 +372,18 @@ export default function AdminLayout({
     setActive(key);
     setDrawer(false);
   };
-  const navigateAnnouncement = (destination) => go(destination === "beranda" ? "dashboard" : destination);
+  const navigateAnnouncement = (destination) => {
+    if (destination && typeof destination === "object" && destination.kegiatan_id) {
+      if (specialPage) {
+        navigate(`/area/${role}?tab=kegiatan&announcementKegiatanId=${encodeURIComponent(destination.kegiatan_id)}`);
+        return;
+      }
+      setKegiatanIdToOpen(destination.kegiatan_id);
+      go("kegiatan");
+      return;
+    }
+    go(destination === "beranda" ? "dashboard" : destination);
+  };
 
   /** Rute halaman (mis. "/area/admin/kalender") → kunci menu. */  const goRute = (rute) => {
     const key = String(rute || "").replace(/^\/area\/(admin|pengurus)\/?/, "").replace(/\/+$/, "");
