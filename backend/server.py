@@ -5620,9 +5620,11 @@ class PengumumanInput(BaseModel):
     body: str = ""
     kegiatan_id: Optional[str] = None
     pengajar: Optional[str] = None
+    catatan: Optional[str] = None
     important: bool = False
     pinned: bool = False
     pin_roles: List[str] = Field(default_factory=list)
+    arsip: bool = False
     popup: bool = False
     popup_mulai: Optional[str] = None
     popup_selesai: Optional[str] = None
@@ -5636,9 +5638,11 @@ class PengumumanUpdate(BaseModel):
     body: Optional[str] = None
     kegiatan_id: Optional[str] = None
     pengajar: Optional[str] = None
+    catatan: Optional[str] = None
     important: Optional[bool] = None
     pinned: Optional[bool] = None
     pin_roles: Optional[List[str]] = None
+    arsip: Optional[bool] = None
     popup: Optional[bool] = None
     popup_mulai: Optional[str] = None
     popup_selesai: Optional[str] = None
@@ -5668,10 +5672,15 @@ def _popup_roles(value: Optional[List[str]]) -> List[str]:
 
 
 def serialize_pengumuman(p: dict) -> dict:
-    return {"id": p["_id"], "title": p.get("title"), "body": p.get("body", ""),
+    body = p.get("body", "") or ""
+    catatan = p.get("catatan", "") or ""
+    display_body = "\n\n".join(part for part in (body, catatan) if part)
+    return {"id": p["_id"], "title": p.get("title"), "body": display_body,
+            "body_utama": body, "catatan": catatan,
             "kegiatan_id": p.get("kegiatan_id"), "kegiatan_name": p.get("kegiatan_name"),
             "pengajar": p.get("pengajar"), "important": bool(p.get("important")),
             "pinned": bool(p.get("pinned")), "pin_roles": p.get("pin_roles", []),
+            "arsip": bool(p.get("arsip")),
             "popup": bool(p.get("popup")), "popup_mulai": p.get("popup_mulai"),
             "popup_selesai": p.get("popup_selesai"),
             "popup_tombol_teks": p.get("popup_tombol_teks", ""),
@@ -5690,7 +5699,23 @@ async def _count_pinned(exclude_id: Optional[str] = None) -> int:
 @api_router.get("/staff/pengumuman")
 async def list_pengumuman(staff: dict = Depends(require_staff)):
     items = await db.pengumumans.find().sort([("pinned", -1), ("created_at", -1)]).to_list(2000)
-    return [serialize_pengumuman(p) for p in items]
+    activity_ids = list({p.get("kegiatan_id") for p in items if p.get("kegiatan_id")})
+    activities = await db.kegiatans.find(
+        {"_id": {"$in": activity_ids}},
+        {"_id": 1, "name": 1, "date": 1, "start_time": 1, "end_time": 1, "location": 1},
+    ).to_list(len(activity_ids)) if activity_ids else []
+    activity_by_id = {item["_id"]: item for item in activities}
+    result = []
+    for announcement in items:
+        serialized = serialize_pengumuman(announcement)
+        activity = activity_by_id.get(announcement.get("kegiatan_id"))
+        serialized["kegiatan_name"] = activity.get("name") if activity else None
+        serialized["kegiatan_date"] = activity.get("date") if activity else None
+        serialized["kegiatan_start_time"] = activity.get("start_time") if activity else None
+        serialized["kegiatan_end_time"] = activity.get("end_time") if activity else None
+        serialized["kegiatan_location"] = activity.get("location") if activity else None
+        result.append(serialized)
+    return result
 
 
 @api_router.post("/staff/pengumuman")
@@ -5716,7 +5741,8 @@ async def create_pengumuman(body: PengumumanInput, staff: dict = Depends(require
         keg_name = k.get("name") if k else None
     doc = {"_id": str(uuid.uuid4()), "title": title, "body": body.body or "",
            "kegiatan_id": body.kegiatan_id, "kegiatan_name": keg_name,
-           "pengajar": body.pengajar, "important": bool(body.important),
+           "pengajar": body.pengajar, "catatan": (body.catatan or "").strip(),
+           "important": bool(body.important), "arsip": bool(body.arsip),
            "pinned": bool(body.pinned), "pin_roles": pin_roles if body.pinned else [],
            "popup": bool(body.popup),
            "popup_mulai": body.popup_mulai if body.popup else None,
@@ -5741,12 +5767,13 @@ async def update_pengumuman(peng_id: str, body: PengumumanUpdate, staff: dict = 
     if body.pinned is True and not p.get("pinned"):
         if await _count_pinned(exclude_id=peng_id) >= MAX_PINNED:
             raise HTTPException(status_code=400, detail=f"Maksimal {MAX_PINNED} pengumuman yang bisa di-pin")
-    for field in ["title", "body", "pengajar", "important"]:
+    changed = body.model_fields_set
+    for field in ["title", "body", "pengajar", "catatan", "important", "arsip"]:
         val = getattr(body, field)
-        if val is not None:
-            updates[field] = val
-    if body.kegiatan_id is not None:
-        updates["kegiatan_id"] = body.kegiatan_id
+        if val is not None and field in changed:
+            updates[field] = val.strip() if field == "catatan" else val
+    if "kegiatan_id" in changed:
+        updates["kegiatan_id"] = body.kegiatan_id or None
         k = await db.kegiatans.find_one({"_id": body.kegiatan_id}) if body.kegiatan_id else None
         updates["kegiatan_name"] = k.get("name") if k else None
     if body.pinned is not None:
@@ -5755,7 +5782,6 @@ async def update_pengumuman(peng_id: str, body: PengumumanUpdate, staff: dict = 
         updates["pin_roles"] = [r for r in body.pin_roles if r in VALID_ROLES]
     if not want_pinned:
         updates["pin_roles"] = []
-    changed = body.model_fields_set
     popup_fields = {
         "popup", "popup_mulai", "popup_selesai", "popup_tombol_teks",
         "popup_tombol_tujuan", "popup_untuk",

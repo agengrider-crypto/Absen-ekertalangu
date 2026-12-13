@@ -53,4 +53,5 @@ export const ACTIVITIES = {
   absensiReportCopyLink: "absensi-rekap-copy-link",
   recapGraph: "detail-rekap-grafik",
   breadcrumb: "kegiatan-breadcrumb",
+  announceButtonPrefix: "kegiatan-umumkan",
 };

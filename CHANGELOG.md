@@ -4,6 +4,14 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 13 Desember 2026 (Pengumuman)
+
+- Tombol **Umumkan** dari Daftar Kegiatan membuka form ringkas dengan pesan otomatis.
+- Halaman Pengumuman menyediakan filter pop-up aktif, penting, dan arsip; pop-up penerima
+  memakai data jadwal terkini dan penanda sudah dilihat per pengguna.
+- Dokumen pengumuman mendukung `kegiatan_id`, `catatan`, `arsip`, serta pengaturan pop-up
+  (`popup`, `popup_mulai`, `popup_selesai`, `popup_untuk`).
+
 ## Pembaruan Halaman Kartu Nama
 
 - Halaman Kartu nama dirapikan dengan pencarian nama/nomor HP, filter status dan kartu,

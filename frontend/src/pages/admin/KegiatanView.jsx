@@ -4,7 +4,7 @@ import {
   CheckCircle2, Trash2, Search, Copy, Download,
   Clock, MapPin, Lock, ChevronDown, AlertTriangle,
   KeyRound, RefreshCw, Send, Layers, Play, SlidersHorizontal, Plus, UserCheck,
-  CheckSquare, Table2, Presentation, Pencil, CalendarPlus,
+  CheckSquare, Table2, Presentation, Pencil, CalendarPlus, Megaphone,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -30,6 +30,7 @@ import HapusKegiatanDialog from "./HapusKegiatanDialog";
 import ListFab, { ListPagination } from "@/components/ListFab";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import { FormModal as PengumumanFormModal } from "./PengumumanView";
 
 const inp = "w-full h-[46px] px-3.5 rounded-xl border border-[#8A948D] text-base outline-none focus:border-[#14633F] bg-white";
 const TIMES = timeOptions();
@@ -70,6 +71,8 @@ export default function KegiatanView({
   const [editItem, setEditItem] = useState(null);
   const [reminderItem, setReminderItem] = useState(null);
   const [detailKey, setDetailKey] = useState(0);
+  const [announcementActivity, setAnnouncementActivity] = useState(null);
+  const [announcementPinnedCount, setAnnouncementPinnedCount] = useState(0);
   // FASE 10 — rekap per sesi & salin jadwal sesi
   const [gabunganId, setGabunganId] = useState(null);
   const [salinGroup, setSalinGroup] = useState(null);
@@ -93,6 +96,16 @@ export default function KegiatanView({
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const openAnnouncement = useCallback(async (kegiatan) => {
+    try {
+      const { data } = await api.get("/staff/pengumuman");
+      setAnnouncementPinnedCount((data || []).filter((item) => item.pinned).length);
+      setAnnouncementActivity(kegiatan);
+    } catch (error) {
+      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+    }
+  }, []);
 
   useEffect(() => {
     if (addRequest > handledAddRequest.current) {
@@ -464,6 +477,7 @@ export default function KegiatanView({
           onClose={() => setDayPick("")}
           onOpen={(id) => { setDayPick(""); setDetailId(id); }}
           onEdit={(k) => { setDayPick(""); setEditItem(k); }}
+          onAnnounce={openAnnouncement}
           onAdd={() => { setDayPick(""); setShowAddPage(true); }}
           canAdd
         />
@@ -531,6 +545,7 @@ export default function KegiatanView({
                     <th className="px-3 py-2.5">Jam</th>
                     <th className="px-3 py-2.5">Lokasi</th>
                     <th className="px-3 py-2.5">Status</th>
+                    <th className="px-3 py-2.5">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F0EEE6]">
@@ -541,6 +556,16 @@ export default function KegiatanView({
                       <td className="whitespace-nowrap px-3 py-2.5 text-[#5F6B63]">{k.start_time}–{k.end_time}</td>
                       <td className="px-3 py-2.5 text-[#5F6B63]">{k.location || "—"}</td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-[#5F6B63]">{phaseMeta(phaseOf(k)).badge}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        <button
+                          type="button"
+                          data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
+                          onClick={(event) => { event.stopPropagation(); openAnnouncement(k); }}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#14633F] px-2.5 text-xs font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]"
+                        >
+                          <Megaphone size={14} /> Umumkan
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -549,14 +574,23 @@ export default function KegiatanView({
           ) : view === "slide" ? (
             <div className="space-y-3" data-testid="kegiatan-slide">
               {paged.map((k) => (
-                <button key={k.id} type="button" onClick={() => setDetailId(k.id)}
-                  className="block w-full rounded-2xl border border-[#E7E3D8] bg-white p-5 text-left hover:border-[#14633F]">
-                  <div className="text-xs font-semibold text-[#5F6B63]">{tanggalPanjang(k.date)}</div>
-                  <div className="mt-1 font-heading text-lg font-bold text-[#14201A]">{k.name}</div>
-                  <div className="mt-1 text-sm text-[#5F6B63]">
-                    {k.start_time}–{k.end_time} WITA{k.location ? ` · ${k.location}` : ""}
-                  </div>
-                </button>
+                <div key={k.id} className="flex min-w-0 items-center gap-2 rounded-2xl border border-[#E7E3D8] bg-white p-3 hover:border-[#14633F] sm:p-5">
+                  <button type="button" onClick={() => setDetailId(k.id)} className="min-w-0 flex-1 text-left">
+                    <div className="text-xs font-semibold text-[#5F6B63]">{tanggalPanjang(k.date)}</div>
+                    <div className="mt-1 truncate font-heading text-lg font-bold text-[#14201A]">{k.name}</div>
+                    <div className="mt-1 text-sm text-[#5F6B63]">
+                      {k.start_time}–{k.end_time} WITA{k.location ? ` · ${k.location}` : ""}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
+                    onClick={() => openAnnouncement(k)}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#14633F] px-2 text-[11px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] sm:gap-1.5 sm:px-2.5 sm:text-xs"
+                  >
+                    <Megaphone size={14} /> Umumkan
+                  </button>
+                </div>
               ))}
             </div>
           ) : (
@@ -578,8 +612,8 @@ export default function KegiatanView({
                     {groupSessions(g.items).map((grp) => (
                       grp.single
                         ? <KegiatanCard key={grp.key} k={grp.k} selected={selectedIds.has(grp.k.id)} onSelect={() => toggleSelection(grp.k.id)}
-                            onOpen={() => setDetailId(grp.k.id)} />
-                        : <SessionGroupCard key={grp.key} group={grp} selectedIds={selectedIds} onToggle={toggleSelection} onOpen={setDetailId} onOpenGabungan={setGabunganId} />
+                            onOpen={() => setDetailId(grp.k.id)} onAnnounce={openAnnouncement} />
+                        : <SessionGroupCard key={grp.key} group={grp} selectedIds={selectedIds} onToggle={toggleSelection} onOpen={setDetailId} onOpenGabungan={setGabunganId} onAnnounce={openAnnouncement} />
                     ))}
                   </div>
                 </section>
@@ -714,6 +748,16 @@ export default function KegiatanView({
             if (d && d.slice(0, 7) !== month) { setDayFilter(""); setMonth(d.slice(0, 7)); } else load();
           }} />
       )}
+      {announcementActivity && (
+        <PengumumanFormModal
+          kegiatanOptions={items || []}
+          selectedKegiatanId={announcementActivity.id}
+          fromActivity
+          pinnedCount={announcementPinnedCount}
+          onClose={() => setAnnouncementActivity(null)}
+          onDone={() => setAnnouncementActivity(null)}
+        />
+      )}
     </div>
   );
 }
@@ -796,7 +840,7 @@ function JenisChip({ type }) {
   );
 }
 
-function KegiatanCard({ k, selected, onSelect, onOpen }) {
+function KegiatanCard({ k, selected, onSelect, onOpen, onAnnounce }) {
   const group = phaseGroup(k);
   const meta = phaseMeta(group);
   const summary = [k.teacher, k.material].filter(Boolean).join(" · ");
@@ -882,6 +926,16 @@ function KegiatanCard({ k, selected, onSelect, onOpen }) {
         <span className="text-[11px] text-[#5F6B63]">sudah absen</span>
       </div>
 
+      <button
+        type="button"
+        data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
+        onClick={(event) => { event.stopPropagation(); onAnnounce?.(k); }}
+        onKeyDown={(event) => event.stopPropagation()}
+        className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#14633F] px-2 text-[11px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] sm:gap-1.5 sm:px-2.5 sm:text-xs"
+      >
+        <Megaphone size={14} /> Umumkan
+      </button>
+
       <ChevronRight size={18} className="shrink-0 text-[#D9D4C5] transition-colors group-hover:text-[#0E4E31]" />
     </div>
   );
@@ -894,7 +948,7 @@ function KegiatanCard({ k, selected, onSelect, onOpen }) {
  * peserta yang hadir sesi pagi tidak otomatis terhitung hadir di sesi lain.
  * Daftar hanya menampilkan ringkasan; rekap per sesi & salin jadwal ada di detail.
  */
-function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan }) {
+function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan, onAnnounce }) {
   const first = group.items[0];
   const [, , day] = String(first.date || "").split("-");
   const times = group.items.map((k) => k.start_time).filter(Boolean);
@@ -971,6 +1025,15 @@ function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan
                   {k.teacher ? ` · ${k.teacher}` : ""}
                 </span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.badge}</span>
+                <button
+                  type="button"
+                  data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
+                  onClick={(event) => { event.stopPropagation(); onAnnounce?.(k); }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#14633F] px-2 text-[11px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]"
+                >
+                  <Megaphone size={14} /> Umumkan
+                </button>
                 <ChevronRight size={16} className="shrink-0 text-[#D9D4C5] transition-colors group-hover:text-[#0E4E31]" />
               </div>
             </li>
@@ -987,7 +1050,7 @@ function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan
  * Tiap kegiatan satu kartu: jenis, status, label sesi, judul, jam WITA,
  * tombol Absensi dan Detail dan edit. Tombol tambah selalu tampil.
  */
-function DayKegiatanModal({ ymd, items, onClose, onOpen, onEdit, onAdd, canAdd }) {
+function DayKegiatanModal({ ymd, items, onClose, onOpen, onEdit, onAnnounce, onAdd, canAdd }) {
   // Kegiatan bersesi digabung menjadi satu kartu (jam sesi pertama s.d. terakhir).
   const kartu = useMemo(() => {
     const out = [];
@@ -1059,6 +1122,15 @@ function DayKegiatanModal({ ymd, items, onClose, onOpen, onEdit, onAdd, canAdd }
                   </span>
                   {k.location && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {k.location}</span>}
                 </span>
+              </button>
+              <button
+                type="button"
+                data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
+                onClick={() => onAnnounce?.(k)}
+                aria-label={`Umumkan ${judul}`}
+                className="flex shrink-0 items-center gap-1 rounded-xl px-2 text-xs font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]"
+              >
+                <Megaphone size={15} /> Umumkan
               </button>
               <button type="button" data-testid={`kalender-hari-edit-${k.id}`}
                 onClick={() => onEdit(k)}

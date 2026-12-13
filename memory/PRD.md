@@ -682,8 +682,11 @@ Script verifikasi: `/app/tests/fase12_check.py`.
   "Tanggal lahir sama", aksi Detail/Hapus.
 - `PengaduanView.jsx` + `GET /api/staff/pengaduan`, `POST /api/staff/pengaduan/{id}/baca`.
 - `HakAkses.jsx` dirombak: kolom pencarian (min 2 huruf) + daftar pemegang hak akses saat ini.
-- Pengumuman: pilih kegiatan terkait lalu 3 **template siap pakai**
-  (Undangan Kegiatan / Pengingat Hari-H / Perubahan Jadwal) mengisi judul & isi otomatis.
+- Pengumuman Administrator/Pengurus: form satu kolom untuk pengumuman baru, perubahan,
+  dan pengingat; template kegiatan mengisi pesan otomatis. Daftar mendukung filter pop-up,
+  penting, dan arsip. Pop-up dijadwalkan per penerima, sekali tampil, dengan relasi jadwal
+  yang dibaca langsung dari kegiatan; arsip dan catatan tersimpan pada dokumen pengumuman.
+- Tombol **Umumkan** pada Daftar Kegiatan membuka form dengan kegiatan terpilih.
 - Absen manual kegiatan: tombol status disingkat **H / I / A** (tooltip nama lengkap).
 ### Ganti peran tanpa logout
 - `components/RoleSwitcher.jsx` (ActionModal) dipakai di header panel, sidebar, ProfileMenu,

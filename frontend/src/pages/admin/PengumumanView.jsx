@@ -1,461 +1,742 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Plus, Loader2, Trash2, Pin, PinOff, AlertCircle, Pencil, Megaphone, LayoutTemplate,
+  AlertCircle, CalendarDays, Loader2, Megaphone,
+  MoreHorizontal, Pin, Plus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import Modal from "@/components/Modal";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import BarAksiMelayang from "@/components/BarAksiMelayang";
-import { CONFIRM_DIALOG } from "@/constants/testIds";
+import { ANNOUNCEMENTS, CONFIRM_DIALOG } from "@/constants/testIds";
 
-const ROLE_LABEL = { admin: "Admin", pengurus: "Pengurus", peserta: "Peserta" };
+const ROLE_LABEL = { admin: "Administrator", pengurus: "Pengurus", peserta: "Peserta" };
 const MAX_PINNED = 3;
 const POPUP_DESTINATIONS = [
   ["beranda", "Beranda"],
   ["kegiatan", "Kegiatan"],
-  ["pendaftaran-aktif", "Pendaftaran kegiatan"],
 ];
-
-const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
+const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
   "Agustus", "September", "Oktober", "November", "Desember"];
+const inputClass = "h-11 w-full min-w-0 rounded-xl border border-[#8A948D] bg-white px-3 text-base text-[#14201A] outline-none focus:border-[#14633F]";
 
-function tglIndo(ymd) {
-  const p = String(ymd || "").slice(0, 10).split("-");
-  if (p.length !== 3) return ymd || "-";
-  return `${parseInt(p[2], 10)} ${BULAN[parseInt(p[1], 10) - 1]} ${p[0]}`;
+function todayYmd() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Makassar",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
-function hariIni() {
-  return new Date().toLocaleDateString("sv-SE");
+function tglIndo(value) {
+  if (!value) return "";
+  const parts = String(value).slice(0, 10).split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return String(value);
+  return `${parts[2]} ${MONTHS[parts[1] - 1]} ${parts[0]}`;
 }
 
-/** Template pengumuman siap pakai berdasarkan kegiatan yang dipilih. */
-const TEMPLATES = [
-  {
-    key: "undangan",
-    label: "Undangan Kegiatan",
-    build: (k) => ({
-      title: k ? `Undangan ${k.base_name || k.name}` : "Undangan Pengajian",
+function hariTanggal(value) {
+  if (!value) return "";
+  const [year, month, day] = String(value).slice(0, 10).split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return Number.isNaN(date.getTime())
+    ? tglIndo(value)
+    : new Intl.DateTimeFormat("id-ID", {
+      weekday: "long", day: "numeric", month: "long", year: "numeric",
+    }).format(date);
+}
+
+function namaKegiatan(kegiatan) {
+  return kegiatan?.base_name || kegiatan?.name || "";
+}
+
+function template(kegiatan, kind) {
+  const name = namaKegiatan(kegiatan);
+  if (!kegiatan || !name) return { title: "", body: "" };
+  const date = hariTanggal(kegiatan.date);
+  const time = [kegiatan.start_time, kegiatan.end_time].filter(Boolean).join("–");
+  const place = kegiatan.location || "";
+  const teacher = kegiatan.teacher || "";
+
+  if (kind === "lainnya") return { title: "", body: "" };
+  if (kind === "pengingat") {
+    return {
+      title: `Pengingat: ${name} hari ini`,
       body: [
         "Assalamu'alaikum warahmatullahi wabarakatuh",
         "",
-        "Bismillah, dengan ini kami mengundang peserta untuk menghadiri:",
-        `📌 Kegiatan : ${k ? (k.base_name || k.name) : "-"}`,
-        `🗓️ Tanggal  : ${k ? tglIndo(k.date) : "-"}`,
-        `⏰ Waktu    : ${k ? `${k.start_time}–${k.end_time} WITA` : "-"}${k?.session_label ? ` (sesi ${k.session_label})` : ""}`,
-        `📍 Tempat   : ${k?.location || "-"}`,
-        `👤 Pengajar : ${k?.teacher || "-"}`,
-        k?.material ? `📖 Materi   : ${k.material}` : "",
-        "",
-        "Mohon hadir tepat waktu. Jazakumullahu khoiro.",
-      ].filter((x) => x !== "").join("\n"),
-    }),
-  },
-  {
-    key: "pengingat",
-    label: "Pengingat Hari-H",
-    build: (k) => ({
-      title: k ? `Pengingat: ${k.base_name || k.name} hari ini` : "Pengingat Pengajian",
-      body: [
-        "Assalamu'alaikum warahmatullahi wabarakatuh",
-        "",
-        `Mengingatkan kembali kegiatan ${k ? (k.base_name || k.name) : "pengajian"} ${k ? `pada ${tglIndo(k.date)}` : ""}`,
-        `pukul ${k ? `${k.start_time}–${k.end_time} WITA` : "-"}${k?.location ? ` di ${k.location}` : ""}.`,
+        `Mengingatkan kembali kegiatan ${name}${date ? ` pada ${date}` : ""}`,
+        time ? `pukul ${time} WITA${place ? ` di ${place}` : ""}.` : place ? `di ${place}.` : ".",
         "",
         "Jangan lupa membawa HP untuk absen QR. Jazakumullahu khoiro.",
       ].join("\n"),
-    }),
-  },
-  {
-    key: "perubahan",
-    label: "Perubahan Jadwal",
-    build: (k) => ({
-      title: k ? `Perubahan jadwal ${k.base_name || k.name}` : "Perubahan Jadwal Pengajian",
+    };
+  }
+  if (kind === "perubahan") {
+    return {
+      title: `Perubahan jadwal ${name}`,
       body: [
         "Assalamu'alaikum warahmatullahi wabarakatuh",
         "",
-        `Mohon perhatian, ada perubahan pada kegiatan ${k ? (k.base_name || k.name) : "pengajian"}:`,
-        `• Jadwal semula : ${k ? `${tglIndo(k.date)}, ${k.start_time}–${k.end_time} WITA` : "-"}`,
-        "• Jadwal baru   : (tulis di sini)",
-        "• Alasan        : (tulis di sini)",
+        `Mohon perhatian, ada perubahan pada kegiatan ${name}:`,
+        `• Jadwal semula: ${[date, time && `${time} WITA`, place].filter(Boolean).join(", ")}`,
+        "• Jadwal baru: (tulis di sini)",
+        "• Alasan: (tulis di sini)",
         "",
         "Mohon dimaklumi. Jazakumullahu khoiro.",
       ].join("\n"),
-    }),
-  },
-];
+    };
+  }
 
-function Field({ label, children }) {
+  const details = [
+    `📌 Kegiatan: ${name}`,
+    date && `🗓️ Tanggal: ${date}`,
+    time && `⏰ Waktu: ${time} WITA`,
+    place && `📍 Tempat: ${place}`,
+    teacher && `👤 Pengajar: ${teacher}`,
+  ].filter(Boolean);
+  return {
+    title: `Undangan ${name}`,
+    body: [
+      "Assalamu'alaikum warahmatullahi wabarakatuh",
+      "",
+      "Bismillah, dengan ini kami mengundang peserta untuk menghadiri:",
+      ...details,
+      "",
+      "Mohon hadir tepat waktu. Jazakumullahu khoiro.",
+    ].join("\n"),
+  };
+}
+
+function SwitchRow({ title, description, checked, onChange, testid, disabled = false }) {
   return (
-    <div>
-      <label className="text-sm font-semibold text-[#14201A]">{label}</label>
-      <div className="mt-1.5">{children}</div>
+    <div className="flex min-w-0 items-center justify-between gap-4">
+      <div className="min-w-0">
+        <div className="text-sm font-semibold text-[#14201A]">{title}</div>
+        {description && <p className="mt-0.5 text-xs leading-snug text-[#5F6B63]">{description}</p>}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={title}
+        data-testid={testid}
+        onClick={() => onChange(!checked)}
+        disabled={disabled}
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-60 ${checked ? "bg-[#14633F]" : "bg-[#B8BDB9]"}`}
+      >
+        <span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none ${checked ? "translate-x-6" : ""}`} />
+      </button>
     </div>
   );
 }
 
-function FormModal({ initial, kegiatanOptions, pinnedCount, onClose, onDone }) {
-  const editing = !!initial;
-  const [f, setF] = useState({
-    title: initial?.title || "",
-    body: initial?.body || "",
-    kegiatan_id: initial?.kegiatan_id || "",
-    pengajar: initial?.pengajar || "",
-    important: initial?.important || false,
-    pinned: initial?.pinned || false,
-    pin_roles: initial?.pin_roles || ["peserta"],
-    popup: initial?.popup || false,
-    popup_mulai: initial?.popup_mulai || hariIni(),
+function FormField({ label, children }) {
+  return (
+    <label className="block min-w-0">
+      <span className="text-sm font-semibold text-[#14201A]">{label}</span>
+      <span className="mt-1.5 block">{children}</span>
+    </label>
+  );
+}
+
+const TYPES = [
+  ["undangan", "Undangan"],
+  ["pengingat", "Pengingat hari-H"],
+  ["perubahan", "Perubahan jadwal"],
+  ["lainnya", "Lainnya"],
+];
+
+export function FormModal({
+  initial,
+  kegiatanOptions = [],
+  pinnedCount = 0,
+  selectedKegiatanId = "",
+  fromActivity = false,
+  onClose,
+  onDone,
+}) {
+  const editing = Boolean(initial);
+  const initialActivityId = initial?.kegiatan_id || selectedKegiatanId || "";
+  const currentActivity = kegiatanOptions.find((item) => item.id === initialActivityId);
+  const initialMessage = !initial && currentActivity ? template(currentActivity, "undangan") : null;
+  const [form, setForm] = useState({
+    title: initial?.title || initialMessage?.title || "",
+    body: initial?.body_utama !== undefined ? initial.body_utama : initial?.body || initialMessage?.body || "",
+    kegiatan_id: initialActivityId,
+    pengajar: initial?.pengajar || currentActivity?.teacher || "",
+    important: Boolean(initial?.important),
+    pinned: Boolean(initial?.pinned),
+    pin_roles: initial?.pin_roles?.length ? initial.pin_roles : ["peserta"],
+    popup: initial?.popup ?? true,
+    popup_mulai: initial?.popup_mulai || todayYmd(),
     popup_selesai: initial?.popup_selesai || "",
     popup_tombol_teks: initial?.popup_tombol_teks || "",
     popup_tombol_tujuan: initial?.popup_tombol_tujuan || "",
     popup_untuk: initial?.popup_untuk?.length ? initial.popup_untuk : ["semua"],
+    catatan: initial?.catatan || "",
   });
+  const [kind, setKind] = useState("undangan");
+  const [manual, setManual] = useState(editing || !initialActivityId);
+  const [otherOpen, setOtherOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
-  const toggleRole = (r) => set("pin_roles", f.pin_roles.includes(r) ? f.pin_roles.filter((x) => x !== r) : [...f.pin_roles, r]);
-  const togglePopupAudience = (r) => {
-    if (r === "semua") {
-      set("popup_untuk", ["semua"]);
-      return;
-    }
-    const roles = f.popup_untuk.filter((x) => x !== "semua");
-    set("popup_untuk", roles.includes(r) ? roles.filter((x) => x !== r) : [...roles, r]);
-  };
-  const popupAudience = f.pinned ? f.pin_roles : f.popup_untuk;
+  const [messageVisible, setMessageVisible] = useState(true);
+  const closeRequestRef = useRef(null);
+  const savedRef = useRef(false);
+  const set = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
+  const activity = kegiatanOptions.find((item) => item.id === form.kegiatan_id);
+  const pinLimitReached = !editing && !form.pinned && pinnedCount >= MAX_PINNED;
+  const popupAudience = form.pinned ? form.pin_roles : form.popup_untuk;
 
-  const pinLimitReached = !editing && !initial?.pinned && pinnedCount >= MAX_PINNED;
+  const applyType = (nextKind, nextActivity = activity) => {
+    setKind(nextKind);
+    setManual(nextKind === "lainnya");
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    setMessageVisible(Boolean(reducedMotion));
+    const text = template(nextActivity, nextKind);
+    setForm((previous) => ({
+      ...previous,
+      title: text.title,
+      body: text.body,
+      pengajar: nextActivity?.teacher || "",
+    }));
+    if (!reducedMotion) window.setTimeout(() => setMessageVisible(true), 150);
+  };
+
+  const changeActivity = (id) => {
+    const next = kegiatanOptions.find((item) => item.id === id);
+    set("kegiatan_id", id);
+    if (id) applyType("undangan", next);
+    else setManual(true);
+  };
+
+  const togglePinRole = (role) => {
+    set("pin_roles", form.pin_roles.includes(role)
+      ? form.pin_roles.filter((item) => item !== role)
+      : [...form.pin_roles, role]);
+  };
+
+  const setAudience = (audience) => set("popup_untuk", [audience]);
 
   const submit = async () => {
-    if (!f.title.trim()) { toast.error("Judul wajib diisi"); return; }
-    if (f.popup) {
-      if (!f.popup_mulai) { toast.error("Tanggal mulai pop-up wajib diisi."); return; }
-      if (f.popup_selesai && f.popup_selesai < f.popup_mulai) {
+    if (!form.title.trim()) { toast.error("Judul wajib diisi."); return; }
+    if (!form.body.trim()) { toast.error("Isi pengumuman wajib diisi."); return; }
+    if (form.popup) {
+      if (!form.popup_mulai) { toast.error("Tanggal mulai pop-up wajib diisi."); return; }
+      if (form.popup_selesai && form.popup_selesai < form.popup_mulai) {
         toast.error("Tanggal selesai tidak boleh sebelum tanggal mulai.");
         return;
       }
-      if (!popupAudience.length) { toast.error("Pilih role yang akan menerima pop-up."); return; }
-      if (f.popup_tombol_teks.trim() && !f.popup_tombol_tujuan) {
+      if (!popupAudience.length) { toast.error("Pilih penerima pop-up."); return; }
+      if (!form.kegiatan_id && form.popup_tombol_teks.trim() && !form.popup_tombol_tujuan) {
         toast.error("Pilih halaman yang dibuka oleh tombol pop-up.");
         return;
       }
     }
+
     setSaving(true);
     const payload = {
-      title: f.title.trim(), body: f.body, kegiatan_id: f.kegiatan_id || null,
-      pengajar: f.pengajar || null, important: f.important, pinned: f.pinned,
-      pin_roles: f.pinned ? f.pin_roles : [],
-      popup: f.popup,
-      popup_mulai: f.popup ? f.popup_mulai : null,
-      popup_selesai: f.popup && f.popup_selesai ? f.popup_selesai : null,
-      popup_tombol_teks: f.popup ? f.popup_tombol_teks.trim() : "",
-      popup_tombol_tujuan: f.popup && f.popup_tombol_teks.trim() ? f.popup_tombol_tujuan : null,
-      popup_untuk: f.popup ? popupAudience : [],
+      title: form.title.trim(),
+      body: form.body.trim(),
+      kegiatan_id: form.kegiatan_id || null,
+      pengajar: activity
+        ? activity.teacher || ""
+        : form.kegiatan_id
+          ? initial?.pengajar || ""
+          : form.pengajar.trim(),
+      important: form.important,
+      pinned: form.pinned,
+      pin_roles: form.pinned ? form.pin_roles : [],
+      popup: form.popup,
+      popup_mulai: form.popup ? form.popup_mulai : null,
+      popup_selesai: form.popup && form.popup_selesai
+        ? form.popup_selesai
+        : (!initial?.popup ? initial?.popup_selesai || null : null),
+      popup_tombol_teks: form.popup && !form.kegiatan_id ? form.popup_tombol_teks.trim() : "",
+      popup_tombol_tujuan: form.popup && !form.kegiatan_id && form.popup_tombol_teks.trim()
+        ? form.popup_tombol_tujuan
+        : null,
+      popup_untuk: form.popup ? popupAudience : [],
+      catatan: form.catatan.trim(),
     };
     try {
       if (editing) await api.patch(`/staff/pengumuman/${initial.id}`, payload);
       else await api.post("/staff/pengumuman", payload);
-      toast.success(editing ? "Pengumuman diperbarui" : "Pengumuman dibuat");
-      onDone();
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
-    setSaving(false);
+      toast.success(editing ? "Pengumuman diperbarui." : "Pengumuman diterbitkan.");
+      savedRef.current = true;
+      closeRequestRef.current?.();
+    } catch (error) {
+      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const dateSubtitle = currentActivity
+    ? `${namaKegiatan(currentActivity)} · ${hariTanggal(currentActivity.date)}`
+    : initial?.kegiatan_name
+      ? `${initial.kegiatan_name} · ${hariTanggal(initial.kegiatan_date)}`
+      : "";
 
   return (
     <Modal
-      onClose={onClose}
-      title={editing ? "Edit pengumuman" : "Pengumuman baru"}
-      testid="modal-pengumuman-form"
-      maxWidth={640}
-      bodyClassName="p-5 space-y-4"
+      onClose={() => (savedRef.current ? onDone() : onClose())}
+      closeRequestRef={closeRequestRef}
+      title={editing ? "Ubah pengumuman" : "Umumkan kegiatan"}
+      subtitle={dateSubtitle}
+      testid={ANNOUNCEMENTS.form}
+      maxWidth={470}
       maxHeight="90vh"
+      centerOnMobile
+      closeDuration={150}
+      overlayClassName="announcement-modal-overlay"
+      bodyClassName="space-y-4 p-5"
       footer={(
-        <button data-testid="peng-submit" onClick={submit} disabled={saving} className="w-full h-12 rounded-xl bg-[#0B6B52] text-white font-semibold hover:bg-[#0E4E31] disabled:opacity-60 inline-flex items-center justify-center gap-2">
-          {saving && <Loader2 className="animate-spin" size={18} />} {editing ? "Simpan Perubahan" : "Terbitkan"}
-        </button>
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" data-testid={ANNOUNCEMENTS.cancel} onClick={() => closeRequestRef.current?.()} className="min-h-11 rounded-xl border-2 border-[#E7E3D8] font-semibold text-[#5F6B63] hover:bg-[#F0EEE6]">
+            Batal
+          </button>
+          <button
+            type="button"
+            data-testid={ANNOUNCEMENTS.submit}
+            onClick={submit}
+            disabled={saving}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#14633F] px-3 font-semibold text-white hover:bg-[#0E4E31] disabled:opacity-60"
+          >
+            {saving && <Loader2 className="animate-spin" size={17} />}
+            {editing ? "Simpan" : "Terbitkan"}
+          </button>
+        </div>
       )}
     >
-          <Field label="Kegiatan terkait (untuk mengisi template)">
-            <select data-testid="peng-kegiatan" value={f.kegiatan_id} onChange={(e) => set("kegiatan_id", e.target.value)} className="w-full h-11 px-3 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] bg-white">
-              <option value="">— Tidak terkait kegiatan —</option>
-              {kegiatanOptions.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {tglIndo(k.date)} · {k.base_name || k.name}{k.session_label ? ` (${k.session_label})` : ""}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          <div className="rounded-2xl border border-[#E7E3D8] bg-[#F6F4EE] p-3">
-            <div className="text-sm font-semibold text-[#0E4E31] inline-flex items-center gap-1.5"><LayoutTemplate size={15} /> Template siap pakai</div>
-            <p className="text-xs text-[#5F6B63] mt-0.5">Tap salah satu, judul &amp; isi langsung terisi rapi (masih bisa diedit).</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {TEMPLATES.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  data-testid={`peng-template-${t.key}`}
-                  onClick={() => {
-                    const keg = kegiatanOptions.find((k) => k.id === f.kegiatan_id) || null;
-                    const res = t.build(keg);
-                    setF((p) => ({ ...p, title: res.title, body: res.body, pengajar: keg?.teacher || p.pengajar }));
-                    toast.success(`Template "${t.label}" diterapkan`);
-                  }}
-                  className="h-9 px-3 rounded-lg border-2 border-[#14633F] bg-white text-[#0E4E31] text-xs font-semibold hover:bg-[#E3F3EA]"
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Field label="Judul">
-            <input data-testid="peng-title" value={f.title} onChange={(e) => set("title", e.target.value)} className="w-full h-11 px-3.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F]" />
-          </Field>
-          <Field label="Isi pengumuman">
-            <textarea data-testid="peng-body" value={f.body} onChange={(e) => set("body", e.target.value)} rows={9} className="w-full px-3.5 py-2.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F] resize-none leading-relaxed" />
-          </Field>
-          <Field label="Pengajar">
-            <input data-testid="peng-pengajar" value={f.pengajar} onChange={(e) => set("pengajar", e.target.value)} className="w-full h-11 px-3.5 rounded-xl border border-[#8A948D] text-sm outline-none focus:border-[#14633F]" />
-          </Field>
-
-          <label className="flex items-center gap-3 cursor-pointer">
-            <input data-testid="peng-important" type="checkbox" checked={f.important} onChange={(e) => set("important", e.target.checked)} className="h-4 w-4 accent-[#A32A2A]" />
-            <span className="text-sm text-[#14201A]">Tandai <b>Penting</b></span>
-          </label>
-
-          <div className="border border-[#E7E3D8] rounded-xl p-3 space-y-2.5">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input data-testid="peng-pinned" type="checkbox" checked={f.pinned} disabled={pinLimitReached} onChange={(e) => set("pinned", e.target.checked)} className="h-4 w-4 accent-[#14633F]" />
-              <span className="text-sm text-[#14201A]">Pin ke dashboard role</span>
-            </label>
-            {pinLimitReached && <p className="text-xs text-[#A32A2A]">Sudah ada {MAX_PINNED} pengumuman ter-pin (maksimal {MAX_PINNED}).</p>}
-            {f.pinned && (
-              <div className="flex gap-2 flex-wrap pl-7">
-                {["admin", "pengurus", "peserta"].map((r) => (
-                  <button
-                    key={r}
-                    data-testid={`peng-role-${r}`}
-                    type="button"
-                    onClick={() => toggleRole(r)}
-                    className={`px-3 h-8 rounded-lg text-xs font-semibold border ${f.pin_roles.includes(r) ? "bg-[#14633F] text-white border-[#14633F]" : "bg-white text-[#5F6B63] border-[#E7E3D8]"}`}
-                  >
-                    {ROLE_LABEL[r]}
-                  </button>
-                ))}
-              </div>
+      {!fromActivity && (
+        <FormField label="Kegiatan (opsional)">
+          <select
+            data-testid={ANNOUNCEMENTS.activity}
+            value={form.kegiatan_id}
+            onChange={(event) => changeActivity(event.target.value)}
+            className={inputClass}
+          >
+            <option value="">Tanpa kegiatan</option>
+            {initial?.kegiatan_id && !kegiatanOptions.some((item) => item.id === initial.kegiatan_id) && (
+              <option value={initial.kegiatan_id}>{initial.kegiatan_name || "Kegiatan tidak tersedia"}</option>
             )}
+            {kegiatanOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {tglIndo(item.date)} · {namaKegiatan(item)}{item.session_label ? ` (${item.session_label})` : ""}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      )}
+
+      {form.kegiatan_id && (
+        <section>
+          <div className="mb-2 text-sm font-semibold text-[#14201A]">Jenis pengumuman</div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Jenis pengumuman">
+            {TYPES.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                data-testid={`${ANNOUNCEMENTS.typePrefix}-${value}`}
+                aria-pressed={kind === value}
+                onClick={() => applyType(value)}
+                className={`min-h-10 rounded-xl border px-3 text-sm font-semibold transition-colors ${kind === value ? "border-[#14633F] bg-[#14633F] text-white" : "border-[#D9D4C5] bg-white text-[#36433B] hover:border-[#14633F]"}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <div className="border border-[#E7E3D8] rounded-xl p-3 space-y-3">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                data-testid="peng-popup"
-                type="checkbox"
-                checked={f.popup}
-                onChange={(e) => set("popup", e.target.checked)}
-                className="h-4 w-4 accent-[#14633F]"
+        </section>
+      )}
+
+      <section>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <span className="text-sm font-semibold text-[#14201A]">Pesan</span>
+          {form.kegiatan_id && !manual && (
+            <button type="button" data-testid={ANNOUNCEMENTS.editText} onClick={() => setManual(true)} className="min-h-8 shrink-0 text-sm font-semibold text-[#14633F] hover:underline">
+              Ubah teks
+            </button>
+          )}
+        </div>
+        {manual ? (
+          <div key="manual" className="announcement-message-edit space-y-3">
+            <FormField label="Judul">
+              <input data-testid={ANNOUNCEMENTS.title} value={form.title} onChange={(event) => set("title", event.target.value)} className={inputClass} />
+            </FormField>
+            <FormField label="Isi">
+              <textarea data-testid={ANNOUNCEMENTS.body} value={form.body} onChange={(event) => set("body", event.target.value)} rows={6} className="min-h-32 w-full resize-y rounded-xl border border-[#8A948D] px-3 py-2.5 text-base leading-relaxed text-[#14201A] outline-none focus:border-[#14633F]" />
+            </FormField>
+          </div>
+        ) : (
+          <div key={kind} className={`announcement-message-preview rounded-xl border border-dashed border-[#B8BDB9] bg-[#F8F8F5] p-3 ${messageVisible ? "" : "opacity-0"}`}>
+            <div className="break-words font-semibold text-[#14201A]">{form.title}</div>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#36433B]">{form.body}</p>
+          </div>
+        )}
+        {form.kegiatan_id && !manual && <p className="mt-1.5 text-xs text-[#5F6B63]">Terisi otomatis dari data kegiatan.</p>}
+      </section>
+
+      <SwitchRow
+        title="Tampilkan sebagai pop-up"
+        description="Muncul sekali untuk tiap penerima saat membuka aplikasi."
+        checked={form.popup}
+        onChange={(checked) => set("popup", checked)}
+        testid={ANNOUNCEMENTS.popupSwitch}
+      />
+
+      <section className="overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={otherOpen}
+          data-testid={ANNOUNCEMENTS.settingsToggle}
+          onClick={() => setOtherOpen((open) => !open)}
+          className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+        >
+          <span>
+            <span className="block text-sm font-semibold text-[#14633F]">Pengaturan lain</span>
+            <span className="mt-0.5 block text-xs text-[#737C76]">Penting, catatan, pin, penerima, waktu tampil</span>
+          </span>
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xl text-[#14633F] transition-transform duration-200 motion-reduce:transition-none ${otherOpen ? "rotate-180" : ""}`}>
+            {otherOpen ? "−" : "+"}
+          </span>
+        </button>
+        <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${otherOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+          <div className="min-h-0 overflow-hidden">
+            <div className="mt-2 space-y-4 rounded-xl border border-[#EEE8D8] bg-[#FCFAF3] p-3">
+              <SwitchRow
+                title="Tandai penting"
+                description="Label merah di daftar dan pop-up."
+                checked={form.important}
+                onChange={(checked) => set("important", checked)}
+                testid={ANNOUNCEMENTS.importantSwitch}
               />
-              <span className="text-sm text-[#14201A]">Tampilkan juga sebagai pop-up saat membuka aplikasi</span>
-            </label>
-            {f.popup && (
-              <div className="space-y-3 pl-7">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field label="Mulai tampil">
-                    <input
-                      data-testid="peng-popup-mulai"
-                      type="date"
-                      value={f.popup_mulai}
-                      onChange={(e) => set("popup_mulai", e.target.value)}
-                      className="h-10 w-full rounded-lg border border-[#8A948D] px-3 text-sm outline-none focus:border-[#14633F]"
-                    />
-                  </Field>
-                  <Field label="Selesai tampil (opsional)">
-                    <input
-                      data-testid="peng-popup-selesai"
-                      type="date"
-                      value={f.popup_selesai}
-                      onChange={(e) => set("popup_selesai", e.target.value)}
-                      className="h-10 w-full rounded-lg border border-[#8A948D] px-3 text-sm outline-none focus:border-[#14633F]"
-                    />
-                  </Field>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field label="Teks tombol (opsional)">
-                    <input
-                      data-testid="peng-popup-button-text"
-                      value={f.popup_tombol_teks}
-                      onChange={(e) => set("popup_tombol_teks", e.target.value)}
-                      placeholder="Misalnya, Lihat kegiatan"
-                      className="h-10 w-full rounded-lg border border-[#8A948D] px-3 text-sm outline-none focus:border-[#14633F]"
-                    />
-                  </Field>
-                  <Field label="Tombol membuka">
-                    <select
-                      data-testid="peng-popup-destination"
-                      value={f.popup_tombol_tujuan}
-                      onChange={(e) => set("popup_tombol_tujuan", e.target.value)}
-                      className="h-10 w-full rounded-lg border border-[#8A948D] bg-white px-3 text-sm outline-none focus:border-[#14633F]"
+              <FormField label="Catatan tambahan">
+                <textarea
+                  data-testid={ANNOUNCEMENTS.note}
+                  value={form.catatan}
+                  onChange={(event) => set("catatan", event.target.value)}
+                  rows={2}
+                  placeholder="Ditambahkan di akhir isi pesan"
+                  className="w-full resize-y rounded-xl border border-[#8A948D] bg-white px-3 py-2 text-base outline-none focus:border-[#14633F]"
+                />
+              </FormField>
+              <SwitchRow
+                title="Pin di dashboard"
+                description={pinLimitReached ? `Maksimal ${MAX_PINNED} pengumuman dapat dipin.` : ""}
+                checked={form.pinned}
+                onChange={(checked) => set("pinned", checked)}
+                testid={ANNOUNCEMENTS.pinSwitch}
+                disabled={pinLimitReached}
+              />
+              {form.pinned && (
+                <div className="flex flex-wrap gap-2">
+                  {["admin", "pengurus", "peserta"].map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      aria-pressed={form.pin_roles.includes(role)}
+                      data-testid={`${ANNOUNCEMENTS.rolePrefix}-${role}`}
+                      onClick={() => togglePinRole(role)}
+                      className={`min-h-9 rounded-lg border px-3 text-sm font-semibold ${form.pin_roles.includes(role) ? "border-[#14633F] bg-[#14633F] text-white" : "border-[#D9D4C5] bg-white text-[#5F6B63]"}`}
                     >
-                      <option value="">Pilih halaman</option>
-                      {POPUP_DESTINATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
-                  </Field>
+                      {ROLE_LABEL[role]}
+                    </button>
+                  ))}
                 </div>
-                <Field label="Tampil untuk">
-                  {f.pinned ? (
-                    <p className="text-xs leading-relaxed text-[#5F6B63]">
-                      Mengikuti role yang dipilih pada “Pin ke dashboard role”.
-                      {popupAudience.length === 0 && <span className="block text-[#A32A2A]">Pilih minimal satu role di atas.</span>}
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {["semua", "peserta", "pengurus"].map((r) => (
-                        <button
-                          key={r}
-                          data-testid={`peng-popup-role-${r}`}
-                          type="button"
-                          aria-pressed={popupAudience.includes(r)}
-                          onClick={() => togglePopupAudience(r)}
-                          className={`h-8 rounded-lg border px-3 text-xs font-semibold ${
-                            popupAudience.includes(r)
-                              ? "border-[#14633F] bg-[#14633F] text-white"
-                              : "border-[#E7E3D8] bg-white text-[#5F6B63]"
-                          }`}
-                        >
-                          {r === "semua" ? "Semua" : ROLE_LABEL[r]}
-                        </button>
-                      ))}
-                    </div>
+              )}
+              {!form.kegiatan_id && (
+                <FormField label="Pengajar">
+                  <input data-testid={ANNOUNCEMENTS.teacher} value={form.pengajar} onChange={(event) => set("pengajar", event.target.value)} className={inputClass} />
+                </FormField>
+              )}
+              {form.popup && (
+                <>
+                  {!form.kegiatan_id && (
+                    <>
+                      <FormField label="Teks tombol (opsional)">
+                        <input data-testid={ANNOUNCEMENTS.popupButtonText} value={form.popup_tombol_teks} onChange={(event) => set("popup_tombol_teks", event.target.value)} className={inputClass} />
+                      </FormField>
+                      <FormField label="Tombol membuka">
+                        <select data-testid={ANNOUNCEMENTS.popupDestination} value={form.popup_tombol_tujuan} onChange={(event) => set("popup_tombol_tujuan", event.target.value)} className={inputClass}>
+                          <option value="">Pilih halaman</option>
+                          {POPUP_DESTINATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                      </FormField>
+                    </>
                   )}
-                </Field>
-                <div className="hidden overflow-hidden rounded-xl border border-[#D1E8D9] bg-white sm:block" data-testid="peng-popup-preview">
-                  <div className="flex items-center gap-2 bg-[#0B6B52] px-3 py-2 text-xs font-semibold text-white">
-                    <Megaphone size={14} /> Pratinjau pop-up
-                  </div>
-                  <div className="p-3">
-                    <div className={`text-[10px] font-bold uppercase tracking-wide ${f.important ? "text-[#A32A2A]" : "text-[#0E4E31]"}`}>
-                      {f.important ? "Penting" : "Pengumuman"}
-                    </div>
-                    <div className="mt-1 truncate text-sm font-bold text-[#14201A]">{f.title || "Judul pengumuman"}</div>
-                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs leading-relaxed text-[#5F6B63]">
-                      {f.body || "Isi pengumuman akan tampil di sini."}
-                    </p>
-                    {f.popup_tombol_teks.trim() && (
-                      <span className="mt-2 inline-flex rounded-lg bg-[#14633F] px-2.5 py-1.5 text-[11px] font-semibold text-white">
-                        {f.popup_tombol_teks}
-                      </span>
+                  <div>
+                    <div className="mb-2 text-sm font-semibold text-[#14201A]">Penerima</div>
+                    {form.pinned ? (
+                      <p className="text-xs leading-relaxed text-[#5F6B63]">Mengikuti peran yang dipilih pada pengaturan pin.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {["semua", "peserta", "pengurus"].map((audience) => (
+                          <button
+                            key={audience}
+                            type="button"
+                            aria-pressed={form.popup_untuk.includes(audience)}
+                            data-testid={`${ANNOUNCEMENTS.popupAudiencePrefix}-${audience}`}
+                            onClick={() => setAudience(audience)}
+                            className={`min-h-9 rounded-lg border px-3 text-sm font-semibold ${form.popup_untuk.includes(audience) ? "border-[#14633F] bg-[#14633F] text-white" : "border-[#D9D4C5] bg-white text-[#5F6B63]"}`}
+                          >
+                            {audience === "semua" ? "Semua" : ROLE_LABEL[audience]}
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
-                </div>
-              </div>
-            )}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <FormField label="Mulai tampil">
+                      <input data-testid={ANNOUNCEMENTS.popupStart} type="date" value={form.popup_mulai} onChange={(event) => set("popup_mulai", event.target.value)} className={inputClass} />
+                    </FormField>
+                    <FormField label="Selesai tampil (opsional)">
+                      <input data-testid={ANNOUNCEMENTS.popupEnd} type="date" value={form.popup_selesai} onChange={(event) => set("popup_selesai", event.target.value)} className={inputClass} />
+                    </FormField>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
+        </div>
+      </section>
     </Modal>
   );
 }
 
+function penerimaLabel(item) {
+  const roles = item.pinned ? item.pin_roles : item.popup_untuk;
+  if (!roles?.length || roles.includes("semua")) return "Semua";
+  return roles.map((role) => ROLE_LABEL[role] || role).join(", ");
+}
+
+function popupStatus(item) {
+  if (item.arsip) return null;
+  const today = todayYmd();
+  if (!item.popup) return item.popup_selesai ? "selesai" : null;
+  if (item.popup_selesai && String(item.popup_selesai).slice(0, 10) < today) return "selesai";
+  if (item.popup_mulai && item.popup_mulai > today) return "terjadwal";
+  if (!item.popup_selesai && item.kegiatan_date) {
+    const now = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Makassar",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(new Date());
+    if (`${item.kegiatan_date} ${item.kegiatan_end_time || "23:59"}` < now) return "selesai";
+  }
+  return "aktif";
+}
+
 export default function PengumumanView() {
   const [items, setItems] = useState(null);
-  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [loadError, setLoadError] = useState(false);
   const [kegiatanOptions, setKegiatanOptions] = useState([]);
-  const [showForm, setShowForm] = useState(false);
-  const [editItem, setEditItem] = useState(null);
+  const [formState, setFormState] = useState(null);
+  const [filter, setFilter] = useState("semua");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [exitingIds, setExitingIds] = useState([]);
+  const [updatedIds, setUpdatedIds] = useState([]);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    setLoadError(false);
     try {
       const { data } = await api.get("/staff/pengumuman");
       setItems(data);
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
-  };
+    } catch (error) {
+      setItems([]);
+      setLoadError(true);
+      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+    }
+  }, []);
 
   useEffect(() => {
     load();
-    const month = new Date().toISOString().slice(0, 7);
-    api.get(`/admin/kegiatan?month=${month}`).then(({ data }) => setKegiatanOptions(data || [])).catch(() => {});
-  }, []);
+    api.get("/admin/kegiatan")
+      .then(({ data }) => setKegiatanOptions(data || []))
+      .catch((error) => toast.error(formatApiErrorDetail(error.response?.data?.detail)));
+  }, [load]);
 
-  const del = async (id) => {
-    setDeleteTarget(id);
+  const pinnedCount = (items || []).filter((item) => item.pinned).length;
+  const counts = useMemo(() => ({
+    semua: (items || []).filter((item) => !item.arsip).length,
+    popup: (items || []).filter((item) => !item.arsip && popupStatus(item) === "aktif").length,
+    penting: (items || []).filter((item) => !item.arsip && item.important).length,
+    arsip: (items || []).filter((item) => item.arsip).length,
+  }), [items]);
+  const visibleItems = useMemo(() => (items || []).filter((item) => {
+    if (filter === "arsip") return item.arsip;
+    if (item.arsip) return false;
+    if (filter === "popup") return popupStatus(item) === "aktif";
+    if (filter === "penting") return item.important;
+    return true;
+  }), [filter, items]);
+
+  const animateOut = async (id) => {
+    setExitingIds((current) => [...current, id]);
+    const delay = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 200;
+    await new Promise((resolve) => window.setTimeout(resolve, delay));
+    setExitingIds((current) => current.filter((entry) => entry !== id));
+  };
+
+  const updateItem = async (item, updates, animate = false) => {
+    try {
+      await api.patch(`/staff/pengumuman/${item.id}`, updates);
+      if (animate) await animateOut(item.id);
+      await load();
+      if (!animate) {
+        setUpdatedIds((current) => [...current.filter((id) => id !== item.id), item.id]);
+        const delay = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 200;
+        window.setTimeout(() => {
+          setUpdatedIds((current) => current.filter((id) => id !== item.id));
+        }, delay);
+      }
+      if (Object.prototype.hasOwnProperty.call(updates, "arsip")) {
+        toast.success(updates.arsip ? "Pengumuman diarsipkan." : "Pengumuman dikeluarkan dari arsip.");
+      } else if (updates.popup === false) {
+        toast.success("Pop-up dihentikan.");
+      }
+      return true;
+    } catch (error) {
+      toast.error(formatApiErrorDetail(error.response?.data?.detail));
+      return false;
+    }
   };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return false;
     try {
-      await api.delete(`/staff/pengumuman/${deleteTarget}`);
-      toast.success("Pengumuman dihapus");
+      await api.delete(`/staff/pengumuman/${deleteTarget.id}`);
+      await animateOut(deleteTarget.id);
       await load();
+      toast.success("Pengumuman dihapus.");
       return true;
-    } catch (e) {
-      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } catch (error) {
+      toast.error(formatApiErrorDetail(error.response?.data?.detail));
       return false;
     }
   };
 
-  const togglePin = async (p) => {
-    try {
-      await api.patch(`/staff/pengumuman/${p.id}`, { pinned: !p.pinned, pin_roles: p.pinned ? [] : (p.pin_roles?.length ? p.pin_roles : ["peserta"]) });
-      load();
-    } catch (e) { toast.error(formatApiErrorDetail(e.response?.data?.detail)); }
-  };
-
-  const pinnedCount = (items || []).filter((p) => p.pinned).length;
+  const tabs = [
+    ["semua", "Semua"],
+    ["popup", "Pop-up aktif"],
+    ["penting", "Penting"],
+    ["arsip", "Arsip"],
+  ];
 
   return (
-    <div>
-      <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-bold text-[#14201A]">Pengumuman</h1>
-          <p className="text-[#5F6B63] text-sm">Yang di-pin tampil paling atas & di dashboard role terpilih (maks {MAX_PINNED}).</p>
-        </div>
-        <button data-testid="button-add-pengumuman" onClick={() => setShowForm(true)} className="hidden items-center gap-2 h-11 px-4 rounded-xl bg-[#14633F] text-white font-semibold text-sm hover:bg-[#0E4E31] lg:inline-flex"><Plus size={18} /> Pengumuman</button>
+    <div className="min-w-0">
+      <div className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <h1 className="font-heading text-2xl font-bold text-[#14201A]">Pengumuman</h1>
+        <button
+          type="button"
+          data-testid={ANNOUNCEMENTS.addButton}
+          onClick={() => setFormState({ initial: null, selectedKegiatanId: "", fromActivity: false })}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white hover:bg-[#0E4E31]"
+        >
+          <Plus size={18} /> Pengumuman baru
+        </button>
       </div>
 
-      <BarAksiMelayang
-        testid="pengumuman-bar"
-        tambah={{ onClick: () => setShowForm(true), label: "Tambah pengumuman" }}
-      />
+      <div className="mb-4 flex max-w-full flex-wrap gap-2" role="group" aria-label="Saring pengumuman">
+        {tabs.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            data-testid={`${ANNOUNCEMENTS.filterPrefix}-${value}`}
+            aria-pressed={filter === value}
+            onClick={() => setFilter(value)}
+            className={`min-h-10 rounded-full border px-3 text-sm font-semibold ${filter === value ? "border-[#14633F] bg-[#14633F] text-white" : "border-[#D9D4C5] bg-white text-[#36433B]"}`}
+          >
+            {label} <span className="ml-1 text-xs opacity-80">{counts[value]}</span>
+          </button>
+        ))}
+      </div>
 
       {items === null ? (
-        <div className="p-16 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>
-      ) : items.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E7E3D8] p-10 text-center text-[#5F6B63]"><Megaphone className="mx-auto mb-2 text-[#5F6B63]" size={32} />Belum ada pengumuman.</div>
+        <div className="flex justify-center p-16"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>
+      ) : loadError ? (
+        <div className="rounded-2xl border border-[#E7E3D8] bg-white p-8 text-center">
+          <p className="text-sm text-[#5F6B63]">Daftar pengumuman gagal dimuat.</p>
+          <button type="button" data-testid={ANNOUNCEMENTS.reload} onClick={load} className="mt-3 min-h-11 rounded-xl bg-[#14633F] px-4 font-semibold text-white">Coba lagi</button>
+        </div>
+      ) : visibleItems.length === 0 ? (
+        <div className="rounded-2xl border border-[#E7E3D8] bg-white p-10 text-center text-[#5F6B63]">
+          <Megaphone className="mx-auto mb-2 text-[#5F6B63]" size={32} />
+          {filter === "arsip" ? "Belum ada pengumuman yang diarsipkan." : "Belum ada pengumuman."}
+        </div>
       ) : (
-        <div className="grid gap-3">
-          {items.map((p) => (
-            <div key={p.id} className={`bg-white rounded-2xl border p-4 ${p.pinned ? "border-[#14633F]" : "border-[#E7E3D8]"}`} data-testid={`pengumuman-card-${p.id}`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {p.pinned && <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[#E3F3EA] text-[#0E4E31]"><Pin size={11} /> Ter-pin</span>}
-                    {p.important && <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FBE5E3] text-[#A32A2A]"><AlertCircle size={11} /> Penting</span>}
-                    {p.pinned && p.pin_roles?.map((r) => <span key={r} className="text-xs px-2 py-0.5 rounded-full bg-[#F0EEE6] text-[#5F6B63]">{ROLE_LABEL[r]}</span>)}
+        <div className="grid min-w-0 gap-3">
+          {visibleItems.map((item) => {
+            const status = popupStatus(item);
+            return (
+              <article
+                key={item.id}
+                data-testid={`${ANNOUNCEMENTS.cardPrefix}-${item.id}`}
+                className={`announcement-card min-w-0 rounded-[14px] border border-[#E7E3D8] bg-white p-4 ${exitingIds.includes(item.id) ? "announcement-card-exit" : updatedIds.includes(item.id) ? "announcement-card-update" : ""}`}
+              >
+                <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                      {status === "aktif" && <span className="rounded-full bg-[#E3F3EA] px-2 py-0.5 text-[11px] font-semibold text-[#0E4E31]">Pop-up aktif</span>}
+                      {(status === "selesai" || status === "terjadwal") && <span className="rounded-full bg-[#F0EEE6] px-2 py-0.5 text-[11px] font-semibold text-[#5F6B63]">{status === "selesai" ? "Pop-up selesai" : "Pop-up terjadwal"}</span>}
+                      {item.important && <span className="inline-flex items-center gap-1 rounded-full bg-[#FBE5E3] px-2 py-0.5 text-[11px] font-semibold text-[#A32A2A]"><AlertCircle size={12} /> Penting</span>}
+                      {item.pinned && <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF1D6] px-2 py-0.5 text-[11px] font-semibold text-[#6B4500]"><Pin size={11} /> Dipin di dashboard</span>}
+                    </div>
+                    <h2 className="break-words font-heading font-bold text-[#14201A]">{item.title}</h2>
+                    <p className="mt-1 text-xs text-[#5F6B63]">
+                      Diterbitkan {tglIndo(String(item.created_at || "").slice(0, 10)) || "—"} · untuk {penerimaLabel(item)}
+                    </p>
+                    {item.body && <p className="mt-2 line-clamp-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#5F6B63]">{item.body}</p>}
+                    {item.kegiatan_name && (
+                      <span className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full bg-[#F3FAF5] px-2.5 py-1 text-xs font-semibold text-[#0E4E31]">
+                        <CalendarDays size={13} className="shrink-0" />
+                        <span className="truncate">{item.kegiatan_name}{item.kegiatan_date ? ` · ${hariTanggal(item.kegiatan_date)}` : ""}</span>
+                      </span>
+                    )}
                   </div>
-                  <h3 className="font-heading font-bold text-[#14201A] mt-1.5">{p.title}</h3>
-                  {p.body && <p className="text-sm text-[#5F6B63] mt-1 whitespace-pre-wrap">{p.body}</p>}
-                  <div className="text-xs text-[#5F6B63] mt-2 flex flex-wrap gap-x-3">
-                    {p.kegiatan_name && <span>Kegiatan: {p.kegiatan_name}</span>}
-                    {p.pengajar && <span>Pengajar: {p.pengajar}</span>}
-                    <span>oleh {p.created_by}</span>
-                  </div>
+                  <details className="group relative shrink-0 self-end sm:self-start">
+                    <summary
+                      aria-label={`Menu pengumuman ${item.title}`}
+                      data-testid={`${ANNOUNCEMENTS.menuPrefix}-${item.id}`}
+                      className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6] [&::-webkit-details-marker]:hidden"
+                    >
+                      <MoreHorizontal size={20} />
+                    </summary>
+                    <div className="absolute right-0 z-20 mt-1 min-w-48 rounded-xl border border-[#E7E3D8] bg-white p-1 shadow-xl">
+                      <button type="button" data-testid={`${ANNOUNCEMENTS.menuEditPrefix}-${item.id}`} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setFormState({ initial: item, selectedKegiatanId: "", fromActivity: false }); }} className="block min-h-10 w-full rounded-lg px-3 text-left text-sm text-[#14201A] hover:bg-[#F6F4EE]">Ubah</button>
+                      {status === "aktif" && (
+                        <button type="button" data-testid={`${ANNOUNCEMENTS.menuStopPrefix}-${item.id}`} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); updateItem(item, { popup: false, popup_selesai: todayYmd() }, filter === "popup"); }} className="block min-h-10 w-full rounded-lg px-3 text-left text-sm text-[#14201A] hover:bg-[#F6F4EE]">Hentikan pop-up</button>
+                      )}
+                      <button type="button" data-testid={`${ANNOUNCEMENTS.menuArchivePrefix}-${item.id}`} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); updateItem(item, { arsip: !item.arsip }, true); }} className="block min-h-10 w-full rounded-lg px-3 text-left text-sm text-[#14201A] hover:bg-[#F6F4EE]">
+                        {item.arsip ? "Keluarkan dari arsip" : "Arsipkan"}
+                      </button>
+                      <button type="button" data-testid={`${ANNOUNCEMENTS.menuDeletePrefix}-${item.id}`} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setDeleteTarget(item); }} className="block min-h-10 w-full rounded-lg px-3 text-left text-sm font-semibold text-[#A32A2A] hover:bg-[#FBE5E3]">Hapus</button>
+                    </div>
+                  </details>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button data-testid={`peng-pin-${p.id}`} onClick={() => togglePin(p)} title={p.pinned ? "Lepas pin" : "Pin"} className="h-9 w-9 flex items-center justify-center rounded-lg text-[#0E4E31] hover:bg-[#E3F3EA]">{p.pinned ? <PinOff size={16} /> : <Pin size={16} />}</button>
-                  <button data-testid={`peng-edit-${p.id}`} onClick={() => setEditItem(p)} className="h-9 w-9 flex items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6]"><Pencil size={16} /></button>
-                  <button data-testid={`peng-delete-${p.id}`} onClick={() => del(p.id)} className="h-9 w-9 flex items-center justify-center rounded-lg text-[#A32A2A] hover:bg-[#FBE5E3]"><Trash2 size={16} /></button>
-                </div>
-              </div>
-            </div>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
 
-      {showForm && <FormModal kegiatanOptions={kegiatanOptions} pinnedCount={pinnedCount} onClose={() => setShowForm(false)} onDone={() => { setShowForm(false); load(); }} />}
-      {editItem && <FormModal initial={editItem} kegiatanOptions={kegiatanOptions} pinnedCount={pinnedCount} onClose={() => setEditItem(null)} onDone={() => { setEditItem(null); load(); }} />}
+      {formState && (
+        <FormModal
+          initial={formState.initial}
+          kegiatanOptions={kegiatanOptions}
+          pinnedCount={pinnedCount}
+          selectedKegiatanId={formState.selectedKegiatanId}
+          fromActivity={formState.fromActivity}
+          onClose={() => setFormState(null)}
+          onDone={() => { setFormState(null); load(); }}
+        />
+      )}
       {deleteTarget && (
         <ConfirmDialog
           title="Hapus pengumuman?"
-          description="Hapus pengumuman ini?"
+          description="Pengumuman ini akan dihapus dan tidak dapat dipulihkan."
           confirmLabel="Hapus pengumuman"
           danger
           testid={CONFIRM_DIALOG.announcementDelete}

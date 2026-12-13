@@ -290,9 +290,9 @@ Delegasi **otomatis dicabut** saat kegiatan ditutup (manual maupun otomatis).
 | DELETE | `/api/staff/musyawarah/{musy_id}` | `require_staff` | Hapus |
 | GET | `/api/staff/musyawarah/{musy_id}/pdf` | `require_staff` | PDF satu catatan |
 | GET | `/api/staff/musyawarah-export-pdf` | `require_staff` | PDF gabungan per periode |
-| GET | `/api/staff/pengumuman` | `require_staff` | Daftar |
-| POST | `/api/staff/pengumuman` | `require_staff` | `{title, body, kegiatan_id?, pengajar?, important, pinned, pin_roles[]}` |
-| PATCH | `/api/staff/pengumuman/{peng_id}` | `require_staff` | Ubah |
+| GET | `/api/staff/pengumuman` | `require_staff` | Daftar; info kegiatan diambil dari data kegiatan terbaru |
+| POST | `/api/staff/pengumuman` | `require_staff` | `{title, body, kegiatan_id?, pengajar?, catatan?, important, pinned, pin_roles[], popup?, popup_mulai?, popup_selesai?, popup_untuk[], popup_tombol_teks?, popup_tombol_tujuan?, arsip?}` |
+| PATCH | `/api/staff/pengumuman/{peng_id}` | `require_staff` | Ubah isi, relasi kegiatan, pin, pop-up, atau arsip |
 | DELETE | `/api/staff/pengumuman/{peng_id}` | `require_staff` | Hapus |
 
 ---
@@ -306,6 +306,8 @@ Delegasi **otomatis dicabut** saat kegiatan ditutup (manual maupun otomatis).
 | GET | `/api/me/kegiatan/{kegiatan_id}` | login | Detail (tanpa rekap orang lain) |
 | GET | `/api/me/attendance-history` | login | 6 bulan hadir/izin/alpha (grafik batang) |
 | GET | `/api/me/announcements` | login | Pengumuman untuk peran saya |
+| GET | `/api/me/announcement-popups?role=` | login | Antrean pop-up yang belum dilihat; kegiatan disertakan dari data terkini |
+| POST | `/api/me/announcement-popups/{peng_id}/seen` | login | Tandai pop-up sudah dilihat oleh pengguna ini |
 | GET | `/api/me/qr` | login | QR pribadi berputar (`EKP:<token>`, HMAC, jendela 60 detik) |
 | GET | `/api/me/profile` | login | Data profil |
 | PATCH | `/api/me/profile` | login | `ProfileUpdate` |
