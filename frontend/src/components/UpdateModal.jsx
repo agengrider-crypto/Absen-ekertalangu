@@ -3,6 +3,7 @@
 // Status "sudah dibuka" disimpan per akun di localStorage (kunci memuat id pengguna).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { X, MessageCircle, ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
+import { ADMIN_WA_NUMBER } from "@/constants/contact";
 import {
   CHANGELOG, formatChangelogDateShort, jenisEntri,
 } from "@/lib/appInfo";
@@ -12,7 +13,6 @@ const STORAGE_PREFIX = "ekertalangu.updateSeen";
 const MAKS_ENTRI = 10;
 
 /** Nomor WhatsApp admin (format 62, tanpa +, spasi, atau 0 di depan). */
-export const ADMIN_WA_NUMBER = "6281937718541";
 const WA_TEXT = "Halo admin E-Kertalangu, saya ingin menyampaikan masukan tentang pembaruan: ";
 
 export function adminWaLink() {

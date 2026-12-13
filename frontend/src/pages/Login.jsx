@@ -2,11 +2,12 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, LogIn, Loader2, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
-import { api, formatApiErrorDetail } from "@/lib/api";
+import { api, formatApiErrorDetail, isOfflineError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { K1Mark, K1Wordmark } from "@/components/Logo";
 import Modal from "@/components/Modal";
-import { ADMIN_WA_NUMBER } from "@/components/UpdateModal";
+import { ADMIN_WA_NUMBER } from "@/constants/contact";
+import SlowConnection from "@/components/SlowConnection";
 
 const WA_LOGIN_TEXT = "Halo admin E-Kertalangu, saya tidak bisa masuk. Nomor HP saya: ";
 
@@ -63,6 +64,7 @@ export default function Login() {  const navigate = useNavigate();
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [connectionError, setConnectionError] = useState(false);
   const [gagalBerturut, setGagalBerturut] = useState(0);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
@@ -73,8 +75,9 @@ export default function Login() {  const navigate = useNavigate();
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "";
 
   const submit = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
     setError("");
+    setConnectionError(false);
     setLoading(true);
     try {
       const { data } = await api.post("/auth/login", { identifier, password });
@@ -88,7 +91,9 @@ export default function Login() {  const navigate = useNavigate();
       }
       navigate(next || autoRoleTarget(data.roles), { replace: true });
     } catch (err) {
-      setError(formatApiErrorDetail(err.response?.data?.detail) || err.message);
+      const isConnectionIssue = isOfflineError(err) || err.response?.status >= 500;
+      setConnectionError(isConnectionIssue);
+      setError(isConnectionIssue ? "" : formatApiErrorDetail(err.response?.data?.detail) || err.message);
       setGagalBerturut((n) => n + 1);
     } finally {
       setLoading(false);
@@ -135,6 +140,12 @@ export default function Login() {  const navigate = useNavigate();
 
         <div className="bg-white rounded-[20px] p-6 sm:p-7 border border-[#E7E3D8]">
           <h1 className="font-heading text-[26px] font-bold leading-tight text-[#14201A]">Masuk akun</h1>
+
+          {connectionError && (
+            <div className="mt-4">
+              <SlowConnection onRetry={() => submit()} />
+            </div>
+          )}
 
           <form onSubmit={submit} className="mt-5 space-y-4">
             <div>

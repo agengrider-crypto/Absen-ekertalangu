@@ -3,6 +3,7 @@
   "installCommand": "cd frontend && yarn install --network-timeout 600000",
   "buildCommand": "cd frontend && CI=false yarn build",
   "outputDirectory": "frontend/build",
+  "regions": ["sin1"],
   "functions": {
     "api/index.py": {
       "maxDuration": 30,

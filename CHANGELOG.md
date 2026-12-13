@@ -4,6 +4,20 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 14 Desember 2026 (Kinerja)
+
+- **Muat awal lebih ringan**: font tidak lagi dimuat lewat `@import` CSS (menghambat render);
+  data changelog tidak lagi ikut di bundle utama sehingga `main.js` turun dari 426 KB ke 382 KB.
+- **Langsung tampil**: sesi terakhir di perangkat dipakai lebih dulu, verifikasi akun berjalan
+  di belakang. Beranda menampilkan data cache lalu memperbarui diam-diam.
+- **Koneksi lambat**: pesan "Koneksi lambat, coba lagi" dengan tombol coba lagi di login,
+  Beranda, dan gerbang sesi — tanpa layar putih.
+- **Scroll**: daftar absen kegiatan dan pengumuman dirender bertahap (50/30 item + "Muat lagi"),
+  tinggi layar memakai `dvh` di HP.
+- **Server**: data demo tidak lagi di-seed saat cold start, `qrcode` diimpor hanya saat dipakai,
+  region fungsi Vercel dipatok `sin1` (Singapura), dan indeks MongoDB untuk absensi, login,
+  daftar peserta, kegiatan, serta pengumuman ditambahkan.
+
 ## Pembaruan 13 Desember 2026 (Pengumuman)
 
 - Tombol **Umumkan** dari Daftar Kegiatan membuka form ringkas dengan pesan otomatis.

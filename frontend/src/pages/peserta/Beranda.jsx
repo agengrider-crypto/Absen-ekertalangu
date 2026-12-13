@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { Loader2, Pin, AlertCircle, QrCode, ScanLine, ChevronRight, UserCog, Star } from "lucide-react";
 import Modal from "@/components/Modal";
 import ReportHeader from "@/components/ReportHeader";
@@ -6,6 +6,8 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from "recharts";
 import { api } from "@/lib/api";
+import { readCache, writeCache } from "@/lib/sessionCache";
+import SlowConnection from "@/components/SlowConnection";
 import { tanggalPanjang } from "@/pages/admin/kegiatanUtils";
 import KesanPesan from "./KesanPesan";
 import AnakSaya from "./AnakSaya";
@@ -31,18 +33,38 @@ function Ring({ value }) {
 }
 
 export default function Beranda({ user, onGoto }) {
-  const [data, setData] = useState(null);
-  const [history, setHistory] = useState(null);
-  const [kelas, setKelas] = useState([]);
-  const [kesan, setKesan] = useState([]);
+  // Data terakhir di perangkat tampil lebih dulu, lalu diperbarui diam-diam.
+  const [data, setData] = useState(() => readCache("ekertalangu.beranda.dashboard"));
+  const [history, setHistory] = useState(() => readCache("ekertalangu.beranda.history"));
+  const [kelas, setKelas] = useState(() => readCache("ekertalangu.beranda.kelas") || []);
+  const [kesan, setKesan] = useState(() => readCache("ekertalangu.beranda.kesan") || []);
   const [bukaPeng, setBukaPeng] = useState(null);
 
-  useEffect(() => {
-    api.get("/me/dashboard").then(({ data }) => setData(data)).catch(() => setData(false));
-    api.get("/me/attendance-history?months=6").then(({ data }) => setHistory(data)).catch(() => {});
-    api.get("/me/pengumuman-kelas").then(({ data }) => setKelas((data.items || []).slice(0, 2))).catch(() => setKelas([]));
-    api.get("/me/kesan-pesan").then(({ data }) => setKesan(data.items || [])).catch(() => setKesan([]));
+  const load = useCallback(() => {
+    // Empat permintaan berjalan bersamaan (bukan berurutan).
+    api.get("/me/dashboard")
+      .then(({ data }) => { setData(data); writeCache("ekertalangu.beranda.dashboard", data); })
+      .catch(() => setData((prev) => (prev === null ? false : prev)));
+    api.get("/me/attendance-history?months=6")
+      .then(({ data }) => { setHistory(data); writeCache("ekertalangu.beranda.history", data); })
+      .catch(() => {});
+    api.get("/me/pengumuman-kelas")
+      .then(({ data }) => {
+        const items = (data.items || []).slice(0, 2);
+        setKelas(items);
+        writeCache("ekertalangu.beranda.kelas", items);
+      })
+      .catch(() => {});
+    api.get("/me/kesan-pesan")
+      .then(({ data }) => {
+        const items = data.items || [];
+        setKesan(items);
+        writeCache("ekertalangu.beranda.kesan", items);
+      })
+      .catch(() => {});
   }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const greeting = (() => {
     const h = new Date().getHours();
@@ -52,7 +74,21 @@ export default function Beranda({ user, onGoto }) {
     return "Selamat malam";
   })();
 
-  if (data === null) return <div className="p-16 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>;
+  if (data === false) {
+    return (
+      <div className="p-6">
+        <SlowConnection onRetry={load} />
+      </div>
+    );
+  }
+
+  if (data === null) {
+    return (
+      <div className="flex justify-center p-16" role="status">
+        <Loader2 className="animate-spin text-[#0E4E31]" size={30} />
+      </div>
+    );
+  }
 
   const completion = profileCompletion(user);
   const next = (data?.upcoming || [])[0];

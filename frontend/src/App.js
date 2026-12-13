@@ -1,11 +1,12 @@
 import "@/App.css";
-import { lazy, Suspense } from "react";
+import { Component, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import Login from "@/pages/Login";
 import SplashScreen from "@/components/SplashScreen";
 import InstallPrompt from "@/components/InstallPrompt";
+import SlowConnection from "@/components/SlowConnection";
 import { useMaintenance } from "@/lib/maintenance";
 
 // Rute dimuat per halaman (code splitting) agar muat awal ringan.
@@ -46,12 +47,41 @@ function RouteLoading() {
   );
 }
 
-function CheckingSession() {
+function CheckingSession({ connectionError = false, onRetry }) {
+  if (connectionError) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F6F4EE] px-4">
+        <SlowConnection onRetry={onRetry} />
+      </main>
+    );
+  }
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#F6F4EE] px-4" role="status">
       <span className="text-base text-[#5F6B63]">Memeriksa sesi akun…</span>
     </main>
   );
+}
+
+class RouteErrorBoundary extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error) {
+    // eslint-disable-next-line no-console
+    console.error("Route failed to load:", error);
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F6F4EE] px-4">
+        <SlowConnection onRetry={() => window.location.reload()} />
+      </main>
+    );
+  }
 }
 
 /**
@@ -114,9 +144,9 @@ function MaintenanceGate({ children }) {
  * Selama data wajib profil belum lengkap, pengguna diarahkan ke /lengkapi-akun.
  */
 function Protected({ children }) {
-  const { user } = useAuth();
+  const { user, connectionError, refresh } = useAuth();
   const location = useLocation();
-  if (user === null) return <CheckingSession />;
+  if (user === null) return <CheckingSession connectionError={connectionError} onRetry={refresh} />;
   if (user === false) {
     const next = `${location.pathname}${location.search}`;
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
@@ -127,25 +157,25 @@ function Protected({ children }) {
 }
 
 function ProfileGate() {
-  const { user } = useAuth();
-  if (user === null) return <CheckingSession />;
+  const { user, connectionError, refresh } = useAuth();
+  if (user === null) return <CheckingSession connectionError={connectionError} onRetry={refresh} />;
   if (user === false) return <Navigate to="/login" replace />;
   if (user.profile_complete !== false && !user.must_change_password) return <Navigate to="/roles" replace />;
   return <CompleteProfile />;
 }
 
 function GantiSandiGate() {
-  const { user } = useAuth();
-  if (user === null) return <CheckingSession />;
+  const { user, connectionError, refresh } = useAuth();
+  if (user === null) return <CheckingSession connectionError={connectionError} onRetry={refresh} />;
   if (user === false) return <Navigate to="/login" replace />;
   if (!user.must_change_password) return <Navigate to="/roles" replace />;
   return <GantiSandi />;
 }
 
 function PublicOnly({ children }) {
-  const { user } = useAuth();
+  const { user, connectionError, refresh } = useAuth();
   const [params] = useSearchParams();
-  if (user === null) return <CheckingSession />;
+  if (user === null) return <CheckingSession connectionError={connectionError} onRetry={refresh} />;
   if (user) {
     if (user.profile_complete === false) return <Navigate to="/lengkapi-akun" replace />;
     if (user.must_change_password) return <Navigate to="/ganti-sandi" replace />;
@@ -159,8 +189,9 @@ function PublicOnly({ children }) {
 
 function AppRoutes() {
   return (
-    <Suspense fallback={<RouteLoading />}>
-      <Routes>
+    <RouteErrorBoundary>
+      <Suspense fallback={<RouteLoading />}>
+        <Routes>
         <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
         <Route path="/register" element={<Register />} />
         <Route path="/activate" element={<Activate />} />
@@ -201,8 +232,9 @@ function AppRoutes() {
         <Route path="/pemeliharaan" element={<Maintenance />} />
         <Route path="/maintenance" element={<Maintenance />} />
         <Route path="*" element={<Navigate to="/roles" replace />} />
-      </Routes>
-    </Suspense>
+        </Routes>
+      </Suspense>
+    </RouteErrorBoundary>
   );
 }
 

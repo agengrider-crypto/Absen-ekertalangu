@@ -452,6 +452,9 @@ function BarcodePublikPanel({ kegiatanId }) {
 }
 
 /* ------------------------- Absen manual (dengan mode offline) ------------------------- */
+// Jumlah baris yang dirender sekaligus; sisanya lewat tombol "Muat lagi".
+const DAFTAR_AWAL = 50;
+
 const REASON_OPTIONS = [
   "Sibuk",
   "Ada tamu",
@@ -609,6 +612,12 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
     return base;
   }, [rows, q, statusMap, filterStatus, cariLuar]);
 
+  // Daftar panjang dirender bertahap supaya scroll tetap lancar di HP.
+  const [visibleCount, setVisibleCount] = useState(DAFTAR_AWAL);
+  useEffect(() => { setVisibleCount(DAFTAR_AWAL); }, [q, cariLuar, filterStatus]);
+  const listTampil = useMemo(() => list.slice(0, visibleCount), [list, visibleCount]);
+  const sisaList = list.length - listTampil.length;
+
   const belumDiabsen = list.filter((r) => !r.attended_other && !r.status).length;
 
   // Info spanduk "Dari pendaftaran" (judul + jumlah pendaftar Ikut).
@@ -665,7 +674,7 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
         <div className="divide-y divide-[#E7E3D8]">
           {list.length === 0 ? (
             <div className="p-8 text-center text-sm text-[#5F6B63]">Tidak ada peserta pada kegiatan ini.</div>
-          ) : list.map((r) => (
+          ) : listTampil.map((r) => (
             <div key={r.user_id} data-testid={`detail-absen-row-${r.user_id}`} className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-[#14201A] text-sm truncate">{r.name}</div>
@@ -755,6 +764,18 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
               </div>
             </div>
           ))}
+          {sisaList > 0 && (
+            <div className="p-3">
+              <button
+                type="button"
+                data-testid="detail-absen-muat-lagi"
+                onClick={() => setVisibleCount((n) => n + DAFTAR_AWAL)}
+                className="w-full h-11 rounded-xl border-2 border-[#E7E3D8] text-[#0E4E31] font-semibold hover:border-[#14633F] hover:bg-[#E3F3EA]"
+              >
+                Muat lagi ({sisaList} peserta)
+              </button>
+            </div>
+          )}
         </div>
       </div>
       <button

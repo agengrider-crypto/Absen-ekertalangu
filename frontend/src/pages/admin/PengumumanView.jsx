@@ -573,6 +573,12 @@ export default function PengumumanView() {
     return true;
   }), [filter, items]);
 
+  // Daftar panjang dirender bertahap agar scroll tetap lancar.
+  const [visibleCount, setVisibleCount] = useState(30);
+  useEffect(() => { setVisibleCount(30); }, [filter]);
+  const itemsTampil = useMemo(() => visibleItems.slice(0, visibleCount), [visibleItems, visibleCount]);
+  const sisaItems = visibleItems.length - itemsTampil.length;
+
   const animateOut = async (id) => {
     setExitingIds((current) => [...current, id]);
     const delay = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 200;
@@ -668,7 +674,7 @@ export default function PengumumanView() {
         </div>
       ) : (
         <div className="grid min-w-0 gap-3">
-          {visibleItems.map((item) => {
+          {itemsTampil.map((item) => {
             const status = popupStatus(item);
             return (
               <article
@@ -719,6 +725,16 @@ export default function PengumumanView() {
               </article>
             );
           })}
+          {sisaItems > 0 && (
+            <button
+              type="button"
+              data-testid="pengumuman-muat-lagi"
+              onClick={() => setVisibleCount((n) => n + 30)}
+              className="min-h-11 rounded-xl border-2 border-[#E7E3D8] bg-white font-semibold text-[#0E4E31] hover:border-[#14633F] hover:bg-[#E3F3EA]"
+            >
+              Muat lagi ({sisaItems} pengumuman)
+            </button>
+          )}
         </div>
       )}
 

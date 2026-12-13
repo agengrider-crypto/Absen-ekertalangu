@@ -22,8 +22,6 @@ from typing import List, Optional, Annotated
 
 import bcrypt
 import jwt
-import qrcode
-import requests
 from bson import ObjectId
 from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends, UploadFile, File
 from starlette.middleware.cors import CORSMiddleware
@@ -477,6 +475,8 @@ async def get_current_user(request: Request) -> dict:
         if payload.get("type") != "access":
             raise HTTPException(status_code=401, detail="Tipe token tidak valid")
         use_demo_db(bool(payload.get("demo")))
+        if is_demo_ctx():
+            await ensure_demo_init()
         user = await db.users.find_one({"_id": ObjectId(payload["sub"])})
         if not user:
             raise HTTPException(status_code=401, detail="Pengguna tidak ditemukan")
@@ -572,6 +572,10 @@ async def log_activity(actor: Optional[dict], action: str, detail: str = "", tar
 # QR helpers (server-side generated & cached)
 # ---------------------------------------------------------------------------
 def make_qr_data_url(data: str) -> str:
+    # Import lokal: qrcode hanya dipakai endpoint QR, jadi cold start untuk
+    # endpoint lain (login, absen, daftar) tidak membayar biaya import-nya.
+    import qrcode
+
     qr = qrcode.QRCode(version=1, box_size=10, border=2,
                        error_correction=qrcode.constants.ERROR_CORRECT_M)
     qr.add_data(data)
@@ -1036,6 +1040,9 @@ async def login(body: LoginInput, request: Request, response: Response):
         if not user and not kembar:
             use_demo_db(False)
     demo = is_demo_ctx()
+    if demo:
+        # Data demo disiapkan hanya saat benar-benar dipakai (bukan tiap cold start).
+        await ensure_demo_init()
     lock_key = str(user["_id"]) if user else _norm_nama(ident) or ident.lower()
     if await is_locked(lock_key):
         raise HTTPException(status_code=429, detail=LOGIN_TERKUNCI_TEKS)
@@ -13370,6 +13377,17 @@ async def pastikan_indeks() -> None:
         ("pendaftaran_laju", [("at", 1)], {}),
         ("pendaftaran_cari_laju", [("at", 1)], {}),
         ("pendaftaran_rekap_laju", [("at", 1)], {}),
+        # Kinerja baca: absensi, login, daftar peserta, kegiatan, pengumuman.
+        ("absensis", [("user_id", 1), ("status", 1)], {}),
+        ("absensis", [("kegiatan_id", 1), ("status", 1)], {}),
+        ("users", [("roles", 1), ("status", 1)], {}),
+        ("login_events", [("user_id", 1), ("at", -1)], {}),
+        ("login_events", [("date", 1)], {}),
+        ("kegiatans", [("date", 1), ("start_time", 1)], {}),
+        ("pengumumans", [("created_at", -1)], {}),
+        ("pengumumans", [("popup", 1), ("created_at", -1)], {}),
+        ("feedbacks", [("user_id", 1)], {}),
+        ("personal_qr_used", [("expires_at", 1)], {"expireAfterSeconds": 0}),
     ]
     for nama_kol, keys, opsi in rencana:
         try:
@@ -13555,7 +13573,11 @@ DEMO_ACCOUNTS = [
 
 
 async def ensure_demo_init():
-    """Siapkan database demo: index, kelompok, QR publik, dan akun demo."""
+    """Siapkan database demo: index, kelompok, QR publik, dan akun demo.
+
+    Dipanggil LAZY (hanya saat data demo benar-benar dipakai) supaya cold start
+    serverless untuk pengguna real tidak membayar biaya seed + hash bcrypt demo.
+    """
     global _demo_init_done
     if _demo_init_done:
         return
@@ -13641,7 +13663,6 @@ async def bootstrap_middleware(request: Request, call_next):
     """Gantikan background worker: init lazy + auto-close ter-throttle tiap request."""
     use_demo_db(False)
     await ensure_init()
-    await ensure_demo_init()
     path = request.url.path
     if path.startswith("/api") and not path.startswith("/api/cron"):
         await maybe_auto_close()
@@ -13710,7 +13731,6 @@ async def maintenance_gate(request: Request, call_next):
 @app.on_event("startup")
 async def startup():
     await ensure_init()
-    await ensure_demo_init()
     # Scheduler loop hanya untuk server persisten (sandbox / VPS / Docker).
     if not IS_SERVERLESS and os.environ.get("RUN_SCHEDULER", "1") != "0":
         asyncio.create_task(auto_close_loop())

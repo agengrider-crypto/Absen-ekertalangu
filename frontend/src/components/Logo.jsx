@@ -5,8 +5,6 @@
  *   - "dark"  : kotak emas #F2C14E, batang K #08503D, lengan putih (untuk latar gelap)
  * Wordmark: "E-" berat 500 + "Kertalangu" berat 800, font Plus Jakarta Sans.
  */
-import { APP_INFO } from "@/lib/appInfo";
-
 export const K1_COLORS = {
   green: "#0B6B52",
   greenDark: "#08503D",
@@ -72,7 +70,7 @@ export const Logo = ({
   className = "",
 }) => (
   <div className={`flex items-center gap-3 ${className}`} data-testid="app-logo">
-    <K1Mark size={size} variant={variant} title={APP_INFO.name} />
+    <K1Mark size={size} variant={variant} title="E-KERTALANGU" />
     {showText && (
       <div className="leading-tight min-w-0">
         <K1Wordmark variant={variant} size={size >= 48 ? "text-xl" : "text-lg"} />
