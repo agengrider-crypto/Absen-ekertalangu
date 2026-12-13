@@ -19,6 +19,19 @@ export const APP_INFO = {
 
 const CHANGELOG_SOURCE = [
   {
+    id: "2026-12-13-umumkan-kegiatan",
+    date: "2026-12-13",
+    jenis: "fitur",
+    peran: ["admin", "pengurus"],
+    tujuan: "/area/admin/kegiatan",
+    title: "Umumkan kegiatan lebih cepat",
+    keterangan:
+      "Tekan Umumkan di Daftar Kegiatan, pesan terisi otomatis. Bisa tampil sebagai pop-up.",
+    items: [
+      "Tekan Umumkan di Daftar Kegiatan, pesan terisi otomatis. Bisa tampil sebagai pop-up.",
+    ],
+  },
+  {
     id: "2026-12-12-profil-kartu-anggota-panel",
     date: "2026-12-12",
     jenis: "fitur",
