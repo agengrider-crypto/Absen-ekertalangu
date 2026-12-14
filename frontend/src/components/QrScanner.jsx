@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, CameraOff, RefreshCw } from "lucide-react";
 
 // html5-qrcode dimuat dinamis: pustaka pemindai hanya diunduh saat kamera dibuka.

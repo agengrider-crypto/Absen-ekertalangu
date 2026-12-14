@@ -6,7 +6,7 @@ import {
   Users, PhoneOff, ClipboardList, MoreHorizontal, Pencil,
   Share2, RotateCcw, Layers, FileBarChart2, CheckCheck, ChevronLeft, ChevronRight,
   Maximize2, Minimize2, MonitorSmartphone, X, Link2, ClipboardCheck, Check, Shuffle, Hash,
-  ArrowLeftRight,
+  ArrowLeftRight, QrCode,
   ShieldCheck, UserCheck, CircleCheck, CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
