@@ -571,13 +571,20 @@ async def log_activity(actor: Optional[dict], action: str, detail: str = "", tar
 # ---------------------------------------------------------------------------
 # QR helpers (server-side generated & cached)
 # ---------------------------------------------------------------------------
-def make_qr_data_url(data: str) -> str:
+_QR_LEVELS = {"L": "ERROR_CORRECT_L", "M": "ERROR_CORRECT_M",
+              "Q": "ERROR_CORRECT_Q", "H": "ERROR_CORRECT_H"}
+
+
+def make_qr_data_url(data: str, border: int = 2, error_correction: str = "M",
+                     box_size: int = 10) -> str:
     # Import lokal: qrcode hanya dipakai endpoint QR, jadi cold start untuk
     # endpoint lain (login, absen, daftar) tidak membayar biaya import-nya.
     import qrcode
 
-    qr = qrcode.QRCode(version=1, box_size=10, border=2,
-                       error_correction=qrcode.constants.ERROR_CORRECT_M)
+    level = getattr(qrcode.constants,
+                    _QR_LEVELS.get(error_correction, "ERROR_CORRECT_M"))
+    qr = qrcode.QRCode(version=1, box_size=box_size, border=border,
+                       error_correction=level)
     qr.add_data(data)
     qr.make(fit=True)
     img = qr.make_image(fill_color="#000000", back_color="#FFFFFF")
@@ -6335,7 +6342,7 @@ async def delegate_scan_personal(kegiatan_id: str, body: ScanPersonalInput,
     content = (body.content or "").strip()
     if content.startswith("EKP:"):
         content = content[4:]
-    target_id = verify_personal_token(content)
+    target_id = await verify_personal_token(content)
     if not target_id:
         raise HTTPException(
             status_code=400,
@@ -6377,28 +6384,35 @@ def _current_window() -> int:
     return int(datetime.now(timezone.utc).timestamp() // PERSONAL_QR_ROTATE)
 
 
-def make_personal_token(user_id: str, window: int, nonce: str = "") -> str:
-    msg = f"{user_id}.{window}.{nonce}"
-    sig = hmac.new(get_jwt_secret().encode(), msg.encode(), hashlib.sha256).hexdigest()[:16]
-    raw = f"{user_id}.{window}.{nonce}.{sig}"
-    return base64.urlsafe_b64encode(raw.encode()).decode()
+# Token QR pribadi sengaja PENDEK: 10 huruf/angka besar. Payload "EKP:<token>"
+# (14 karakter) muat di QR versi 1 mode alfanumerik, sehingga kotak QR besar dan
+# jarang, sehingga mudah dibaca kamera dari jarak jauh.
+PERSONAL_QR_TOKEN_LEN = 10
+PERSONAL_QR_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 
-def verify_personal_token(token: str) -> Optional[str]:
-    try:
-        raw = base64.urlsafe_b64decode(token.encode()).decode()
-        user_id, window_s, nonce, sig = raw.split(".")
-        window = int(window_s)
-    except Exception:
+def make_personal_token() -> str:
+    return "".join(secrets.choice(PERSONAL_QR_ALPHABET)
+                   for _ in range(PERSONAL_QR_TOKEN_LEN))
+
+
+async def verify_personal_token(token: str) -> Optional[str]:
+    """user_id pemilik token QR pribadi yang masih berlaku, atau None."""
+    token = (token or "").strip()
+    if not token:
+        return None
+    doc = await db.personal_qr.find_one(
+        {"$or": [{"token": token}, {"prev_token": token}]})
+    if not doc:
         return None
     now_w = _current_window()
-    if window not in (now_w, now_w - 1):
+    # Jendela sekarang, atau jendela sebelumnya (toleransi pergantian di detik akhir).
+    if doc.get("token") == token:
+        if doc.get("window") not in (now_w, now_w - 1):
+            return None
+    elif doc.get("prev_window") not in (now_w, now_w - 1):
         return None
-    expected = hmac.new(get_jwt_secret().encode(), f"{user_id}.{window}.{nonce}".encode(),
-                        hashlib.sha256).hexdigest()[:16]
-    if not hmac.compare_digest(expected, sig):
-        return None
-    return user_id
+    return str(doc["_id"])
 
 
 async def _personal_qr_doc(user_id: str) -> dict:
@@ -6410,11 +6424,12 @@ async def _personal_qr_doc(user_id: str) -> dict:
     """
     window = _current_window()
     doc = await db.personal_qr.find_one({"_id": user_id})
-    if doc and doc.get("window") == window:
-        token = make_personal_token(user_id, window, doc.get("nonce", ""))
-        if not await db.personal_qr_used.find_one({"_id": token}):
+    if doc and doc.get("window") == window and doc.get("token"):
+        if not await db.personal_qr_used.find_one({"_id": doc["token"]}):
             return doc
-    doc = {"_id": user_id, "window": window, "nonce": uuid.uuid4().hex[:8],
+    doc = {"_id": user_id, "window": window, "token": make_personal_token(),
+           "prev_token": (doc or {}).get("token"),
+           "prev_window": (doc or {}).get("window"),
            "created_at": now_wita().isoformat()}
     await db.personal_qr.replace_one({"_id": user_id}, doc, upsert=True)
     return doc
@@ -6436,11 +6451,13 @@ async def _consume_personal_token(token: str, user_id: str) -> None:
 async def my_personal_qr(user: dict = Depends(get_current_user)):
     user_id = str(user["_id"])
     doc = await _personal_qr_doc(user_id)
-    token = make_personal_token(user_id, doc["window"], doc["nonce"])
-    content = f"EKP:{token}"
+    content = f"EKP:{doc['token']}"
     now_ts = datetime.now(timezone.utc).timestamp()
     expires_in = int((doc["window"] + 1) * PERSONAL_QR_ROTATE - now_ts)
-    return {"content": content, "image": make_qr_data_url(content),
+    # Koreksi galat L + quiet zone 4 modul: kotak lebih besar, mudah dibaca jauh.
+    return {"content": content,
+            "image": make_qr_data_url(content, border=4, error_correction="L",
+                                      box_size=16),
             "rotate_seconds": PERSONAL_QR_ROTATE, "expires_in": max(expires_in, 1)}
 
 
@@ -6449,7 +6466,7 @@ async def my_personal_qr_status(user: dict = Depends(get_current_user)):
     """Token QR yang berlaku sekarang (tanpa gambar) untuk deteksi pergantian."""
     user_id = str(user["_id"])
     doc = await _personal_qr_doc(user_id)
-    return {"content": f"EKP:{make_personal_token(user_id, doc['window'], doc['nonce'])}"}
+    return {"content": f"EKP:{doc['token']}"}
 
 
 @api_router.post("/staff/kegiatan/{kegiatan_id}/scan-personal")
@@ -6486,7 +6503,7 @@ async def scan_personal_qr(kegiatan_id: str, body: ScanPersonalInput, staff: dic
             tolak("KODE_TIDAK_DITEMUKAN", "Kartu tidak dikenali")
     else:
         token = content[4:] if content.startswith("EKP:") else content
-        user_id = verify_personal_token(token)
+        user_id = await verify_personal_token(token)
         if not user_id:
             tolak("KODE_TIDAK_DITEMUKAN", "Kartu tidak dikenali")
         if await _personal_token_used(token):
@@ -12071,7 +12088,7 @@ async def presensi_scan(kode: str, body: PresensiScanInput, request: Request):
             tolak("QR tidak dikenal")
     else:
         token = content[4:] if content.startswith("EKP:") else content
-        user_id = verify_personal_token(token)
+        user_id = await verify_personal_token(token)
         if not user_id:
             tolak("QR tidak dikenal")
         if await _personal_token_used(token):
@@ -13387,6 +13404,8 @@ async def pastikan_indeks() -> None:
         ("pengumumans", [("created_at", -1)], {}),
         ("pengumumans", [("popup", 1), ("created_at", -1)], {}),
         ("feedbacks", [("user_id", 1)], {}),
+        ("personal_qr", [("token", 1)], {}),
+        ("personal_qr", [("prev_token", 1)], {}),
         ("personal_qr_used", [("expires_at", 1)], {"expireAfterSeconds": 0}),
     ]
     for nama_kol, keys, opsi in rencana:
@@ -13456,6 +13475,11 @@ async def _run_init():
     await db.musyawarahs.create_index([("category", 1), ("date", -1)])
     await db.pengumumans.create_index("pinned")
     await db.pengumumans.create_index("pin_roles")
+    try:
+        await db.personal_qr.create_index("token")
+        await db.personal_qr.create_index("prev_token")
+    except Exception as exc:  # pragma: no cover
+        logger.warning("Indeks personal_qr.token dilewati: %s", exc)
     try:
         await db.personal_qr_used.create_index("expires_at", expireAfterSeconds=0)
     except Exception as exc:  # pragma: no cover

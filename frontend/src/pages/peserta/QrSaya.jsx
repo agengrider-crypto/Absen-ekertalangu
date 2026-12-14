@@ -51,8 +51,13 @@ export default function QrSaya({ user }) {
           {qr === null ? (
             <div className="flex h-56 w-56 items-center justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={32} /></div>
           ) : (
-            <div className="rounded-2xl border border-[#E7E3D8] bg-white p-3">
-              <img data-testid="personal-qr-image" src={qr.image} alt="QR Pribadi" className="h-56 w-56 object-contain" />
+            <div className="w-full max-w-[26rem] rounded-2xl bg-white">
+              <img
+                data-testid="personal-qr-image"
+                src={qr.image}
+                alt="QR Pribadi"
+                className="block h-auto w-full"
+              />
             </div>
           )}
         </div>

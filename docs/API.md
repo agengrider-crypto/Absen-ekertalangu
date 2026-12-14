@@ -308,7 +308,7 @@ Delegasi **otomatis dicabut** saat kegiatan ditutup (manual maupun otomatis).
 | GET | `/api/me/announcements` | login | Pengumuman untuk peran saya |
 | GET | `/api/me/announcement-popups?role=` | login | Antrean pop-up yang belum dilihat; kegiatan disertakan dari data terkini |
 | POST | `/api/me/announcement-popups/{peng_id}/seen` | login | Tandai pop-up sudah dilihat oleh pengguna ini |
-| GET | `/api/me/qr` | login | QR pribadi berputar (`EKP:<token>`, HMAC, jendela 5 menit, sekali pakai) |
+| GET | `/api/me/qr` | login | QR pribadi berputar (`EKP:<token>` pendek 10 karakter, jendela 5 menit, sekali pakai). Gambar QR koreksi galat L + quiet zone 4 modul |
 | GET | `/api/me/qr/status` | login | Token QR yang berlaku sekarang (tanpa gambar) untuk deteksi pergantian |
 | GET | `/api/me/profile` | login | Data profil |
 | PATCH | `/api/me/profile` | login | `ProfileUpdate` |
