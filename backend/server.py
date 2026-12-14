@@ -6358,14 +6358,16 @@ async def delegate_scan_personal(kegiatan_id: str, body: ScanPersonalInput,
         raise HTTPException(
             status_code=404,
             detail="Mohon maaf, data peserta untuk QR ini tidak ditemukan.")
-    await _consume_personal_token(content, target_id)
     assert_gender_eligible(k, u)
     existing = await db.absensis.find_one({"kegiatan_id": kegiatan_id, "user_id": target_id})
     if existing and existing.get("status") == "hadir":
+        await _consume_personal_token(content, target_id, k,
+                                      existing.get("arrival_time"))
         return {"name": u.get("name"), "status": "hadir",
                 "arrival_time": existing.get("arrival_time"), "already": True,
                 "message": f"{u.get('name')} sudah tercatat hadir sebelumnya. Terima kasih."}
     arrival = now_wita().isoformat()
+    await _consume_personal_token(content, target_id, k, arrival)
     await db.absensis.update_one(
         {"kegiatan_id": kegiatan_id, "user_id": target_id},
         {"$set": {"kegiatan_id": kegiatan_id, "user_id": target_id, "status": "hadir",
@@ -6439,10 +6441,16 @@ async def _personal_token_used(token: str) -> bool:
     return await db.personal_qr_used.find_one({"_id": token}) is not None
 
 
-async def _consume_personal_token(token: str, user_id: str) -> None:
+async def _consume_personal_token(token: str, user_id: str,
+                                  kegiatan: Optional[dict] = None,
+                                  arrival_time: Optional[str] = None) -> None:
+    """Tandai token terpakai + simpan ringkasan kegiatan untuk layar peserta."""
+    k = kegiatan or {}
     await db.personal_qr_used.update_one(
         {"_id": token},
         {"$set": {"user_id": user_id, "used_at": now_wita().isoformat(),
+                  "kegiatan_id": k.get("_id"), "kegiatan_nama": k.get("name"),
+                  "tanggal": k.get("date"), "arrival_time": arrival_time,
                   "expires_at": datetime.now(timezone.utc) + timedelta(days=1)}},
         upsert=True)
 
@@ -6462,11 +6470,27 @@ async def my_personal_qr(user: dict = Depends(get_current_user)):
 
 
 @api_router.get("/me/qr/status")
-async def my_personal_qr_status(user: dict = Depends(get_current_user)):
-    """Token QR yang berlaku sekarang (tanpa gambar) untuk deteksi pergantian."""
+async def my_personal_qr_status(content: Optional[str] = "",
+                                user: dict = Depends(get_current_user)):
+    """Status QR yang sedang ditampilkan peserta (baca saja, ringan).
+
+    `content` = QR yang tampil di layar peserta. Bila token itu sudah dipakai
+    petugas, balas `used: true` + nama kegiatan & waktu tercatat. Bila belum,
+    balas token yang berlaku sekarang untuk deteksi pergantian.
+    """
     user_id = str(user["_id"])
+    token = (content or "").strip()
+    if token.startswith("EKP:"):
+        token = token[4:]
+    if token:
+        used = await db.personal_qr_used.find_one({"_id": token})
+        if used and str(used.get("user_id")) == user_id:
+            return {"used": True, "content": None,
+                    "kegiatan": used.get("kegiatan_nama"),
+                    "tanggal": used.get("tanggal"),
+                    "arrival_time": used.get("arrival_time")}
     doc = await _personal_qr_doc(user_id)
-    return {"content": f"EKP:{doc['token']}"}
+    return {"used": False, "content": f"EKP:{doc['token']}"}
 
 
 @api_router.post("/staff/kegiatan/{kegiatan_id}/scan-personal")
@@ -6520,15 +6544,17 @@ async def scan_personal_qr(kegiatan_id: str, body: ScanPersonalInput, staff: dic
         tolak("TIDAK_TERDAFTAR",
               f"Tidak terdaftar di kegiatan ini ({' · '.join(labels).lower()})",
               u.get("name"))
-    if token:
-        await _consume_personal_token(token, user_id)
     existing = await db.absensis.find_one({"kegiatan_id": kegiatan_id, "user_id": user_id})
     if existing and existing.get("status") == "hadir":
+        if token:
+            await _consume_personal_token(token, user_id, k, existing.get("arrival_time"))
         return {"name": u.get("name"), "status": "hadir",
                 "arrival_time": existing.get("arrival_time"), "already": True,
                 "user_id": user_id, "kategori": golongan_peserta(u),
                 "message": f"{u.get('name')} sudah tercatat tadi."}
     arrival = now_wita().isoformat()
+    if token:
+        await _consume_personal_token(token, user_id, k, arrival)
     await db.absensis.update_one(
         {"kegiatan_id": kegiatan_id, "user_id": user_id},
         {"$set": {"kegiatan_id": kegiatan_id, "user_id": user_id, "status": "hadir",
@@ -12100,17 +12126,19 @@ async def presensi_scan(kode: str, body: PresensiScanInput, request: Request):
         tolak("Peserta nonaktif", u.get("name"))
     if not match_gender_filter(k, u):
         tolak("Tidak terdaftar di kegiatan ini", u.get("name"))
-    if token:
-        await _consume_personal_token(token, user_id)
     existing = await db.absensis.find_one(
         {"kegiatan_id": k["_id"], "user_id": user_id})
     if existing and existing.get("status") == "hadir":
+        if token:
+            await _consume_personal_token(token, user_id, k, existing.get("arrival_time"))
         return {"nama": u.get("name"), "user_id": user_id, "status": "hadir",
                 "already": True,
                 "arrival_time": existing.get("arrival_time"),
                 "pesan": f"{u.get('name')} sudah tercatat tadi.",
                 "counts": await _presensi_counts_now(k)}
     arrival = now_wita().isoformat()
+    if token:
+        await _consume_personal_token(token, user_id, k, arrival)
     await db.absensis.update_one(
         {"kegiatan_id": k["_id"], "user_id": user_id},
         {"$set": {"kegiatan_id": k["_id"], "user_id": user_id, "status": "hadir",
