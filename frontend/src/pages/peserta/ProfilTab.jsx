@@ -9,7 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { roleLabel } from "@/lib/roles";
 import { resizeImageFile } from "@/lib/image";
 import AboutApp from "@/components/AboutApp";
-import { bacaTipsTampil, simpanTipsTampil } from "@/components/TipsBar";
+import { bacaTipsTampil, simpanTipsTampil } from "@/lib/tipsHalaman";
 import { MARITAL_OPTIONS } from "@/pages/admin/adminUtils";
 import {
   getProfileCompleteness, hasMemberCard, PROFILE_REQUIRED_FIELD_KEYS,
@@ -532,7 +532,7 @@ export default function ProfilTab({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#14201A]">Tampilkan tips</p>
-            <p className="mt-0.5 text-xs text-[#5F6B63]">Tips jalur menu bergantian di bawah menu HP.</p>
+            <p className="mt-0.5 text-xs text-[#5F6B63]">Kartu tips kecil di atas daftar tiap halaman.</p>
           </div>
           <button
             type="button"

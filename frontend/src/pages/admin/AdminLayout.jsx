@@ -14,12 +14,11 @@ import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import { K1Mark } from "@/components/Logo";
 import { SidebarShell } from "@/components/SidebarShell";
-import ProfileMenu from "@/components/ProfileMenu";
+import ProfileMenu, { RoleSwitchButton } from "@/components/ProfileMenu";
 import { ADMIN_SIDEBAR } from "@/constants/testIds";
 import useAnimatedPresence from "@/hooks/useAnimatedPresence";
 import NotificationBell from "@/components/NotificationBell";
 import PageTrail from "@/components/PageTrail";
-import TipsBar from "@/components/TipsBar";
 import InstallAppButton from "@/components/InstallAppButton";
 import UpdateModal from "@/components/UpdateModal";
 import AnnouncementPopupHost from "@/components/AnnouncementPopupHost";
@@ -222,7 +221,7 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi
     <nav
       aria-label="Navigasi utama"
       data-ek-bottomnav
-      style={{ "--ek-nav-total": "6.5rem" }}
+      style={{ "--ek-nav-total": "4rem" }}
       className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(20,32,26,0.06)] backdrop-blur lg:hidden ${tersembunyi ? "hidden" : ""}`}
     >
       <div className="mx-auto grid h-16 max-w-lg"
@@ -482,6 +481,7 @@ export default function AdminLayout({
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <InstallAppButton />
+              <RoleSwitchButton role={role} />
               <NotificationBell onNavigate={(target) => {
                 const map = {
                   kegiatan: "kegiatan", pengumuman: "pengumuman",
@@ -489,14 +489,14 @@ export default function AdminLayout({
                 };
                 go(map[target] || "dashboard");
               }} />
-              <ProfileMenu role={role} />
+              <ProfileMenu role={role} hideSwitch />
             </div>
           </div>
         </header>
 
         <main
           className="mx-auto max-w-6xl px-4 pt-6 sm:px-8 sm:pt-10 lg:py-10"
-          style={{ paddingBottom: "calc(64px + 56px + 32px + 32px + 56px + 52px + 12px + env(safe-area-inset-bottom))" }}
+          style={{ paddingBottom: "calc(64px + 52px + 12px + 16px + env(safe-area-inset-bottom))" }}
         >
           <DemoBanner />
           <ErrorBoundary resetKey={`${active}-${specialPage || ""}`}>
@@ -612,17 +612,6 @@ export default function AdminLayout({
         penjagaAktif={punyaDelegasi}
         role={role}
       />
-      {/* Tips dirender ke dalam blok bar navigasi (baris terakhir). */}
-      {!penjagaSubLayar && (
-        <TipsBar
-          peran={role}
-          konteks={{
-            profilLengkap: user?.profile_complete !== false,
-            pernahJadiPenjaga: true,
-            adaTutorialVideo: true,
-          }}
-        />
-      )}
     </div>
   );
 }

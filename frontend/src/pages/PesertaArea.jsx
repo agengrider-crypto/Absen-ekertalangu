@@ -13,7 +13,6 @@ import NotificationBell from "@/components/NotificationBell";
 import PageTrail from "@/components/PageTrail";
 import ProfileMenu from "@/components/ProfileMenu";
 import { SidebarShell } from "@/components/SidebarShell";
-import TipsBar from "@/components/TipsBar";
 import InstallAppButton from "@/components/InstallAppButton";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import useAnimatedPresence from "@/hooks/useAnimatedPresence";
@@ -252,7 +251,7 @@ export default function PesertaArea({ user }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(9.5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
+    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(5.5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
       <AnnouncementPopupHost user={user} role="peserta" onNavigate={navigateAnnouncement} />
       {/* ===== Kerangka layar lebar (lg ke atas): sidebar + header + isi lebar ===== */}
       {layarLebar && (
@@ -372,10 +371,9 @@ export default function PesertaArea({ user }) {
         {isiHalaman}
       </main>
 
-      {/* Bottom navigation — 5 tab, Scan bulat menonjol di tengah.
-          TipsBar dirender ke dalam elemen ini (baris terakhir blok). */}
+      {/* Bottom navigation — 5 tab, Scan bulat menonjol di tengah. */}
       <nav data-ek-bottomnav className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] ${penjagaSubLayar ? "hidden" : ""}`}
-        style={{ "--ek-nav-total": "6.5rem" }}>
+        style={{ "--ek-nav-total": "4rem" }}>
         <div className="mx-auto grid max-w-lg items-end" style={{ gridTemplateColumns: `repeat(${MOBILE_TABS.length}, minmax(0, 1fr))` }}>
           {MOBILE_TABS.map((t) => {
             const Icon = t.icon;
@@ -484,19 +482,6 @@ export default function PesertaArea({ user }) {
       )}
 
       {aboutOpen && <AboutApp onClose={() => setAboutOpen(false)} />}
-
-      {/* Tips jalur menu — dirender ke dalam blok bar navigasi di atas.
-          Tidak tampil di layar Absensi penjaga. */}
-      {!penjagaSubLayar && (
-        <TipsBar
-          peran="peserta"
-          konteks={{
-            profilLengkap: (user?.profile_complete !== false),
-            pernahJadiPenjaga: penjaga,
-            adaTutorialVideo: false,
-          }}
-        />
-      )}
       </div>
       )}{/* /kerangka HP */}
 

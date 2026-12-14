@@ -20,6 +20,7 @@ import ActionModal from "@/components/ActionModal";
 import Modal from "@/components/Modal";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
+import TipsHalaman from "@/components/TipsHalaman";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import PesertaDetailModal from "./PesertaDetailModal";
 import NonaktifSementaraModal from "./NonaktifSementaraModal";
@@ -399,6 +400,8 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
           <input ref={importFileRef} data-testid={PARTICIPANTS.importExcelFile} type="file" accept=".xlsx,.xlsm,.csv,.txt" onChange={importFile} className="hidden" />
         </div>
       </div>
+
+      <TipsHalaman halaman="peserta" />
 
       <div
         className="mb-4 -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"

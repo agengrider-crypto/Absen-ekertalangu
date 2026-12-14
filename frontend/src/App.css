@@ -545,6 +545,55 @@
     }
 }
 
+/* Tips per halaman: muncul fade + turun 8px, ditutup fade + mengecil. */
+@keyframes tips-halaman-masuk {
+    from { opacity: 0; translate: 0 -8px; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes tips-halaman-keluar {
+    from { opacity: 1; scale: 1; }
+    to { opacity: 0; scale: 0.97; }
+}
+
+/* Kartu kegiatan: muncul fade + naik 8px, berurutan tipis. */
+@keyframes kegiatan-kartu-masuk {
+    from { opacity: 0; translate: 0 8px; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+.kegiatan-kartu-masuk {
+    animation: kegiatan-kartu-masuk 200ms ease-out both;
+}
+
+/* Bar aksi mode pilih naik dari bawah. */
+@keyframes kegiatan-aksi-naik {
+    from { opacity: 0; translate: 0 100%; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+.kegiatan-aksi-naik {
+    animation: kegiatan-aksi-naik 200ms ease-out both;
+}
+
+/* Pindah Daftar ↔ Kalender. */
+@keyframes kegiatan-tampilan-masuk {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.kegiatan-tampilan-masuk {
+    animation: kegiatan-tampilan-masuk 150ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .kegiatan-kartu-masuk,
+    .kegiatan-aksi-naik,
+    .kegiatan-tampilan-masuk {
+        animation: none !important;
+    }
+}
+
 @media print {
     @page {
         size: A4 portrait;

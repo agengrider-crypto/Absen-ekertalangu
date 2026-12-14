@@ -16,6 +16,7 @@ import { KalenderBulanan, RingkasanBulanan } from "@/components/RekapBulananBagi
 import { ratioColor } from "./rekapUtils";
 import { nowWita } from "./kegiatanUtils";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
+import TipsHalaman from "@/components/TipsHalaman";
 import ActionModal from "@/components/ActionModal";
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
@@ -252,9 +253,10 @@ export default function RekapBulananView({ initialFilter = "semua", onOpenHarian
         </div>
       </div>
 
+      <TipsHalaman halaman="rekap" />
+
       {loading ? (
-        <div className="rounded-2xl border border-[#E7E3D8] bg-white p-5">
-          <div className="mb-3 inline-flex items-center gap-2 text-sm text-[#5F6B63]">
+        <div className="rounded-2xl border border-[#E7E3D8] bg-white p-5">          <div className="mb-3 inline-flex items-center gap-2 text-sm text-[#5F6B63]">
             <Loader2 size={15} className="animate-spin text-[#0E4E31]" /> Memuat rekap {label}…
           </div>
           <SkeletonList rows={6} testid="rekap-bulanan-skeleton" />

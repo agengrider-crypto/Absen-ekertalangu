@@ -10,7 +10,7 @@ import { ABOUT } from "@/constants/testIds";
 import { APP_INFO } from "@/lib/appInfo";
 import { K1Mark } from "@/components/Logo";
 import Modal from "@/components/Modal";
-import { bacaTipsTampil, simpanTipsTampil } from "@/components/TipsBar";
+import { bacaTipsTampil, simpanTipsTampil } from "@/lib/tipsHalaman";
 
 const TOUR_STORAGE_KEY = "ekertalangu.tourSeen";
 
@@ -147,7 +147,7 @@ export default function AboutApp({ onClose, onStartTour }) {
                     <Lightbulb size={15} /> Tampilkan tips
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-[#5F6B63]">
-                    Tips jalur menu bergantian di bawah menu HP.
+                    Kartu tips kecil di atas daftar tiap halaman (Admin &amp; Pengurus).
                   </p>
                 </div>
                 <button

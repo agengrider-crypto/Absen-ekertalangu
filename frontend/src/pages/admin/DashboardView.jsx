@@ -6,6 +6,7 @@ import {
 import { api } from "@/lib/api";
 import { DASHBOARD } from "@/constants/testIds";
 import MaintenanceBanner from "@/components/MaintenanceBanner";
+import TipsHalaman from "@/components/TipsHalaman";
 import { useMaintenance } from "@/lib/maintenance";
 import { todayIndo } from "./adminUtils";
 import { typeLabel, tanggalSingkat } from "./kegiatanUtils";
@@ -62,6 +63,8 @@ export default function DashboardView({
         </h1>
         <p className="text-[#5F6B63] flex items-center gap-1.5 mt-2"><CalendarDays size={16} /> {todayIndo()}</p>
       </div>
+
+      <TipsHalaman halaman="beranda" />
 
       <div className="mb-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3" data-testid={DASHBOARD.totalPeserta}>
         <Ringkas label="Peserta aktif" value={d.total_peserta} Icon={Users} testid="dashboard-peserta-aktif" />

@@ -12,13 +12,42 @@ import RoleSwitcher from "@/components/RoleSwitcher";
 import { roleLabel, getActiveRole, visibleRoles } from "@/lib/roles";
 
 /**
+ * Tombol pindah peran (lingkaran panah putar) — dipakai terpisah di bar atas
+ * agar urutannya: ganti role → lonceng → avatar.
+ */
+export function RoleSwitchButton({ role }) {
+  const { user } = useAuth();
+  const [showSwitch, setShowSwitch] = useState(false);
+  const allowedRoles = visibleRoles(user);
+  const activeRole = getActiveRole(allowedRoles) || role || allowedRoles[0];
+  if (allowedRoles.length <= 1) return null;
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="button-switch-role"
+        onClick={() => setShowSwitch(true)}
+        aria-label={`Pindah ke. Aktif ${roleLabel(activeRole)}`}
+        aria-haspopup="dialog"
+        aria-expanded={showSwitch}
+        title="Pindah ke"
+        className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E7E3D8] bg-white text-[#0E4E31] transition-colors hover:border-[#14633F] hover:bg-[#F6F4EE]"
+      >
+        <RefreshCw size={17} />
+      </button>
+      {showSwitch && <RoleSwitcher current={activeRole} onClose={() => setShowSwitch(false)} />}
+    </>
+  );
+}
+
+/**
  * Menu akun di kanan atas.
  * Memakai ACTION MODAL (bukan dropdown) supaya daftar aksi tidak pernah
  * terpotong / muncul ke atas layar pada perangkat kecil.
  *
  * Tombol pindah peran membuka jendela modal bersama.
  */
-export default function ProfileMenu({ role }) {
+export default function ProfileMenu({ role, hideSwitch = false }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState(false);
@@ -61,7 +90,7 @@ export default function ProfileMenu({ role }) {
   return (
     <>
       <div className="relative flex items-center gap-1.5">
-        {multiRole && (
+        {multiRole && !hideSwitch && (
           <button
             type="button"
             data-testid="button-switch-role"

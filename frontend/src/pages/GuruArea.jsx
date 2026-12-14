@@ -7,7 +7,6 @@ import {
 } from "lucide-react";
 import ProfileMenu from "@/components/ProfileMenu";
 import NotificationBell from "@/components/NotificationBell";
-import TipsBar from "@/components/TipsBar";
 import InstallAppButton from "@/components/InstallAppButton";
 import BantuanView from "@/components/BantuanView";
 import DemoBanner from "@/components/DemoBanner";
@@ -122,7 +121,7 @@ export default function GuruArea({ user }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(8rem_+_env(safe-area-inset-bottom))] lg:pb-0" data-testid="guru-area">
+    <div className="min-h-screen bg-[#F6F4EE] pb-[calc(5rem_+_env(safe-area-inset-bottom))] lg:pb-0" data-testid="guru-area">
       <AnnouncementPopupHost user={user} role="guru" onNavigate={navigateAnnouncement} />
       <header className="sticky top-0 z-30 border-b border-[#E7E3D8] bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
@@ -199,7 +198,7 @@ export default function GuruArea({ user }) {
       </div>
 
       {/* Menu bawah HP */}
-      <nav data-ek-bottomnav style={{ "--ek-nav-total": "6.5rem" }} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav data-ek-bottomnav style={{ "--ek-nav-total": "4rem" }} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto grid max-w-lg items-end" style={{ gridTemplateColumns: `repeat(${BOTTOM.length}, minmax(0, 1fr))` }}>
           {BOTTOM.map((t) => {
             const Icon = t.icon;
@@ -227,16 +226,6 @@ export default function GuruArea({ user }) {
           })}
         </div>
       </nav>
-
-      {/* Tips dirender ke dalam blok bar navigasi (baris terakhir). */}
-      <TipsBar
-        peran="guru"
-        konteks={{
-          profilLengkap: user?.profile_complete !== false,
-          pernahJadiPenjaga: true,
-          adaTutorialVideo: false,
-        }}
-      />
 
       {/* Sheet "Lainnya" */}
       {morePresent && (
