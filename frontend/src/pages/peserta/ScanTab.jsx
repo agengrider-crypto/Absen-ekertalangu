@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { UserCheck } from "lucide-react";
 import { toast } from "sonner";
-import QrScanner from "@/components/QrScanner";
+import QrScanner, { isLaptopWebcam } from "@/components/QrScanner";
 
 // Ambil token absen dari hasil scan, baik berupa URL lengkap
 // (https://host/absen/<token>) maupun token mentah.
@@ -16,6 +16,8 @@ function extractAbsenToken(text) {
 export default function ScanTab() {
   const navigate = useNavigate();
   const [done, setDone] = useState(false);
+  // Bingkai bidik hanya untuk HP; di laptop seluruh bingkai dibaca.
+  const laptop = isLaptopWebcam();
 
   const onDetected = (text) => {
     if (done) return;
@@ -46,9 +48,11 @@ export default function ScanTab() {
         <div className="rounded-2xl bg-[#111111] p-3">
           <div className="relative overflow-hidden rounded-xl">
             <QrScanner onDetected={onDetected} paused={done} />
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="h-40 w-40 rounded-2xl border-2 border-white/80" />
-            </div>
+            {!laptop && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-40 w-40 rounded-2xl border-2 border-white/80" />
+              </div>
+            )}
           </div>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-[#5F6B63]">
