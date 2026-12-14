@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Download, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 
@@ -41,14 +41,6 @@ export default function QrSaya({ user }) {
     };
   }, [fetchQr, qr?.content]);
 
-  const download = () => {
-    if (!qr?.image) return;
-    const a = document.createElement("a");
-    a.href = qr.image;
-    a.download = `qr-${(user?.name || "peserta").replace(/\s+/g, "_")}.png`;
-    document.body.appendChild(a); a.click(); a.remove();
-  };
-
   return (
     <div className="space-y-4">
       <div className="rounded-[18px] border border-[#E7E3D8] bg-white p-5">
@@ -70,7 +62,6 @@ export default function QrSaya({ user }) {
       </div>
 
       <div className="flex gap-2">
-        <button data-testid="qr-download" onClick={download} disabled={!qr} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#14633F] font-semibold text-white disabled:opacity-60"><Download size={18} /> Unduh QR</button>
         <button data-testid="qr-refresh" onClick={fetchQr} aria-label="Perbarui QR" className="inline-flex h-12 items-center justify-center rounded-xl border border-[#14633F] px-4 font-semibold text-[#0E4E31]"><RefreshCw size={18} /></button>
       </div>
     </div>
