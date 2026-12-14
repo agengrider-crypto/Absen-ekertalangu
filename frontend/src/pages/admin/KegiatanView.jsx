@@ -2,18 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays, List, Grid3x3, ChevronLeft, ChevronRight, Loader2, X,
   CheckCircle2, Trash2, Search, Copy, Download,
-  Clock, MapPin, Lock, ChevronDown, AlertTriangle,
-  KeyRound, RefreshCw, Send, Layers, Play, SlidersHorizontal, Plus, UserCheck,
-  CheckSquare, Table2, Presentation, Pencil, CalendarPlus, Megaphone,
+  Clock, ChevronDown, AlertTriangle,
+  KeyRound, RefreshCw, Send, Play, SlidersHorizontal, Plus,
+  CheckSquare, Table2, Presentation, Pencil, Megaphone,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { ACTIVITIES } from "@/constants/testIds";
 import {
-  KEGIATAN_TYPES, typeLabel, typeColor, timeOptions,
+  KEGIATAN_TYPES, typeLabel, timeOptions,
   tanggalPanjang, tanggalSingkat, hhmm, MONTH_SHORT,
   AUDIENCE_OPTIONS, GENDER_FILTER_OPTIONS, AUDIENCE_LABEL,
-  PHASE_META, phaseOf, phaseGroup, phaseMeta, jenisOf, JENIS_CHIP, groupKegiatan,
+  phaseOf, phaseGroup, phaseMeta, groupKegiatan,
   MARITAL_FILTER_OPTIONS, AGE_GROUP_OPTIONS, SESSION_LABEL_PRESETS,
   SESSION_DEFAULT_TIME, groupSessions,
 } from "./kegiatanUtils";
@@ -23,12 +23,12 @@ import TambahKegiatanView from "./TambahKegiatanView";
 import KegiatanBantuanModal from "./KegiatanBantuanModal";
 import { ReminderModal } from "./KegiatanExtras";
 import { RekapGabunganModal, SalinJadwalModal } from "./SesiExtras";
-import ShareRekapDialog from "./ShareRekapDialog";
 import Modal from "@/components/Modal";
 import ActionModal from "@/components/ActionModal";
 import HapusKegiatanDialog from "./HapusKegiatanDialog";
 import ListFab, { ListPagination } from "@/components/ListFab";
 import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
+import TipsHalaman from "@/components/TipsHalaman";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { FormModal as PengumumanFormModal } from "./PengumumanView";
 
@@ -38,6 +38,16 @@ const TIMES = timeOptions();
 function todayYmd() {
   const n = new Date();
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+}
+
+const HARI_PENDEK = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+
+/** Judul ringkas untuk tanggal terpilih di kalender: "Sabtu, 12 Des". */
+function judulHari(ymd) {
+  const [yy, mm, dd] = String(ymd || "").split("-").map((x) => parseInt(x, 10));
+  if (!yy || !mm || !dd) return ymd;
+  const dt = new Date(yy, mm - 1, dd);
+  return `${HARI_PENDEK[dt.getDay()]}, ${dd} ${MONTH_SHORT[mm - 1]}`;
 }
 
 export default function KegiatanView({
@@ -76,10 +86,9 @@ export default function KegiatanView({
   // FASE 10 — rekap per sesi & salin jadwal sesi
   const [gabunganId, setGabunganId] = useState(null);
   const [salinGroup, setSalinGroup] = useState(null);
-  const [gabungOpen, setGabungOpen] = useState(false);
-  const [gabungToken, setGabungToken] = useState(null);
-  // Mode "Pilih beberapa kegiatan" (dipindah ke menu ⋮ di HP).
+  // Mode "Pilih beberapa kegiatan" — masuk lewat tahan lama pada kartu.
   const [modePilih, setModePilih] = useState(false);
+  const [selesaiTerbuka, setSelesaiTerbuka] = useState(false);
   const [filterBarOpen, setFilterBarOpen] = useState(false);
   const [aksiBarOpen, setAksiBarOpen] = useState(false);
   // Draf filter untuk jendela Filter (diterapkan lewat "Terapkan").
@@ -168,24 +177,46 @@ export default function KegiatanView({
     });
   }, [items, dayFilter, month, typeFilter, phaseFilter, search]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  // Daftar utama hanya memuat kegiatan hari ini/sedang berlangsung + akan datang.
+  // Kegiatan yang sudah lewat (termasuk yang belum ditutup) dan yang selesai
+  // dipisah ke tautan "Lihat kegiatan selesai" di bawah daftar.
+  const hariIni = todayYmd();
+  const aktifItems = useMemo(
+    () => filtered.filter((k) => phaseGroup(k) !== "selesai" && String(k.date || "") >= hariIni),
+    [filtered, hariIni],
+  );
+  const selesaiItems = useMemo(
+    () => filtered.filter((k) => phaseGroup(k) === "selesai" || String(k.date || "") < hariIni),
+    [filtered, hariIni],
+  );
+
+  const pageCount = Math.max(1, Math.ceil(aktifItems.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
-  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const paged = aktifItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  // Tampilan tabel & slide tetap menampilkan semua kegiatan bulan itu.
+  const pageCountAll = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePageAll = Math.min(page, pageCountAll);
+  const pagedAll = filtered.slice((safePageAll - 1) * PAGE_SIZE, safePageAll * PAGE_SIZE);
 
   useEffect(() => { setPage(1); }, [search, typeFilter, phaseFilter, month, dayFilter]);
-
-  const daysWithEvent = useMemo(() => {
-    const s = {};
-    (items || []).forEach((k) => { s[k.date] = (s[k.date] || 0) + 1; });
-    return s;
-  }, [items]);
 
   const groups = useMemo(() => groupKegiatan(paged), [paged]);
   const selectedTargets = filtered.filter((k) => selectedIds.has(k.id));
   const selectedVisibleCount = selectedTargets.length;
-  // "Gabungkan" hanya bila 2+ kegiatan pada hari yang sama dipilih.
-  const sameDaySelected = selectedVisibleCount >= 2
-    && new Set(selectedTargets.map((k) => k.date)).size === 1;
+
+  // Tahan lama satu kartu → masuk mode pilih dan langsung memilih kartu itu.
+  const tahanKartu = (id) => {
+    setModePilih(true);
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      next.add(id);
+      return next;
+    });
+  };
+  const keluarModePilih = () => {
+    setModePilih(false);
+    setSelectedIds(new Set());
+  };
 
   const openAddPage = () => setShowAddPage(true);
 
@@ -257,7 +288,8 @@ export default function KegiatanView({
     load();
   };
 
-  const visibleIds = filtered.map((k) => k.id);
+  // "Pilih semua" hanya untuk kegiatan yang tampil di daftar utama.
+  const visibleIds = aktifItems.map((k) => k.id);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
   const toggleVisibleSelection = () => {
     setSelectedIds((previous) => {
@@ -274,18 +306,6 @@ export default function KegiatanView({
     return next;
   });
 
-  // Buat tautan gabungan HANYA untuk kegiatan yang dicentang.
-  const buatGabungan = async () => {
-    try {
-      const { data } = await api.post("/admin/kegiatan/share-gabungan", {
-        kegiatan_ids: selectedTargets.map((k) => k.id),
-      });
-      setGabungToken(data.token);
-      setGabungOpen(true);
-    } catch (e) {
-      toast.error(formatApiErrorDetail(e.response?.data?.detail));
-    }
-  };
   const deleteSelected = async () => {
     const targets = selectedTargets;
     if (!targets.length) return;
@@ -443,43 +463,21 @@ export default function KegiatanView({
         <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-[#E7E3D8] bg-white p-1 lg:hidden">
           <button data-testid="view-list-mobile" onClick={() => setView("list")} aria-label="Tampilan daftar" className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${view === "list" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><List size={18} /></button>
           <button data-testid="view-calendar-mobile" onClick={() => setView("calendar")} aria-label="Tampilan kalender" className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${view === "calendar" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><Grid3x3 size={18} /></button>
-          <button data-testid={ACTIVITIES.helpButton} onClick={() => setShowHelp(true)} aria-label="Animasi panduan" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#5F6B63]"><Play size={18} /></button>
         </div>
       </div>
 
-      {view === "calendar" && (
-        <>
-          <CalendarMonth
-            year={y}
-            month={m}
-            items={items || []}
-            onPick={setDayPick}
-            onToday={() => { setMonth(todayYmd().slice(0, 7)); setDayPick(todayYmd()); }}
-          />
-          <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#5F6B63]" data-testid="calendar-legend">
-            <span className="inline-flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-full bg-[#14633F]" aria-hidden="true" /> Berlangsung
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-full bg-[#1D4F91]" aria-hidden="true" /> Akan datang
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <i className="h-2.5 w-2.5 rounded-full bg-[#4A5650]" aria-hidden="true" /> Selesai
-            </span>
-          </div>
-        </>
-      )}
+      <TipsHalaman halaman="kegiatan" />
 
-      {dayPick && (
-        <DayKegiatanModal
-          ymd={dayPick}
-          items={(items || []).filter((k) => k.date === dayPick)}
-          onClose={() => setDayPick("")}
-          onOpen={(id) => { setDayPick(""); setDetailId(id); }}
-          onEdit={(k) => { setDayPick(""); setEditItem(k); }}
+      {view === "calendar" && (
+        <CalendarMonth
+          year={y}
+          month={m}
+          items={items || []}
+          picked={dayPick}
+          onPick={(ymd) => setDayPick((prev) => (prev === ymd ? "" : ymd))}
+          onToday={() => { setMonth(todayYmd().slice(0, 7)); setDayPick(todayYmd()); }}
+          onOpen={(id) => setDetailId(id)}
           onAnnounce={openAnnouncement}
-          onAdd={() => { setDayPick(""); setShowAddPage(true); }}
-          canAdd
         />
       )}
 
@@ -500,35 +498,52 @@ export default function KegiatanView({
           <button type="button" onClick={load} className="mt-3 min-h-11 rounded-xl bg-[#14633F] px-4 font-semibold text-white">Coba lagi</button>
         </div>
       ) : (
-        <>
-          {filtered.length > 0 && view === "list" && (modePilih || selectedVisibleCount > 0) && (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E3D8] bg-white px-3 py-2.5"
+        <div className="kegiatan-tampilan-masuk">
+          {/* Mode pilih: bar atas berubah menjadi × / N dipilih / Pilih semua. */}
+          {modePilih && (
+            <div className="mb-3 flex items-center gap-1 rounded-xl border border-[#E7E3D8] bg-white px-1.5 py-1"
               data-testid="kegiatan-pilih-bar">
-              <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#14201A]">
-                <input type="checkbox" checked={allVisibleSelected} onChange={toggleVisibleSelection}
-                  data-testid={ACTIVITIES.selectAll} className="h-5 w-5 accent-[#14633F]" />
-                Pilih semua yang tampil ({filtered.length})
-              </label>
+              <button type="button" onClick={keluarModePilih} aria-label="Keluar mode pilih"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6]">
+                <X size={20} />
+              </button>
+              <span className="min-w-0 flex-1 truncate text-sm font-bold text-[#14201A]"
+                data-testid="kegiatan-pilih-jumlah">
+                {selectedVisibleCount} dipilih
+              </span>
+              <button type="button" onClick={toggleVisibleSelection} data-testid={ACTIVITIES.selectAll}
+                className="min-h-10 shrink-0 rounded-lg px-2.5 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
+                {allVisibleSelected ? "Batal pilih semua" : "Pilih semua"}
+              </button>
+            </div>
+          )}
+
+          {/* Aksi mode pilih versi laptop (bar melayang hanya untuk HP). */}
+          {modePilih && (
+            <div className="mb-3 hidden items-center gap-2 rounded-xl bg-[#14201A] px-3 py-2 lg:flex"
+              data-testid="kegiatan-aksi-pilih-desktop">
+              <span className="min-w-0 flex-1 text-sm font-semibold text-white">{selectedVisibleCount} dipilih</span>
+              {selectedVisibleCount === 1 && (
+                <button type="button" onClick={() => openAnnouncement(selectedTargets[0])}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold text-white hover:bg-white/10">
+                  <Megaphone size={15} /> Umumkan
+                </button>
+              )}
+              {selectedVisibleCount === 1 && (
+                <button type="button" onClick={() => setEditItem(selectedTargets[0])}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold text-white hover:bg-white/10">
+                  <Pencil size={15} /> Ubah
+                </button>
+              )}
               {selectedVisibleCount > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-[#14201A]" data-testid="kegiatan-pilih-jumlah">
-                    {selectedVisibleCount} kegiatan dipilih
-                  </span>
-                  {sameDaySelected && (
-                    <button type="button" onClick={buatGabungan}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-xl border-2 border-[#14633F] px-4 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
-                      <Layers size={16} /> Gabungkan
-                    </button>
-                  )}
-                  <button type="button" onClick={deleteSelected} data-testid={ACTIVITIES.deleteSelected}
-                    aria-label={`Hapus ${selectedVisibleCount} kegiatan terpilih`}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#A32A2A] px-4 text-sm font-semibold text-white hover:brightness-95">
-                    <Trash2 size={16} /> Hapus
-                  </button>
-                </div>
+                <button type="button" onClick={deleteSelected}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold text-[#FF9B9B] hover:bg-white/10">
+                  <Trash2 size={15} /> Hapus
+                </button>
               )}
             </div>
           )}
+
           {filtered.length === 0 ? (
             <div className="bg-white rounded-2xl border border-[#E7E3D8] p-10 text-center text-[#5F6B63]">
               {search || typeFilter !== "all" || phaseFilter !== "all" || dayFilter
@@ -549,7 +564,7 @@ export default function KegiatanView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F0EEE6]">
-                  {paged.map((k) => (
+                  {pagedAll.map((k) => (
                     <tr key={k.id} className="cursor-pointer hover:bg-[#F6F4EE]" onClick={() => setDetailId(k.id)}>
                       <td className="whitespace-nowrap px-3 py-2.5 text-[#5F6B63]">{tanggalSingkat(k.date)}</td>
                       <td className="px-3 py-2.5 font-semibold text-[#14201A]">{k.name}</td>
@@ -573,7 +588,7 @@ export default function KegiatanView({
             </div>
           ) : view === "slide" ? (
             <div className="space-y-3" data-testid="kegiatan-slide">
-              {paged.map((k) => (
+              {pagedAll.map((k) => (
                 <div key={k.id} className="flex min-w-0 items-center gap-2 rounded-2xl border border-[#E7E3D8] bg-white p-3 hover:border-[#14633F] sm:p-5">
                   <button type="button" onClick={() => setDetailId(k.id)} className="min-w-0 flex-1 text-left">
                     <div className="text-xs font-semibold text-[#5F6B63]">{tanggalPanjang(k.date)}</div>
@@ -594,66 +609,129 @@ export default function KegiatanView({
               ))}
             </div>
           ) : (
-            <div className="space-y-6">
-              {groups.filter((g) => g.items.length > 0).map((g) => (
-                <section key={g.key} data-testid={`kegiatan-group-${g.key}`}>
+            <>
+              {/* Dua bagian saja: Terlaksana dan Akan datang. */}
+              {groups.filter((g) => g.key !== "selesai" && g.items.length > 0).map((g) => (
+                <section key={g.key} className="mb-5" data-testid={`kegiatan-group-${g.key}`}>
                   <div className="mb-2 flex items-center gap-2">
-                    <span
-                      className="flex h-[18px] w-[18px] shrink-0 items-center justify-center"
-                      style={{ color: g.iconColor }}
-                      aria-hidden="true"
-                    >
-                      <StatusIcon group={g.key} size={18} />
-                    </span>
                     <span className="text-[13px] font-bold text-[#14201A]">{g.label}</span>
-                    <span className="text-xs text-[#5F6B63]">{g.items.length} kegiatan</span>
+                    <span className="text-[13px] font-bold text-[#5F6B63]">· {g.items.length}</span>
                   </div>
-                  <div className="grid gap-3">
-                    {groupSessions(g.items).map((grp) => (
+                  <div className="grid gap-2.5">
+                    {groupSessions(g.items).map((grp, i) => (
                       grp.single
-                        ? <KegiatanCard key={grp.key} k={grp.k} selected={selectedIds.has(grp.k.id)} onSelect={() => toggleSelection(grp.k.id)}
-                            onOpen={() => setDetailId(grp.k.id)} onAnnounce={openAnnouncement} />
-                        : <SessionGroupCard key={grp.key} group={grp} selectedIds={selectedIds} onToggle={toggleSelection} onOpen={setDetailId} onOpenGabungan={setGabunganId} onAnnounce={openAnnouncement} />
+                        ? <KegiatanCard key={grp.key} k={grp.k}
+                            modePilih={modePilih}
+                            selected={selectedIds.has(grp.k.id)}
+                            onSelect={() => toggleSelection(grp.k.id)}
+                            onOpen={() => setDetailId(grp.k.id)}
+                            onTahan={() => tahanKartu(grp.k.id)}
+                            delay={Math.min(i, 6) * 40}
+                            onAnnounce={openAnnouncement} />
+                        : <SessionGroupCard key={grp.key} group={grp} modePilih={modePilih}
+                            selectedIds={selectedIds} onToggle={toggleSelection}
+                            onOpen={setDetailId} onOpenGabungan={setGabunganId}
+                            onAnnounce={openAnnouncement} />
                     ))}
                   </div>
                 </section>
               ))}
-            </div>
+
+              {aktifItems.length === 0 && (
+                <div className="rounded-2xl border border-[#E7E3D8] bg-white p-8 text-center text-sm text-[#5F6B63]">
+                  Tidak ada kegiatan yang sedang berlangsung atau akan datang pada periode ini.
+                </div>
+              )}
+
+              {/* Tautan kecil di tengah: buka daftar kegiatan selesai bulan ini. */}
+              {selesaiItems.length > 0 && (
+                <div className="mb-4 flex justify-center">
+                  <button
+                    type="button"
+                    data-testid="kegiatan-selesai-toggle"
+                    onClick={() => setSelesaiTerbuka((v) => !v)}
+                    aria-expanded={selesaiTerbuka}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-[#5F6B63] hover:bg-[#F0EEE6] hover:text-[#0E4E31]"
+                  >
+                    <CalendarDays size={14} />
+                    {selesaiTerbuka ? "Sembunyikan kegiatan selesai" : `Lihat kegiatan selesai (${selesaiItems.length})`}
+                  </button>
+                </div>
+              )}
+
+              {selesaiTerbuka && selesaiItems.length > 0 && (
+                <section className="mb-4" data-testid="kegiatan-group-selesai">
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="text-[13px] font-bold text-[#14201A]">Selesai</span>
+                    <span className="text-[13px] font-bold text-[#5F6B63]">· {selesaiItems.length}</span>
+                  </div>
+                  <div className="grid gap-2.5">
+                    {groupSessions(selesaiItems).map((grp, i) => (
+                      grp.single
+                        ? <KegiatanCard key={grp.key} k={grp.k}
+                            modePilih={modePilih}
+                            selected={selectedIds.has(grp.k.id)}
+                            onSelect={() => toggleSelection(grp.k.id)}
+                            onOpen={() => setDetailId(grp.k.id)}
+                            onTahan={() => tahanKartu(grp.k.id)}
+                            delay={Math.min(i, 6) * 40}
+                            onAnnounce={openAnnouncement} />
+                        : <SessionGroupCard key={grp.key} group={grp} modePilih={modePilih}
+                            selectedIds={selectedIds} onToggle={toggleSelection}
+                            onOpen={setDetailId} onOpenGabungan={setGabunganId}
+                            onAnnounce={openAnnouncement} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <ListPagination
+                page={safePage}
+                pageCount={pageCount}
+                onPrev={() => setPage((p) => Math.max(1, p - 1))}
+                onNext={() => setPage((p) => Math.min(pageCount, p + 1))}
+                total={aktifItems.length}
+                pageSize={PAGE_SIZE}
+              />
+            </>
           )}
-          <ListPagination
-            page={safePage}
-            pageCount={pageCount}
-            onPrev={() => setPage((p) => Math.max(1, p - 1))}
-            onNext={() => setPage((p) => Math.min(pageCount, p + 1))}
-            total={filtered.length}
-            pageSize={PAGE_SIZE}
-          />
-        </>
+        </div>
       )}
 
       {/* Tombol tambah melayang lama diganti BarAksiMelayang di HP.
           ListFab memakai portal ke body, jadi harus digating lewat JS. */}
       {layarLebar && <ListFab onAdd={openAddPage} addLabel="Tambah Kegiatan" />}
-      <BarAksiMelayang
-        testid="kegiatan-bar"
-        cari={{
-          nilai: search,
-          onChange: setSearch,
-          placeholder: "Cari kegiatan",
-        }}
-        filter={{ aktif: filterAktif, onBuka: bukaFilterBar }}
-        tambah={{ onClick: openAddPage, label: "Tambah kegiatan" }}
-        halaman={{
-          page: safePage,
-          pageCount,
-          onPrev: () => gantiHalaman(safePage - 1),
-          onNext: () => gantiHalaman(safePage + 1),
-        }}
-        aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
-        pilih={view === "list" && selectedVisibleCount > 0
-          ? { jumlah: selectedVisibleCount, onHapus: deleteSelected }
-          : null}
-      />
+
+      {/* Ruang kosong di akhir daftar setinggi bar melayang + jarak aman,
+          supaya bar tidak menimpa kartu terakhir (termasuk di HP kecil). */}
+      <div aria-hidden="true" className="h-[calc(3.25rem+1.5rem)] lg:hidden" />
+
+      {modePilih ? (
+        <BarAksiPilih
+          jumlah={selectedVisibleCount}
+          onUmumkan={selectedVisibleCount === 1 ? () => openAnnouncement(selectedTargets[0]) : null}
+          onUbah={selectedVisibleCount === 1 ? () => setEditItem(selectedTargets[0]) : null}
+          onHapus={selectedVisibleCount > 0 ? deleteSelected : null}
+        />
+      ) : (
+        <BarAksiMelayang
+          testid="kegiatan-bar"
+          cari={{
+            nilai: search,
+            onChange: setSearch,
+            placeholder: "Cari kegiatan",
+          }}
+          filter={{ aktif: filterAktif, onBuka: bukaFilterBar }}
+          tambah={{ onClick: openAddPage, label: "Tambah kegiatan" }}
+          halaman={{
+            page: safePage,
+            pageCount,
+            onPrev: () => gantiHalaman(safePage - 1),
+            onNext: () => gantiHalaman(safePage + 1),
+          }}
+          aksi={{ onClick: () => setAksiBarOpen(true), label: "Aksi lainnya" }}
+        />
+      )}
 
       <FilterBarModal
         open={filterBarOpen}
@@ -718,6 +796,8 @@ export default function KegiatanView({
               onClick: () => setView("slide") },
             { key: "refresh", testid: "kegiatan-bar-aksi-refresh", label: "Segarkan", icon: RefreshCw,
               onClick: () => load() },
+            { key: "panduan", testid: ACTIVITIES.helpButton, label: "Animasi panduan", icon: Play,
+              onClick: () => setShowHelp(true) },
           ]}
         />
       )}
@@ -731,12 +811,13 @@ export default function KegiatanView({
         />
       )}
       {showHelp && <KegiatanBantuanModal onClose={() => setShowHelp(false)} />}
-      {gabungOpen && gabungToken && (
-        <ShareRekapDialog
-          open={gabungOpen}
-          onClose={() => { setGabungOpen(false); setGabungToken(null); }}
-          mode="gabungan"
-          id={gabungToken}
+      {/* Ubah satu kegiatan langsung dari daftar (mode pilih → Ubah). */}
+      {editItem && (
+        <KegiatanFormModal
+          initial={editItem}
+          suggestions={Array.isArray(items) ? items : []}
+          onClose={() => setEditItem(null)}
+          onDone={() => { setEditItem(null); setModePilih(false); setSelectedIds(new Set()); load(); }}
         />
       )}
       {gabunganId && <RekapGabunganModal kegiatanId={gabunganId} onClose={() => setGabunganId(null)} />}
@@ -782,26 +863,6 @@ const MAPS_URL = (k) => `https://www.google.com/maps/search/?api=1&query=${encod
  * bersama oleh daftar (pilih beberapa) dan menu Aksi di halaman Detail.
  */
 
-/** Tautan lokasi terpisah: membuka Google Maps tanpa membuka detail kegiatan. */
-function LocationLink({ k, className = "" }) {
-  if (!k.location && !k.maps_query) return null;
-  return (
-    <a
-      href={MAPS_URL(k)}
-      target="_blank"
-      rel="noreferrer"
-      onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.stopPropagation()}
-      data-testid={`kegiatan-lokasi-${k.id}`}
-      title="Buka lokasi di Google Maps"
-      className={`inline-flex min-w-0 items-center gap-1 rounded text-[#5F6B63] underline decoration-[#D9D4C5] underline-offset-2 transition-colors hover:text-[#0E4E31] hover:decoration-[#14633F] ${className}`}
-    >
-      <MapPin size={13} className="shrink-0" />
-      <span className="truncate">{k.location || k.maps_query}</span>
-    </a>
-  );
-}
-
 function DateBlock({ k, muted = false }) {
   const [, mm, dd] = String(k.date || "").split("-");
   const month = MONTH_SHORT[(parseInt(mm, 10) || 1) - 1];
@@ -818,125 +879,178 @@ function DateBlock({ k, muted = false }) {
   );
 }
 
-/** Ikon status Layar 30 — bentuk berbeda per status, selalu ditemani teks. */
-function StatusIcon({ group, size = 13 }) {
-  const common = { size, strokeWidth: 2, "aria-hidden": "true" };
-  if (group === "terlaksana") return <CheckCircle2 {...common} />;
-  if (group === "akan_datang") return <Clock {...common} />;
-  return <Lock {...common} />;
+/** Jam gaya Indonesia: "19.30–21.00". */
+function jamRentang(k) {
+  const rapikan = (t) => String(t || "").slice(0, 5).replace(":", ".");
+  if (!k?.start_time) return "";
+  return `${rapikan(k.start_time)}–${rapikan(k.end_time)}`;
 }
 
-/** Chip jenis kegiatan: latar netral + titik warna jenis + nama jenis. */
-function JenisChip({ type }) {
-  const chip = JENIS_CHIP[jenisOf(type)];
-  return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-      style={{ backgroundColor: "#F0EEE6", color: chip.text }}
-    >
-      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: chip.dot }} aria-hidden="true" />
-      {typeLabel(type)}
-    </span>
-  );
+/** Judul tanggal kalender: "Sabtu, 12 Des". */
+function tanggalHariSingkat(ymd) {
+  if (!ymd) return "-";
+  const [y, m, d] = String(ymd).slice(0, 10).split("-").map((x) => parseInt(x, 10));
+  const dt = new Date(y, m - 1, d);
+  const hari = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"][dt.getDay()];
+  return `${hari}, ${d} ${MONTH_SHORT[m - 1]}`;
 }
 
-function KegiatanCard({ k, selected, onSelect, onOpen, onAnnounce }) {
+/** Tahan lama (long press) → jalankan aksi; klik biasa tetap jalan. */
+function useTahanLama(onTahan, onKlik) {
+  const timerRef = useRef(null);
+  const tahanRef = useRef(false);
+  const mulai = () => {
+    tahanRef.current = false;
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      tahanRef.current = true;
+      onTahan?.();
+    }, 450);
+  };
+  const batal = () => clearTimeout(timerRef.current);
+  const klik = () => {
+    batal();
+    if (tahanRef.current) { tahanRef.current = false; return; }
+    onKlik?.();
+  };
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+  return {
+    onPointerDown: mulai,
+    onPointerUp: batal,
+    onPointerLeave: batal,
+    onPointerCancel: batal,
+    onContextMenu: (e) => e.preventDefault(),
+    onClick: klik,
+  };
+}
+
+/**
+ * Kartu kegiatan — SATU pola untuk semua status.
+ * Baris atas: kotak tanggal · nama penuh (maks 2 baris) + jam · label status.
+ * Garis pemisah, lalu baris bawah: jumlah absen (atau "Belum dimulai") + Umumkan.
+ */
+function KegiatanCard({ k, modePilih, selected, onSelect, onOpen, onTahan, onAnnounce, delay = 0 }) {
   const group = phaseGroup(k);
   const meta = phaseMeta(group);
-  const summary = [k.teacher, k.material].filter(Boolean).join(" · ");
   const counts = k.counts || {};
   const sudah = counts.hadir ?? 0;
   const total = counts.total ?? 0;
+  const tahan = useTahanLama(onTahan, onOpen);
+
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={onOpen}
+      {...tahan}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); }
       }}
       aria-label={`Buka detail kegiatan ${k.name}`}
       data-testid={`kegiatan-card-${k.id}`}
-      className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-[18px] border bg-white py-3 pl-4 pr-3 outline-none transition-colors hover:border-[#14633F] focus-visible:border-[#14633F] focus-visible:ring-2 focus-visible:ring-[#14633F] focus-visible:ring-offset-1 sm:gap-4 sm:pr-4 ${
+      style={delay ? { animationDelay: `${delay}ms` } : undefined}
+      className={`kegiatan-kartu-masuk flex cursor-pointer select-none items-stretch gap-2.5 rounded-[18px] border bg-white p-3 outline-none transition-colors hover:border-[#14633F] focus-visible:border-[#14633F] focus-visible:ring-2 focus-visible:ring-[#14633F] focus-visible:ring-offset-1 ${
         selected ? "border-[#14633F] bg-[#F6F4EE]" : "border-[#E7E3D8]"
       }`}
     >
-      {/* bar kiri 6px warna penuh status */}
-      <span
-        className="absolute inset-y-0 left-0 w-1.5"
-        style={{ backgroundColor: meta.solid }}
-        aria-hidden="true"
-      />
-
-      <label
-        className="flex h-10 w-6 shrink-0 items-center justify-center"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-        title={`Pilih kegiatan ${k.name}`}
-      >
-        <input
-          type="checkbox"
-          checked={selected}
-          onChange={onSelect}
-          aria-label={`Pilih kegiatan ${k.name}`}
-          data-testid={`${ACTIVITIES.checkboxPrefix}-${k.id}`}
-          className="h-4 w-4 accent-[#14633F]"
-        />
-      </label>
+      {modePilih && (
+        <label
+          className="flex w-6 shrink-0 items-center justify-center"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+          title={`Pilih kegiatan ${k.name}`}
+        >
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onSelect}
+            aria-label={`Pilih kegiatan ${k.name}`}
+            data-testid={`${ACTIVITIES.checkboxPrefix}-${k.id}`}
+            className="h-5 w-5 accent-[#14633F]"
+          />
+        </label>
+      )}
 
       <DateBlock k={k} muted={group === "selesai"} />
 
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="line-clamp-2 text-[15px] font-bold leading-snug text-[#14201A]">{k.name}</div>
+            <div className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#5F6B63]">
+              <Clock size={12} className="shrink-0" /> {jamRentang(k)}
+            </div>
+          </div>
           <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+            className="mt-0.5 inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10.5px] font-bold"
             style={{ backgroundColor: meta.iconBg, color: meta.iconColor }}
           >
-            <StatusIcon group={group} />
             {meta.badge}
           </span>
-          <JenisChip type={k.type} />
-          <FilterBadges k={k} />
-          {k.auto_closed && <span className="shrink-0 text-[10px] text-[#5F6B63]">(auto)</span>}
-          {(k.penjaga || []).length > 0 && (
-            <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E3EEFB] px-2 py-0.5 text-[11px] font-semibold text-[#1D4F91]"
-              title={`Petugas presensi: ${(k.penjaga || []).join(", ")}`}
-              data-testid={`kegiatan-penjaga-${k.id}`}
-            >
-              <UserCheck size={11} /> Petugas {(k.penjaga || []).length}
-            </span>
-          )}
         </div>
-        <div className="mt-1 truncate text-[15px] font-bold text-[#14201A]">{k.name}</div>
-        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5F6B63]">
-          <span className="inline-flex shrink-0 items-center gap-1">
-            <Clock size={12} /> {k.start_time}–{k.end_time}
+
+        <div className="my-2 border-t border-[#F0EEE6]" aria-hidden="true" />
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 text-[12px] text-[#5F6B63]">
+            {group === "akan_datang" ? (
+              "Belum dimulai"
+            ) : (
+              <>
+                <b className="text-[13px] font-bold tabular-nums text-[#14201A]">{sudah}</b>
+                {" dari "}
+                <b className="text-[13px] font-bold tabular-nums text-[#14201A]">{total}</b>
+                {" sudah absen"}
+              </>
+            )}
           </span>
-          <span className="hidden shrink-0 text-[#D9D4C5] sm:inline">·</span>
-          <LocationLink k={k} className="max-w-full" />
+          <button
+            type="button"
+            data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
+            onClick={(event) => { event.stopPropagation(); onAnnounce?.(k); }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#14633F] px-2.5 text-[11.5px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]"
+          >
+            <Megaphone size={13} /> Umumkan
+          </button>
         </div>
-        {summary && <div className="mt-0.5 truncate text-xs text-[#5F6B63]">{summary}</div>}
       </div>
+    </div>
+  );
+}
 
-      <div className="flex shrink-0 flex-col items-end gap-0.5">
-        <span className="text-[17px] font-bold leading-none tabular-nums text-[#14201A]">
-          {sudah}/{total}
+/** Bar aksi gelap saat mode pilih — menggantikan bar melayang. */
+function BarAksiPilih({ jumlah, onUmumkan, onUbah, onHapus }) {
+  return (
+    <div
+      className="kegiatan-aksi-naik pointer-events-none fixed inset-x-0 z-30 px-4 lg:hidden"
+      style={{ bottom: "calc(var(--ek-nav-total, 4rem) + 0.5rem + env(safe-area-inset-bottom))" }}
+      data-testid="kegiatan-aksi-pilih"
+    >
+      <div className="pointer-events-auto mx-auto flex h-[52px] max-w-lg items-center gap-1 rounded-full bg-[#14201A] px-2 shadow-[0_6px_20px_rgba(20,32,26,0.28)]">
+        <span className="min-w-0 flex-1 truncate pl-2 text-sm font-semibold text-white">
+          {jumlah} dipilih
         </span>
-        <span className="text-[11px] text-[#5F6B63]">sudah absen</span>
+        {onUmumkan && (
+          <button type="button" onClick={onUmumkan} data-testid="kegiatan-aksi-umumkan"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-white hover:bg-white/10">
+            <Megaphone size={15} /> Umumkan
+          </button>
+        )}
+        {onUbah && (
+          <button type="button" onClick={onUbah} data-testid="kegiatan-aksi-ubah"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-white hover:bg-white/10">
+            <Pencil size={15} /> Ubah
+          </button>
+        )}
+        {onHapus && (
+          <button type="button" onClick={onHapus} data-testid={ACTIVITIES.deleteSelected}
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-[#FF9B9B] hover:bg-white/10">
+            <Trash2 size={15} /> Hapus
+          </button>
+        )}
       </div>
-
-      <button
-        type="button"
-        data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
-        onClick={(event) => { event.stopPropagation(); onAnnounce?.(k); }}
-        onKeyDown={(event) => event.stopPropagation()}
-        className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#14633F] px-2 text-[11px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] sm:gap-1.5 sm:px-2.5 sm:text-xs"
-      >
-        <Megaphone size={14} /> Umumkan
-      </button>
-
-      <ChevronRight size={18} className="shrink-0 text-[#D9D4C5] transition-colors group-hover:text-[#0E4E31]" />
     </div>
   );
 }
@@ -948,14 +1062,13 @@ function KegiatanCard({ k, selected, onSelect, onOpen, onAnnounce }) {
  * peserta yang hadir sesi pagi tidak otomatis terhitung hadir di sesi lain.
  * Daftar hanya menampilkan ringkasan; rekap per sesi & salin jadwal ada di detail.
  */
-function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan, onAnnounce }) {
+function SessionGroupCard({ group, modePilih, selectedIds, onToggle, onOpen, onOpenGabungan, onAnnounce }) {
   const first = group.items[0];
-  const [, , day] = String(first.date || "").split("-");
   const times = group.items.map((k) => k.start_time).filter(Boolean);
   const range = times.length ? `${times[0]}–${group.items[group.items.length - 1].end_time}` : "";
   return (
     <div
-      className="rounded-2xl border border-[#E7E3D8] bg-white p-3 sm:p-4"
+      className="rounded-[18px] border border-[#E7E3D8] bg-white p-3"
       data-testid={`kegiatan-sesi-group-${first.session_group_id}`}
     >
       <div
@@ -967,30 +1080,31 @@ function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan
         }}
         aria-label={`Buka rekap gabungan semua sesi ${first.base_name || first.name}`}
         data-testid={`kegiatan-sesi-group-header-${first.session_group_id}`}
-        className="flex cursor-pointer items-center gap-3 rounded-xl outline-none transition-colors hover:bg-[#F6F4EE] focus-visible:ring-2 focus-visible:ring-[#14633F] sm:gap-4"
+        className="flex cursor-pointer items-center gap-2.5 rounded-xl outline-none transition-colors hover:bg-[#F6F4EE] focus-visible:ring-2 focus-visible:ring-[#14633F]"
       >
         <DateBlock k={first} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-semibold text-[#14201A]">{first.base_name || first.name}</span>
+          <div className="line-clamp-2 text-[15px] font-bold leading-snug text-[#14201A]">
+            {first.base_name || first.name}
           </div>
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5F6B63]">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5F6B63]">
             {range && (
               <span className="inline-flex shrink-0 items-center gap-1">
-                <Clock size={12} /> {range}
+                <Clock size={12} /> {range.replace(/:/g, ".")}
               </span>
             )}
-            <span className="hidden shrink-0 text-[#D9D4C5] sm:inline">·</span>
-            <LocationLink k={first} className="max-w-full" />
+            <span className="shrink-0 rounded-full bg-[#F0EEE6] px-2 py-0.5 text-[10.5px] font-bold text-[#3A4540]">
+              {group.items.length} sesi
+            </span>
           </div>
         </div>
-        <span className="hidden shrink-0 text-[11px] text-[#5F6B63] sm:inline">{typeLabel(first.type)}</span>
         <ChevronRight size={18} className="shrink-0 text-[#D9D4C5]" />
       </div>
 
-      <ul className="mt-2.5 divide-y divide-[#F0EEE6] border-t border-[#F0EEE6]">
+      <ul className="mt-2 divide-y divide-[#F0EEE6] border-t border-[#F0EEE6]">
         {group.items.map((k) => {
           const meta = phaseMeta(phaseOf(k));
+          const counts = k.counts || {};
           return (
             <li key={k.id}>
               <div
@@ -1002,29 +1116,44 @@ function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan
                 }}
                 aria-label={`Buka detail sesi ${k.session_label || ""} ${first.base_name || first.name}`}
                 data-testid={`kegiatan-card-${k.id}`}
-                className="group flex cursor-pointer items-center gap-3 rounded-lg px-1 py-2 outline-none transition-colors hover:bg-[#F6F4EE] focus-visible:bg-[#F6F4EE] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#14633F]"
+                className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-2 outline-none transition-colors hover:bg-[#F6F4EE] focus-visible:bg-[#F6F4EE] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#14633F]"
               >
-                <label
-                  className="flex h-8 w-6 shrink-0 items-center justify-center"
-                  onClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => e.stopPropagation()}
-                  title={`Pilih sesi ${k.session_label || ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.has(k.id)}
-                    onChange={() => onToggle(k.id)}
-                    aria-label={`Pilih sesi ${k.session_label || ""}`}
-                    data-testid={`${ACTIVITIES.checkboxPrefix}-${k.id}`}
-                    className="h-4 w-4 accent-[#14633F]"
-                  />
-                </label>
-                <span className="w-14 shrink-0 text-sm font-semibold text-[#0E4E31]">{k.session_label || "Sesi"}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-[#5F6B63]">
-                  {k.start_time}–{k.end_time}
-                  {k.teacher ? ` · ${k.teacher}` : ""}
-                </span>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${meta.cls}`}>{meta.badge}</span>
+                {modePilih && (
+                  <label
+                    className="flex w-6 shrink-0 items-center justify-center"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    title={`Pilih sesi ${k.session_label || ""}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(k.id)}
+                      onChange={() => onToggle(k.id)}
+                      aria-label={`Pilih sesi ${k.session_label || ""}`}
+                      data-testid={`${ACTIVITIES.checkboxPrefix}-${k.id}`}
+                      className="h-5 w-5 accent-[#14633F]"
+                    />
+                  </label>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="shrink-0 text-[12px] font-bold text-[#0E4E31]">{k.session_label || "Sesi"}</span>
+                    <span className="min-w-0 truncate text-[11.5px] text-[#5F6B63]">
+                      <Clock size={11} className="mr-0.5 inline" /> {jamRentang(k)}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[#5F6B63]">
+                    {phaseGroup(k) === "akan_datang" ? "Belum dimulai" : (
+                      <>
+                        <b className="font-bold tabular-nums text-[#14201A]">{counts.hadir ?? 0}</b>
+                        {" dari "}
+                        <b className="font-bold tabular-nums text-[#14201A]">{counts.total ?? 0}</b>
+                        {" sudah absen"}
+                      </>
+                    )}
+                  </div>
+                </div>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold ${meta.cls}`}>{meta.badge}</span>
                 <button
                   type="button"
                   data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
@@ -1032,9 +1161,8 @@ function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan
                   onKeyDown={(event) => event.stopPropagation()}
                   className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#14633F] px-2 text-[11px] font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]"
                 >
-                  <Megaphone size={14} /> Umumkan
+                  <Megaphone size={13} /> Umumkan
                 </button>
-                <ChevronRight size={16} className="shrink-0 text-[#D9D4C5] transition-colors group-hover:text-[#0E4E31]" />
               </div>
             </li>
           );
@@ -1044,117 +1172,16 @@ function SessionGroupCard({ group, selectedIds, onToggle, onOpen, onOpenGabungan
   );
 }
 
+
 /**
- * Jendela bersama untuk satu tanggal kalender.
- * Judul "{Hari}, {tgl} {Bulan} {tahun}", subjudul "{n} kegiatan".
- * Tiap kegiatan satu kartu: jenis, status, label sesi, judul, jam WITA,
- * tombol Absensi dan Detail dan edit. Tombol tambah selalu tampil.
+ * Kisi kalender bulan (Sen–Min) + daftar kegiatan tanggal terpilih di bawahnya.
+ * Titik hijau = ada kegiatan yang sudah lewat, biru = akan datang.
+ * Hari ini = lingkaran garis hijau; tanggal terpilih = lingkaran hijau penuh.
  */
-function DayKegiatanModal({ ymd, items, onClose, onOpen, onEdit, onAnnounce, onAdd, canAdd }) {
-  // Kegiatan bersesi digabung menjadi satu kartu (jam sesi pertama s.d. terakhir).
-  const kartu = useMemo(() => {
-    const out = [];
-    (items || []).forEach((k) => {
-      if (k.session_group_id) {
-        const ada = out.find((x) => x.session_group_id === k.session_group_id);
-        if (ada) {
-          ada.sesi.push(k);
-          if (String(k.start_time || "") < String(ada.start_time || "")) ada.start_time = k.start_time;
-          if (String(k.end_time || "") > String(ada.end_time || "")) ada.end_time = k.end_time;
-          return;
-        }
-        out.push({ ...k, sesi: [k] });
-        return;
-      }
-      out.push({ ...k, sesi: [] });
-    });
-    out.forEach((k) => k.sesi.sort((a, b) => String(a.start_time).localeCompare(String(b.start_time))));
-    return out.sort((a, b) => String(a.start_time || "").localeCompare(String(b.start_time || "")));
-  }, [items]);
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={tanggalSingkat(ymd)}
-      subtitle={kartu.length ? `${kartu.length} kegiatan` : "Belum ada kegiatan"}
-      testid="kalender-hari-modal"
-      maxWidth={560}
-    >
-      <div className="space-y-2">
-        {kartu.length === 0 ? (
-          <p className="rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] px-3 py-4 text-center text-sm text-[#5F6B63]">
-            Belum ada kegiatan pada tanggal ini.
-          </p>
-        ) : kartu.map((k) => {
-          const meta = phaseMeta(phaseOf(k));
-          const judul = k.base_name || k.name;
-          return (
-            <div key={k.id} data-testid={`kalender-hari-item-${k.id}`}
-              className="flex items-stretch gap-1 rounded-xl border border-[#E7E3D8] bg-[#F6F4EE]">
-              <button type="button" data-testid={`kalender-hari-buka-${k.id}`}
-                onClick={() => onOpen(k.id)}
-                aria-label={`Buka ${judul}`}
-                className="min-w-0 flex-1 rounded-xl p-3 text-left hover:bg-[#F0EEE6]">
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                    style={{ backgroundColor: `${typeColor(k.type)}1a`, color: typeColor(k.type) }}>
-                    {typeLabel(k.type)}
-                  </span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${meta.cls}`}>
-                    {meta.badge}
-                  </span>
-                  {k.sesi.length > 1 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF1D6] px-2 py-0.5 text-[11px] font-bold text-[#6B4500]">
-                      <Layers size={11} /> {k.sesi.length} sesi
-                    </span>
-                  )}
-                  {k.session_label && (
-                    <span className="rounded-full bg-[#E0EDFB] px-2 py-0.5 text-[11px] font-bold text-[#1D4F91]">
-                      {k.session_label}
-                    </span>
-                  )}
-                </span>
-                <span className="mt-1.5 block text-sm font-semibold text-[#14201A]">{judul}</span>
-                <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F6B63]">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock size={12} /> {k.start_time}–{k.end_time}
-                  </span>
-                  {k.location && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {k.location}</span>}
-                </span>
-              </button>
-              <button
-                type="button"
-                data-testid={`${ACTIVITIES.announceButtonPrefix}-${k.id}`}
-                onClick={() => onAnnounce?.(k)}
-                aria-label={`Umumkan ${judul}`}
-                className="flex shrink-0 items-center gap-1 rounded-xl px-2 text-xs font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]"
-              >
-                <Megaphone size={15} /> Umumkan
-              </button>
-              <button type="button" data-testid={`kalender-hari-edit-${k.id}`}
-                onClick={() => onEdit(k)}
-                aria-label="Edit kegiatan"
-                className="flex w-11 shrink-0 items-center justify-center rounded-xl text-[#0E4E31] hover:bg-[#E3F3EA]">
-                <Pencil size={16} />
-              </button>
-            </div>
-          );
-        })}
-        {canAdd && (
-          <button type="button" data-testid="kalender-hari-tambah"
-            onClick={onAdd}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0B6B52] px-4 text-sm font-semibold text-white hover:brightness-110">
-            <CalendarPlus size={16} /> Tambah kegiatan di tanggal ini
-          </button>
-        )}
-      </div>
-    </Modal>
-  );
-}
-
-function CalendarMonth({ year, month, items, onPick, onToday }) {  const first = new Date(year, month - 1, 1);
-  const startDow = first.getDay();
+function CalendarMonth({ year, month, items, picked, onPick, onToday, onOpen, onAnnounce }) {
+  const first = new Date(year, month - 1, 1);
+  // Senin = kolom pertama → geser hari Minggu (0) ke kolom terakhir.
+  const startDow = (first.getDay() + 6) % 7;
   const daysInMonth = new Date(year, month, 0).getDate();
   const cells = [];
   for (let i = 0; i < startDow; i += 1) cells.push(null);
@@ -1162,7 +1189,7 @@ function CalendarMonth({ year, month, items, onPick, onToday }) {  const first =
   const pad = (d) => `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
   const today = todayYmd();
 
-  // Kegiatan bersesi: satu label per kegiatan (jam sesi pertama).
+  // Kegiatan bersesi digabung menjadi satu penanda per kegiatan.
   const byDate = useMemo(() => {
     const map = {};
     (items || []).forEach((k) => {
@@ -1187,84 +1214,87 @@ function CalendarMonth({ year, month, items, onPick, onToday }) {  const first =
     return map;
   }, [items]);
 
+  const hariTerpilih = picked ? (byDate[picked] || []) : [];
+
   return (
-    <div className="mb-3 rounded-2xl border border-[#E7E3D8] bg-white p-2.5 sm:p-3" data-testid="calendar-month">
-      <div className="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[#5F6B63]">
-        {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((h) => <div key={h} className="py-1">{h}</div>)}
-      </div>
-      <div className="grid grid-cols-7 gap-1">
-        {cells.map((d, i) => {
-          if (!d) return <div key={`e${i}`} />;
-          const ymd = pad(d);
-          const list = byDate[ymd] || [];
-          const isToday = ymd === today;
-          return (
-            <button
-              key={ymd}
-              data-testid={`cal-day-${ymd}`}
-              onClick={() => onPick(ymd)}
-              aria-label={`${d} ${MONTH_SHORT[month - 1]} ${year}, ${list.length} kegiatan`}
-              className={`flex min-h-[52px] flex-col items-stretch gap-0.5 rounded-lg border px-0.5 pb-1 pt-1 text-left transition-colors sm:min-h-[74px] ${
-                list.length
-                  ? "border-[#E7E3D8] bg-[#FBFCFA] hover:border-[#14633F]"
-                  : "border-transparent hover:bg-[#F6F4EE]"
-              }`}
-            >
-              <span
-                className={`mx-auto flex h-5 w-5 items-center justify-center rounded-full text-[12px] leading-none sm:mx-0 ${
-                  isToday ? "bg-[#14633F] font-bold text-white" : "font-semibold text-[#14201A]"
-                }`}
+    <div className="kegiatan-tampilan-masuk">
+      <div className="mb-3 rounded-2xl border border-[#E7E3D8] bg-white p-2.5" data-testid="calendar-month">
+        <div className="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[#5F6B63]">
+          {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((h) => <div key={h} className="py-1">{h}</div>)}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {cells.map((d, i) => {
+            if (!d) return <div key={`e${i}`} />;
+            const ymd = pad(d);
+            const list = byDate[ymd] || [];
+            const isToday = ymd === today;
+            const isPicked = ymd === picked;
+            const adaLewat = list.some((k) => phaseGroup(k) !== "akan_datang");
+            const adaDepan = list.some((k) => phaseGroup(k) === "akan_datang");
+            return (
+              <button
+                key={ymd}
+                data-testid={`cal-day-${ymd}`}
+                onClick={() => onPick(ymd)}
+                aria-label={`${d} ${MONTH_SHORT[month - 1]} ${year}, ${list.length} kegiatan`}
+                aria-pressed={isPicked}
+                className="flex min-h-[46px] flex-col items-center justify-start gap-1 rounded-lg py-1 transition-colors hover:bg-[#F6F4EE]"
               >
-                {d}
-              </span>
-              {/* HP: titik penanda */}
-              {list.length > 0 && (
-                <span className="flex justify-center gap-0.5 sm:hidden">
-                  {list.slice(0, 3).map((k) => {
-                    const grup = phaseGroup(k);
-                    const titik = grup === "selesai" ? "bg-[#4A5650]" : grup === "akan_datang" ? "bg-[#1D4F91]" : "bg-[#14633F]";
-                    return <i key={k.id} className={`h-1.5 w-1.5 rounded-full ${titik}`} />;
-                  })}
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-full text-[12.5px] leading-none ${
+                    isPicked
+                      ? "bg-[#14633F] font-bold text-white"
+                      : isToday
+                        ? "border-2 border-[#14633F] font-bold text-[#0E4E31]"
+                        : "font-semibold text-[#14201A]"
+                  }`}
+                >
+                  {d}
                 </span>
-              )}
-              {/* Laptop: chip "jam judul" */}
-              {list.length > 0 && (
-                <span className="hidden w-full flex-col gap-0.5 sm:flex">
-                  {list.slice(0, 2).map((k) => {
-                    const grup = phaseGroup(k);
-                    const warna = grup === "selesai"
-                      ? "bg-[#E7E3D8] text-[#4A5650]"
-                      : grup === "akan_datang"
-                        ? "bg-[#E0EDFB] text-[#1D4F91]"
-                        : "bg-[#E3F3EA] text-[#0E4E31]";
-                    return (
-                      <span
-                        key={k.id}
-                        title={`${k.name} · ${k.start_time}–${k.end_time}`}
-                        className={`block w-full truncate rounded px-1 py-0.5 text-[10.5px] font-semibold leading-tight ${warna}`}
-                      >
-                        {k.start_time} {k.base_name || k.name}
-                      </span>
-                    );
-                  })}
-                  {list.length > 2 && (
-                    <span className="px-1 text-[10px] font-bold text-[#5F6B63]">+{list.length - 2} lagi</span>
-                  )}
+                <span className="flex h-1.5 items-center gap-0.5">
+                  {adaLewat && <i className="h-1.5 w-1.5 rounded-full bg-[#14633F]" aria-hidden="true" />}
+                  {adaDepan && <i className="h-1.5 w-1.5 rounded-full bg-[#1D4F91]" aria-hidden="true" />}
                 </span>
-              )}
-            </button>
-          );
-        })}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F0EEE6] pt-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-[#5F6B63]">
+            <span className="inline-flex items-center gap-1">
+              <i className="h-2 w-2 rounded-full bg-[#14633F]" aria-hidden="true" /> Sudah lewat
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <i className="h-2 w-2 rounded-full bg-[#1D4F91]" aria-hidden="true" /> Akan datang
+            </span>
+          </div>
+          <button type="button" data-testid="calendar-today" onClick={onToday}
+            className="min-h-8 shrink-0 rounded-lg border border-[#E7E3D8] bg-white px-2.5 text-[11px] font-semibold text-[#0E4E31] hover:border-[#14633F]">
+            Hari ini
+          </button>
+        </div>
       </div>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="text-[11px] text-[#5F6B63]">
-          Total <b className="text-[#0E4E31]">{(items || []).length}</b> jadwal pada {MONTH_SHORT[month - 1]} {year}.
-        </p>
-        <button type="button" data-testid="calendar-today" onClick={onToday}
-          className="min-h-9 rounded-lg border border-[#E7E3D8] bg-white px-2.5 text-[11px] font-semibold text-[#0E4E31] hover:border-[#14633F]">
-          Hari ini
-        </button>
-      </div>
+
+      {picked && (
+        <section className="mb-4" data-testid="kalender-hari">
+          <div className="mb-2 flex items-baseline gap-1.5">
+            <h3 className="text-[13px] font-bold text-[#14201A]">{tanggalHariSingkat(picked)}</h3>
+            <span className="text-[13px] font-bold text-[#5F6B63]">· {hariTerpilih.length} kegiatan</span>
+          </div>
+          {hariTerpilih.length === 0 ? (
+            <p className="rounded-xl border border-[#E7E3D8] bg-white px-3 py-4 text-center text-sm text-[#5F6B63]">
+              Belum ada kegiatan pada tanggal ini.
+            </p>
+          ) : (
+            <div className="grid gap-2.5">
+              {hariTerpilih.map((k) => (
+                <KegiatanCard key={k.id} k={k} modePilih={false} selected={false}
+                  onSelect={() => {}} onOpen={() => onOpen(k.id)} onAnnounce={onAnnounce} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
