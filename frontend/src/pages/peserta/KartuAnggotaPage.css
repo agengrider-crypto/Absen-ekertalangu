@@ -45,7 +45,7 @@
 }
 
 .kartu-page-enter {
-  animation: kartu-halaman-masuk 200ms ease-out both;
+  animation: kartu-halaman-masuk 200ms ease-out backwards;
 }
 
 .kartu-page-exit {

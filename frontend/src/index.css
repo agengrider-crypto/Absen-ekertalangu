@@ -167,8 +167,12 @@ body {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: none; }
 }
+/* fill-mode `backwards`, bukan `both`: dengan `both` nilai akhir animasi tetap
+   menempel sebagai matrix transform, dan transform pada induk membuat
+   `position: fixed` anak-anaknya mengikuti induk (bukan viewport) sehingga
+   overlay layar penuh (mis. "Absen berhasil") terpotong. */
 main > * {
-    animation: riseIn 0.32s ease-out both;
+    animation: riseIn 0.32s ease-out backwards;
 }
 
 /* Skeleton: gradasi #ECE9DF → #F6F4EE → #ECE9DF */

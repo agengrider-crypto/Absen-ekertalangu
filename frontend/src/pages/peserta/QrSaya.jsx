@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, RefreshCw, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -116,7 +117,10 @@ export default function QrSaya({ user }) {
   if (sukses) {
     const persen = Math.max(0, Math.min(1, sisaMs / SUKSES_MS));
     const angka = Math.max(1, Math.ceil(sisaMs / 1000));
-    return (
+    // Dirender lewat portal ke <body>: animasi masuk `main > *` memakai
+    // transform, dan transform pada induk membuat `position: fixed` mengikuti
+    // induk itu (bukan viewport) sehingga layar sukses terpotong.
+    return createPortal(
       <div
         data-testid="qr-absen-sukses"
         className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white px-6 text-center"
@@ -153,7 +157,8 @@ export default function QrSaya({ user }) {
           </span>
         </div>
         <p className="mt-2 text-xs text-[#5F6B63]">Kembali ke halaman QR otomatis.</p>
-      </div>
+      </div>,
+      document.body
     );
   }
 
