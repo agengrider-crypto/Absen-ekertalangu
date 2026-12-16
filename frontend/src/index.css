@@ -210,6 +210,28 @@ main > * {
     }
 }
 
+/* Panel "Lengkapi jenis kelamin": masuk dari kanan, fade + geser 8px, 200 ms. */
+@keyframes lengkapi-panel-masuk {
+    from { opacity: 0; transform: translateX(8px); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes lengkapi-panel-keluar {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: translateX(8px); }
+}
+.lengkapi-panel-enter {
+    animation: lengkapi-panel-masuk 200ms ease-out backwards;
+}
+.lengkapi-panel-exit {
+    animation: lengkapi-panel-keluar 200ms ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+    .lengkapi-panel-enter,
+    .lengkapi-panel-exit {
+        animation: none !important;
+    }
+}
+
 /* Skeleton: gradasi #ECE9DF → #F6F4EE → #ECE9DF */
 @keyframes skeletonShimmer {
     0% { background-position: 100% 0; }

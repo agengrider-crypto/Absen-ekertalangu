@@ -13103,6 +13103,66 @@ async def pendaftaran_acak_grup(kegiatan_id: str, body: dict, request: Request,
     return _pendaftaran_serialize(k, counts.get(kegiatan_id), resolve_base_url(request))
 
 
+@api_router.post("/staff/pendaftaran/{kegiatan_id}/jenis-kelamin")
+async def pendaftaran_lengkapi_jenis_kelamin(kegiatan_id: str, body: dict, request: Request,
+                                             admin: dict = Depends(require_admin)):
+    """Lengkapi jenis kelamin pendaftar yang ikut (khusus Administrator).
+
+    Batch: satu permintaan untuk banyak peserta. Bila pendaftar tertaut ke akun
+    peserta, jenis kelamin disimpan di PROFIL (users.gender) dan disamakan ke
+    baris pendaftaran lain milik peserta itu yang belum terisi. Pendaftar tanpa
+    akun peserta disimpan di data pendaftaran kegiatan ini.
+    """
+    k = await db.pendaftaran_kegiatan.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan pendaftaran tidak ditemukan")
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list) or not items:
+        raise HTTPException(status_code=400, detail="Tidak ada perubahan untuk disimpan.")
+    bersih = []
+    for it in items:
+        if not isinstance(it, dict):
+            raise HTTPException(status_code=400, detail="Data tidak valid.")
+        rid = str(it.get("id") or "").strip()
+        jk = str(it.get("jenis_kelamin") or "").strip().upper()
+        if not rid:
+            raise HTTPException(status_code=400, detail="Data tidak valid.")
+        if jk not in GENDER_OPTIONS:
+            raise HTTPException(status_code=400, detail="Jenis kelamin tidak valid.")
+        bersih.append((rid, jk))
+    ids = [rid for rid, _ in bersih]
+    rows = await db.pendaftaran_konfirmasi.find(
+        {"_id": {"$in": ids}, "kegiatan_id": kegiatan_id, "kehadiran": "hadir"},
+        {"peserta_id": 1}).to_list(20000)
+    row_map = {r["_id"]: r for r in rows}
+    sekarang = now_wita().isoformat()
+    diubah = 0
+    for rid, jk in bersih:
+        r = row_map.get(rid)
+        if not r:
+            continue
+        await db.pendaftaran_konfirmasi.update_one(
+            {"_id": rid},
+            {"$set": {"jenis_kelamin": jk, "diperbarui_pada": sekarang}})
+        diubah += 1
+        pid = r.get("peserta_id")
+        if pid and ObjectId.is_valid(pid):
+            await db.users.update_one(
+                {"_id": ObjectId(pid)},
+                {"$set": {"gender": jk,
+                          "avatar_gender": "female" if jk == "P" else "male"}})
+            await db.pendaftaran_konfirmasi.update_many(
+                {"peserta_id": pid, "jenis_kelamin": {"$nin": GENDER_OPTIONS}},
+                {"$set": {"jenis_kelamin": jk, "diperbarui_pada": sekarang}})
+    if diubah:
+        await log_activity(admin, "pendaftaran_lengkapi_jenis_kelamin",
+                           f"Melengkapi jenis kelamin {diubah} pendaftar '{k.get('nama')}'",
+                           kegiatan_id)
+    counts = await _pendaftaran_hitung([kegiatan_id])
+    return {"ok": True, "diubah": diubah,
+            "tanpa_jk": counts.get(kegiatan_id, {}).get("tanpa_jk", 0)}
+
+
 @api_router.post("/staff/pendaftaran/{kegiatan_id}/tautan")
 async def pendaftaran_tautan_baru(kegiatan_id: str, request: Request,
                                   staff: dict = Depends(require_staff)):
