@@ -4174,6 +4174,8 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
             "note": a.get("note") if a else None,
             "marked_by": a.get("marked_by") if a else None,
             "sumber": a.get("sumber") if a else None,
+            "perlu_dicek": bool(a.get("perlu_dicek")) if a else False,
+            "sebelumnya_izin": bool(a.get("sebelumnya_izin")) if a else False,
             "tinjauan": a.get("tinjauan") if a else None,
             "absence_reason": a.get("reason") if a else None,
             "absence_note": a.get("note") if a else None,
@@ -4959,6 +4961,8 @@ async def _build_public_rekap(token: str):
         row = {"name": p.get("name"), "status": status,
                "gender": _derive_gender(p),
                "account_status": p.get("status", "active"),
+               "sumber": a.get("sumber") if a else None,
+               "perlu_dicek": bool(a.get("perlu_dicek")) if a else False,
                "required_for_session": session_requires_participant(k, str(p["_id"]))}
         # Jam kehadiran HANYA dikirim bila pengurus menyalakannya.
         if tampilkan_jam:
@@ -4988,70 +4992,152 @@ async def _build_public_rekap(token: str):
 
 
 # ------------------------- QR Absen Mandiri + Kesan & Pesan -------------------------
-async def ensure_absen_token(kegiatan_id: str, request: Optional[Request] = None) -> dict:
-    """REVISI — QR absen kegiatan: SATU token per HARI, dipakai semua sesi hari itu.
+# QR kegiatan berganti tiap 30 detik. Token = <kid>.<jendela>.<tanda tangan HMAC>.
+# Tidak ada token yang disimpan di database: server menghitung ulang dari
+# rahasia + id kegiatan + jendela waktu, dan menerima jendela saat ini atau
+# satu jendela sebelumnya (toleransi ±60 detik).
+QR_WINDOW_SECONDS = 30
 
-    Token berlaku sampai akhir hari kegiatan (bukan bulanan lagi). Bila kegiatan
-    memiliki beberapa sesi (pagi/sore/malam), semua sesi memakai token yang sama
-    dan halaman absen otomatis mengarah ke sesi yang sedang berjalan.
-    """
-    docs = await sesi_group_docs(kegiatan_id)
-    k = next((d for d in docs if d["_id"] == kegiatan_id), docs[0])
-    ids = [d["_id"] for d in docs]
-    exp = end_of_day_iso(k.get("date"))
-    token = next((d.get("absen_token") for d in docs
-                  if d.get("absen_token") and not is_expired_iso(d.get("absen_expires_at"))), None)
-    if not token:
-        token = secrets.token_urlsafe(10)
-    await db.kegiatans.update_many({"_id": {"$in": ids}},
-                                   {"$set": {"absen_token": token, "absen_expires_at": exp}})
+
+def _qr_secret() -> str:
+    return (os.environ.get("QR_SECRET") or os.environ.get("JWT_SECRET")
+            or "ekertalangu-absen-qr-v1")
+
+
+def _qr_window(ts: Optional[float] = None) -> int:
+    return int((time.time() if ts is None else ts) // QR_WINDOW_SECONDS)
+
+
+def _qr_sig(kegiatan_id: str, window: int) -> str:
+    msg = f"{kegiatan_id}:{window}".encode("utf-8")
+    digest = hmac.new(_qr_secret().encode("utf-8"), msg, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")[:12]
+
+
+def _encode_kid(kegiatan_id: str) -> str:
+    try:
+        raw = uuid.UUID(str(kegiatan_id)).bytes
+    except Exception:
+        raw = str(kegiatan_id).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _decode_kid(kid: str) -> Optional[str]:
+    try:
+        raw = base64.urlsafe_b64decode(kid + "=" * (-len(kid) % 4))
+    except Exception:
+        return None
+    if len(raw) == 16:
+        try:
+            return str(uuid.UUID(bytes=raw))
+        except Exception:
+            pass
+    try:
+        return raw.decode("utf-8")
+    except Exception:
+        return None
+
+
+def make_absen_token(kegiatan_id: str, window: Optional[int] = None) -> str:
+    w = _qr_window() if window is None else int(window)
+    return f"{_encode_kid(kegiatan_id)}.{w:x}.{_qr_sig(kegiatan_id, w)}"
+
+
+def _parse_absen_token(token: str):
+    parts = (token or "").strip().split(".")
+    if len(parts) != 3:
+        return None
+    kid, w_hex, sig = parts
+    try:
+        w = int(w_hex, 16)
+    except Exception:
+        return None
+    kid_id = _decode_kid(kid)
+    if not kid_id or not sig:
+        return None
+    return kid_id, w, sig
+
+
+def _qr_tidak_dikenal() -> HTTPException:
+    return HTTPException(
+        status_code=404,
+        detail={"code": "TIDAK_DIKENAL",
+                "message": "QR tidak dikenali. Pindai ulang QR yang sedang tampil."})
+
+
+def _qr_kedaluwarsa() -> HTTPException:
+    return HTTPException(
+        status_code=410,
+        detail={"code": "KEDALUWARSA",
+                "message": "QR sudah kedaluwarsa. Pindai ulang QR yang sedang tampil."})
+
+
+async def ensure_absen_token(kegiatan_id: str, request: Optional[Request] = None) -> dict:
+    """Token QR kegiatan untuk jendela waktu saat ini (berganti tiap 30 detik)."""
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    w = _qr_window()
+    token = make_absen_token(kegiatan_id, w)
     link = f"{resolve_base_url(request)}/absen/{token}"
-    return {"token": token, "link": link, "expires_at": exp, "kegiatan": k,
-            "sessions": len(docs)}
+    valid_until = datetime.fromtimestamp(
+        (w + 1) * QR_WINDOW_SECONDS, tz=timezone.utc).isoformat()
+    sessions = 1
+    gid = k.get("session_group_id")
+    if gid:
+        sessions = await db.kegiatans.count_documents({"session_group_id": gid})
+    return {"token": token, "link": link, "expires_at": valid_until,
+            "valid_until": valid_until, "window_seconds": QR_WINDOW_SECONDS,
+            "kegiatan": k, "sessions": sessions}
 
 
 async def kegiatan_by_absen_token(token: str) -> dict:
-    """Kegiatan/sesi yang dituju sebuah token absen harian.
-
-    Bila token dipakai beberapa sesi dalam 1 hari, dipilih sesi yang sedang
-    berjalan (jam selesainya belum lewat & masih terbuka).
-    """
-    docs = await db.kegiatans.find({"absen_token": token}).to_list(20)
-    if not docs:
-        raise HTTPException(
-            status_code=404,
-            detail="Mohon maaf, tautan absen ini tidak dikenali. "
-                   "Silakan scan ulang QR kegiatan dari pengurus.")
-    if len(docs) == 1:
-        return docs[0]
-    docs.sort(key=lambda d: (d.get("session_index") or 0, d.get("start_time") or ""))
-    now = now_wita()
-    for d in docs:
-        end = kegiatan_end_dt(d.get("date"), d.get("end_time"))
-        if (d.get("status") or "open") == "open" and end and now <= end:
-            return d
-    open_docs = [d for d in docs if (d.get("status") or "open") == "open"]
-    return open_docs[-1] if open_docs else docs[-1]
+    """Kegiatan yang dituju token QR berputar (jendela saat ini / sebelumnya)."""
+    parsed = _parse_absen_token(token)
+    if not parsed:
+        raise _qr_tidak_dikenal()
+    kid_id, w, sig = parsed
+    if not hmac.compare_digest(_qr_sig(kid_id, w), sig):
+        raise _qr_tidak_dikenal()
+    current = _qr_window()
+    if w > current:
+        raise _qr_tidak_dikenal()
+    if w < current - 1:
+        raise _qr_kedaluwarsa()
+    k = await db.kegiatans.find_one({"_id": kid_id})
+    if not k:
+        raise _qr_tidak_dikenal()
+    return k
 
 
 def assert_barcode_valid(k: dict) -> None:
-    """REVISI — QR absen kegiatan berlaku 1 hari (habis di akhir hari kegiatan)."""
-    if is_expired_iso(k.get("absen_expires_at")):
-        raise HTTPException(
-            status_code=403,
-            detail="Mohon maaf, QR absen kegiatan ini sudah kedaluwarsa "
-                   "(berlaku 1 hari sesuai tanggal kegiatan). "
-                   "Silakan minta QR baru kepada pengurus.")
+    """Validitas token sudah diperiksa saat token diurai (berputar tiap 30 detik)."""
+    return None
+
+
+def _absen_qr_payload(info: dict) -> dict:
+    k = info["kegiatan"]
+    return {"token": info["token"], "link": info["link"],
+            "expires_at": info["expires_at"],
+            "valid_until": info["valid_until"],
+            "window_seconds": info["window_seconds"],
+            "sessions": info.get("sessions", 1),
+            "kegiatan": {"id": k["_id"], "name": k.get("name"), "date": k.get("date"),
+                         "start_time": k.get("start_time"), "end_time": k.get("end_time")},
+            "image": make_qr_data_url(info["link"])}
 
 
 @api_router.post("/admin/kegiatan/{kegiatan_id}/absen-qr")
 async def absen_qr(kegiatan_id: str, request: Request, admin: dict = Depends(require_staff)):
     info = await ensure_absen_token(kegiatan_id, request)
-    return {"token": info["token"], "link": info["link"],
-            "expires_at": info["expires_at"],
-            "expires_days": 1,
-            "sessions": info.get("sessions", 1),
-            "image": make_qr_data_url(info["link"])}
+    return _absen_qr_payload(info)
+
+
+@api_router.get("/staff/kegiatan/{kegiatan_id}/absen-qr")
+async def staff_absen_qr(kegiatan_id: str, request: Request, staff: dict = Depends(require_staff)):
+    """QR kegiatan berputar untuk ditampilkan petugas (detail kegiatan)."""
+    info = await ensure_absen_token(kegiatan_id, request)
+    return _absen_qr_payload(info)
 
 
 @api_router.get("/absen/{token}")
@@ -5114,77 +5200,93 @@ async def public_absen_mark(token: str, body: SelfAbsenInput):
     return {"name": u.get("name"), "status": "hadir", "arrival_time": arrival, "already": False}
 
 
-# ------------------------- Absen Mandiri TERFOKUS (wajib login, 1 peserta) -------------------------
-# Peserta yang scan QR kegiatan hanya bisa mengabsenkan DIRINYA SENDIRI.
-# Tidak ada "nitip absen" — daftar nama peserta lain tidak ditampilkan.
+# ------------------------- Absen Mandiri OTOMATIS (wajib login, 1 peserta) -------------------------
+# Peserta scan QR kegiatan → halaman /absen/<token> → POST sekali → hadir.
+# Tidak ada tombol "Catat Kehadiran" dan tidak ada form izin di halaman scan.
+class AbsenMandiriInput(BaseModel):
+    device_id: Optional[str] = None
+
+
+def _absen_kegiatan_brief(k: dict) -> dict:
+    return {
+        "id": k["_id"], "name": k.get("name"), "type": k.get("type"),
+        "location": k.get("location"), "date": k.get("date"),
+        "start_time": k.get("start_time"), "end_time": k.get("end_time"),
+        "teacher": k.get("teacher"), "material": k.get("material"),
+        "status": k.get("status", "open"),
+    }
+
+
+def _absen_window_state(k: dict, now: Optional[datetime] = None) -> str:
+    """buka | belum_dibuka | ditutup — berdasarkan jam kegiatan (WITA)."""
+    ref = now or now_wita()
+    if (k.get("status") or "open") != "open":
+        return "ditutup"
+    start = kegiatan_end_dt(k.get("date"), k.get("start_time"))
+    end = kegiatan_end_dt(k.get("date"), k.get("end_time"))
+    if start and ref < start:
+        return "belum_dibuka"
+    if end and ref > end:
+        return "ditutup"
+    return "buka"
+
+
+def _absen_error(status_code: int, code: str, message: str, k: Optional[dict] = None):
+    detail = {"code": code, "message": message}
+    if k is not None:
+        detail["kegiatan"] = _absen_kegiatan_brief(k)
+    return HTTPException(status_code=status_code, detail=detail)
+
+
+def _absen_cek_akun(k: dict, user: dict) -> None:
+    if "peserta" not in (user.get("roles") or []):
+        raise _absen_error(403, "BUKAN_PESERTA",
+                           "Akun Anda bukan peserta pengajian.", k)
+    if not match_gender_filter(k, user):
+        labels = kegiatan_filter_labels(k) or ["khusus kelompok tertentu"]
+        raise _absen_error(403, "TIDAK_TERDAFTAR",
+                           f"Anda tidak terdaftar di kegiatan ini ({' · '.join(labels).lower()}).", k)
+    if (k.get("audience") or "reguler") == "reguler" and (user.get("status") or "active") != "active":
+        raise _absen_error(403, "TIDAK_TERDAFTAR",
+                           "Kegiatan reguler hanya untuk akun yang sudah diaktivasi.", k)
+
+
 @api_router.get("/me/absen/{token}")
 async def my_absen_info(token: str, user: dict = Depends(get_current_user)):
+    """Info halaman Absen Mandiri. TIDAK mencatat kehadiran (hanya baca)."""
     k = await kegiatan_by_absen_token(token)
-    if not k:
-        raise HTTPException(
-            status_code=404,
-            detail="Mohon maaf, tautan absen ini tidak dikenali. Silakan scan ulang QR kegiatan dari pengurus.")
-    assert_barcode_valid(k)
     uid = str(user["_id"])
     a = await db.absensis.find_one({"kegiatan_id": k["_id"], "user_id": uid})
+    state = _absen_window_state(k)
+    is_peserta = "peserta" in (user.get("roles") or [])
+    terdaftar = is_peserta and match_gender_filter(k, user)
     return {
-        "kegiatan": {
-            "id": k["_id"], "name": k.get("name"), "type": k.get("type"),
-            "location": k.get("location"), "date": k.get("date"),
-            "start_time": k.get("start_time"), "end_time": k.get("end_time"),
-            "teacher": k.get("teacher"), "material": k.get("material"),
-            "status": k.get("status", "open"),
-        },
+        "kegiatan": _absen_kegiatan_brief(k),
+        "state": state,
         "me": {
             "id": uid, "name": user.get("name"),
-            "is_peserta": "peserta" in (user.get("roles") or []),
+            "is_peserta": is_peserta,
+            "terdaftar": terdaftar,
             "status": a.get("status") if a else None,
             "arrival_time": a.get("arrival_time") if a else None,
+            "sumber": a.get("sumber") if a else None,
             "marked_by": a.get("marked_by") if a else None,
-            "absence_reason": a.get("reason") if a else None,
-            "absence_note": a.get("note") if a else None,
         },
     }
 
 
-async def ensure_self_attendance_allowed(k: dict, user: dict) -> None:
-    assert_barcode_valid(k)
-    if k.get("status", "open") != "open":
-        raise HTTPException(
-            status_code=403,
-            detail="Mohon maaf, kegiatan ini sudah ditutup sehingga absen mandiri tidak dapat diproses. "
-                   "Silakan menghubungi pengurus untuk absen susulan.")
-    if "peserta" not in (user.get("roles") or []):
-        raise HTTPException(
-            status_code=403,
-            detail="Mohon maaf, akun Anda belum terdaftar sebagai peserta pengajian. "
-                   "Silakan menghubungi pengurus untuk didaftarkan.")
-    if profile_missing_fields(user):
-        raise HTTPException(
-            status_code=403,
-            detail="Mohon lengkapi data profil Anda terlebih dahulu sebelum melakukan absen. "
-                   "Jazakumullahu khoiro.")
-    if not match_gender_filter(k, user):
-        labels = kegiatan_filter_labels(k) or ["khusus kelompok tertentu"]
-        raise HTTPException(
-            status_code=403,
-            detail=f"Mohon maaf, Anda tidak terdaftar di kegiatan ini "
-                   f"({' · '.join(labels).lower()}) sehingga absen Anda tidak dapat diproses.")
-    if (k.get("audience") or "reguler") == "reguler" and (user.get("status") or "active") != "active":
-        raise HTTPException(
-            status_code=403,
-            detail="Mohon maaf, kegiatan reguler hanya untuk akun yang sudah diaktivasi. "
-                   "Silakan aktivasi akun Anda terlebih dahulu.")
-
-
 @api_router.post("/me/absen/{token}/mark")
-async def my_absen_mark(token: str, user: dict = Depends(get_current_user)):
+async def my_absen_mark(token: str, body: Optional[AbsenMandiriInput] = None,
+                        user: dict = Depends(get_current_user)):
+    """Catat hadir otomatis (POST sekali dari halaman Absen Mandiri)."""
     k = await kegiatan_by_absen_token(token)
-    if not k:
-        raise HTTPException(
-            status_code=404,
-            detail="Mohon maaf, tautan absen ini tidak dikenali. Silakan scan ulang QR kegiatan dari pengurus.")
-    await ensure_self_attendance_allowed(k, user)
+    _absen_cek_akun(k, user)
+    state = _absen_window_state(k)
+    if state == "belum_dibuka":
+        raise _absen_error(403, "BELUM_DIBUKA", "Absen belum dibuka.", k)
+    if state == "ditutup":
+        raise _absen_error(403, "SUDAH_DITUTUP", "Absen sudah ditutup.", k)
+
     uid = str(user["_id"])
     await assert_not_attended_other_session(k, uid, "Kehadiran Anda")
     existing = await db.absensis.find_one({"kegiatan_id": k["_id"], "user_id": uid})
@@ -5192,33 +5294,73 @@ async def my_absen_mark(token: str, user: dict = Depends(get_current_user)):
         return {
             "already": True, "name": user.get("name"), "status": "hadir",
             "arrival_time": existing.get("arrival_time"),
-            "message": f"Kehadiran Anda sudah tercatat sebelumnya pada kegiatan {k.get('name')}. "
-                       "Terima kasih, jazakumullahu khoiro.",
+            "kegiatan": _absen_kegiatan_brief(k),
+            "izin_diganti": False, "perlu_dicek": bool(existing.get("perlu_dicek")),
+            "message": "Anda sudah tercatat hadir.",
         }
+
     arrival = now_wita().isoformat()
+    device_id = (body.device_id or "").strip()[:80] if body else ""
+    izin_diganti = bool(existing and existing.get("status") == "izin")
+    set_fields = {
+        "kegiatan_id": k["_id"], "user_id": uid, "status": "hadir",
+        "arrival_time": arrival, "marked_by": "Mandiri (Scan QR)",
+        "marked_by_id": uid, "sumber": "mandiri", "updated_at": arrival,
+    }
+    if device_id:
+        set_fields["device_id"] = device_id
+    update = {"$set": set_fields}
+    if izin_diganti:
+        # Riwayat izin sebelumnya disimpan, tidak dihapus.
+        set_fields["sebelumnya_izin"] = True
+        update["$push"] = {"riwayat_status": {
+            "status": "izin",
+            "reason": existing.get("reason"),
+            "note": existing.get("note"),
+            "sumber": existing.get("sumber"),
+            "marked_by": existing.get("marked_by"),
+            "updated_at": existing.get("updated_at"),
+            "diganti_pada": arrival,
+        }}
     await db.absensis.update_one(
-        {"kegiatan_id": k["_id"], "user_id": uid},
-        {"$set": {"kegiatan_id": k["_id"], "user_id": uid, "status": "hadir",
-                  "arrival_time": arrival, "marked_by": "Mandiri (Scan QR)",
-                  "marked_by_id": uid, "updated_at": arrival}},
-        upsert=True)
+        {"kegiatan_id": k["_id"], "user_id": uid}, update, upsert=True)
+
+    # Satu HP untuk satu akun: perangkat yang sama dipakai akun lain pada
+    # kegiatan yang sama → tandai "Perlu dicek" (tidak memblokir).
+    perlu_dicek = False
+    if device_id:
+        lain = await db.absensis.find({
+            "kegiatan_id": k["_id"], "device_id": device_id,
+            "user_id": {"$ne": uid}, "status": "hadir",
+        }, {"_id": 1}).to_list(20)
+        if lain:
+            perlu_dicek = True
+            await db.absensis.update_many(
+                {"kegiatan_id": k["_id"], "device_id": device_id, "status": "hadir"},
+                {"$set": {"perlu_dicek": True}})
+        else:
+            await db.absensis.update_one(
+                {"kegiatan_id": k["_id"], "user_id": uid},
+                {"$set": {"perlu_dicek": False}})
+
+    await notif_kehadiran_dari_status(uid, "hadir", k)
+    await tempatkan_peserta_hadir(k, user)
+    _rekap_cache_buang(k["_id"])
     return {
         "already": False, "name": user.get("name"), "status": "hadir",
         "arrival_time": arrival,
-        "message": f"Alhamdulillah, kehadiran Anda pada kegiatan {k.get('name')} berhasil dicatat. "
-                   "Jazakumullahu khoiro.",
+        "kegiatan": _absen_kegiatan_brief(k),
+        "izin_diganti": izin_diganti, "perlu_dicek": perlu_dicek,
+        "message": "Absen berhasil.",
     }
 
 
 @api_router.post("/me/absen/{token}/tidak-hadir")
 async def my_absen_cannot_attend(token: str, body: TidakHadirInput,
                                  user: dict = Depends(get_current_user)):
+    """Dipertahankan untuk kompatibilitas; halaman Absen Mandiri tidak memakainya."""
     k = await kegiatan_by_absen_token(token)
-    if not k:
-        raise HTTPException(
-            status_code=404,
-            detail="Mohon maaf, tautan absen ini tidak dikenali. Silakan scan ulang QR kegiatan dari pengurus.")
-    await ensure_self_attendance_allowed(k, user)
+    _absen_cek_akun(k, user)
     reason = (body.alasan or "").strip()
     note = (body.keterangan or "").strip()
     if not reason:
@@ -7020,6 +7162,7 @@ async def build_peserta_attendance_rows(date_from: str, date_to: str,
         {"kegiatan_id": {"$in": kegiatan_ids}}
     ).to_list(100000) if kegiatan_ids else []
     status_by = {(a["kegiatan_id"], a["user_id"]): a.get("status") for a in absensi}
+    sumber_by = {(a["kegiatan_id"], a["user_id"]): a.get("sumber") for a in absensi}
     elig_by_doc = {k["_id"]: {str(p["_id"]) for p in filter_peserta_for_kegiatan(k, participants)}
                    for k in kegiatan}
     now = now_wita()
@@ -7059,6 +7202,10 @@ async def build_peserta_attendance_rows(date_from: str, date_to: str,
                 month_row[status] += 1
                 month_row["total_pertemuan"] += 1
             if detail_user_id == user_id:
+                sumber = None
+                if status == "hadir":
+                    sumber = next((sumber_by.get((d["_id"], user_id)) for d in mt["docs"]
+                                   if status_by.get((d["_id"], user_id)) == "hadir"), None)
                 activities.append({
                     "id": str(mt["docs"][0]["_id"]),
                     "name": mt["name"] or "Kegiatan",
@@ -7067,6 +7214,7 @@ async def build_peserta_attendance_rows(date_from: str, date_to: str,
                     "end_time": mt["docs"][0].get("end_time"),
                     "session_label": None,
                     "status": status,
+                    "sumber": sumber,
                     "type": mt["type"],
                 })
 
@@ -8238,7 +8386,9 @@ async def staff_scan_presensi(request: Request, staff: dict = Depends(require_st
             "teacher": k.get("teacher"), "location": k.get("location"),
             "status": k.get("status", "open"), "phase": kegiatan_phase(k),
             "link": info["link"], "image": make_qr_data_url(info["link"]),
-            "expires_at": info["expires_at"], "sessions": info.get("sessions", 1),
+            "expires_at": info["expires_at"], "valid_until": info["valid_until"],
+            "window_seconds": info["window_seconds"],
+            "sessions": info.get("sessions", 1),
             "counts": await kegiatan_counts(k),
         })
     return {"date": d, "total": len(rows), "rows": rows}
@@ -12083,7 +12233,25 @@ async def presensi_info(kode: str, request: Request):
         "peserta": _presensi_peserta_rows(peserta, absens)[:PRESENSI_PESERTA_MAKS],
         "tamu": [{"id": g["_id"], "nama": g.get("name"),
                   "jam": g.get("arrival_time")} for g in tamu_rows],
-        "barcode": {"link": info["link"], "image": make_qr_data_url(info["link"])},
+        "barcode": {"link": info["link"], "image": make_qr_data_url(info["link"]),
+                    "token": info["token"], "valid_until": info["valid_until"],
+                    "window_seconds": info["window_seconds"]},
+    }, headers=PRESENSI_HEADER)
+
+
+@api_router.get("/presensi/{kode}/qr")
+async def presensi_qr(kode: str, request: Request):
+    """QR kegiatan berputar (ringan) untuk halaman perangkat presensi."""
+    row, k = await _presensi_guard(kode)
+    if not await _presensi_laju_ok(client_ip(request), kode):
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
+    info = await ensure_absen_token(k["_id"], request)
+    return JSONResponse(content={
+        "kegiatan": {"nama": k.get("name"), "tanggal": k.get("date"),
+                     "mulai": k.get("start_time"), "selesai": k.get("end_time")},
+        "barcode": {"link": info["link"], "image": make_qr_data_url(info["link"]),
+                    "token": info["token"], "valid_until": info["valid_until"],
+                    "window_seconds": info["window_seconds"]},
     }, headers=PRESENSI_HEADER)
 
 
@@ -13491,6 +13659,7 @@ async def _run_init():
     await db.absensis.create_index([("kegiatan_id", 1), ("user_id", 1)], unique=True)
     await db.absensis.create_index("kegiatan_id")
     await db.absensis.create_index("user_id")
+    await db.absensis.create_index([("kegiatan_id", 1), ("device_id", 1)])
     # FASE 8
     await db.guest_absens.create_index("kegiatan_id")
     await db.follow_ups.create_index([("kegiatan_id", 1), ("user_id", 1)], unique=True)
@@ -13579,6 +13748,7 @@ async def _run_init():
     # agar kegagalan indeks tidak menghentikan aplikasi).
     for _coll, _keys, _opts in [
         ("absensis", [("kegiatan_id", 1), ("user_id", 1)], {}),
+        ("absensis", [("kegiatan_id", 1), ("device_id", 1)], {}),
         ("absensis", [("updated_at", -1)], {}),
         ("users", [("phone", 1)], {}),
         ("users", [("email", 1)], {}),

@@ -21,6 +21,7 @@ import { api, formatApiErrorDetail, isOfflineError } from "@/lib/api";
 import { useOfflineQueue } from "@/lib/offline";
 import OfflineBanner from "@/components/OfflineBanner";
 import QrScanner from "@/components/QrScanner";
+import QrKegiatan, { rentangJamKegiatan } from "@/components/QrKegiatan";
 import { waNumber } from "@/components/ContactButtons";
 import {
   typeLabel, typeColor, tanggalPanjang, tanggalSingkat, hhmm,
@@ -64,6 +65,7 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
   const [showActions, setShowActions] = useState(false);
   const [delegasiOpen, setDelegasiOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   // Mode pos lama tetap tersimpan (tidak dihapus) — perangkat presensi sekarang
   // dibuka lewat menu "Meja presensi", bukan dari Detail Kegiatan.
   const [posOpen, setPosOpen] = useState(false);
@@ -295,6 +297,11 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
               onClick: () => onBukaMejaPresensi && onBukaMejaPresensi(kegiatanId),
             },
             {
+              key: "absen-qr", testid: "detail-opsi-absen-qr", label: "QR Absen Mandiri",
+              desc: "Tampilkan QR kegiatan untuk dipindai peserta", icon: QrCode,
+              onClick: () => { setShowActions(false); setQrOpen(true); },
+            },
+            {
               key: "salin", testid: "detail-opsi-salin", label: "Salin ke tanggal lain",
               desc: (k.session_total || 1) > 1 ? "Salin pola semua sesi hari ini ke tanggal lain" : "Salin jadwal ini ke tanggal lain",
               icon: CalendarPlus,
@@ -320,6 +327,22 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
       )}
       {delegasiOpen && (
         <DelegasiModal kegiatan={k} onClose={() => { setDelegasiOpen(false); load(true); }} />
+      )}
+      {qrOpen && (
+        <Modal
+          onClose={() => setQrOpen(false)}
+          title="QR Absen Mandiri"
+          subtitle={k.name}
+          testid="modal-absen-qr"
+          maxWidth={560}
+          centerOnMobile
+        >
+          <QrKegiatan
+            kegiatanId={kegiatanId}
+            nama={k.name}
+            jam={rentangJamKegiatan(k)}
+          />
+        </Modal>
       )}
 
       {/* Bar tombol melayang (HP): cari peserta, filter status, scan, bagikan, aksi. */}
@@ -685,6 +708,16 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
                   )}
                   {r.status === "hadir" && r.arrival_time && (
                     <span className="font-mono text-[11px] text-[#5F6B63]">{hhmm(r.arrival_time)}</span>
+                  )}
+                  {r.status === "hadir" && r.sumber === "mandiri" && (
+                    <span className="inline-flex items-center rounded-full bg-[#E3F3EA] px-1.5 py-0.5 text-[11px] font-bold text-[#0E4E31]" data-testid={`detail-mandiri-${r.user_id}`}>
+                      Mandiri
+                    </span>
+                  )}
+                  {r.status === "hadir" && r.perlu_dicek && (
+                    <span className="inline-flex items-center rounded-full bg-[#FBF1D6] px-1.5 py-0.5 text-[11px] font-bold text-[#6B4500]" data-testid={`detail-perlu-dicek-${r.user_id}`}>
+                      Perlu dicek
+                    </span>
                   )}
                   {r.absence_reason && (
                     <span className="text-[11px] text-[#6B4500]">

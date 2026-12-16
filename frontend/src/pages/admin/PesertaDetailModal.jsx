@@ -1135,7 +1135,12 @@ export default function PesertaDetailModal({ userId, initialTab = "profil", kelo
                                     {formatTanggal(a.date)}{a.start_time ? ` · ${a.start_time}${a.end_time ? `–${a.end_time}` : ""}` : ""}
                                   </div>
                                 </div>
-                                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>{st.label}</span>
+                                <span className="flex shrink-0 items-center gap-1.5">
+                                  {a.status === "hadir" && a.sumber === "mandiri" && (
+                                    <span className="rounded-full bg-[#E3F3EA] px-2 py-0.5 text-[11px] font-bold text-[#0E4E31]">Mandiri</span>
+                                  )}
+                                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>{st.label}</span>
+                                </span>
                               </li>
                             );
                           })}

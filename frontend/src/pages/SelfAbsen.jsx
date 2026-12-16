@@ -1,460 +1,300 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-  CalendarDays, Clock, MapPin, User, BookOpen, Loader2, CheckCircle2,
-  MessageSquareText, Send, Lock, LogIn, ShieldAlert, UserCheck, UserX,
-} from "lucide-react";
-import { toast } from "sonner";
+import { CheckCircle2, Clock, LogIn, ShieldAlert } from "lucide-react";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { SELF_ABSENCE } from "@/constants/testIds";
-import { TYPE_LABEL, tanggalPanjang, hhmm } from "./admin/kegiatanUtils";
+import { tanggalPanjang, hhmm } from "./admin/kegiatanUtils";
 import { K1Mark } from "@/components/Logo";
 
+const DEVICE_KEY = "ekertalangu.deviceId";
+
+/** Id acak perangkat (disimpan di penyimpanan lokal) untuk deteksi satu HP banyak akun. */
+function deviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = (typeof crypto !== "undefined" && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+/** "17:04" → "17.04" (format jam WITA dengan titik). */
+function jamTitik(hhmmText) {
+  return String(hhmmText || "-").replace(":", ".");
+}
+
+function rentangJam(k) {
+  if (!k) return "-";
+  return `${jamTitik(k.start_time)}–${jamTitik(k.end_time)} WITA`;
+}
+
+function jamTercatat(iso) {
+  return `${jamTitik(hhmm(iso))} WITA`;
+}
+
+function errorInfo(e) {
+  const detail = e?.response?.data?.detail;
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    return {
+      code: detail.code || "",
+      message: detail.message || formatApiErrorDetail(detail),
+      kegiatan: detail.kegiatan || null,
+    };
+  }
+  return { code: "", message: formatApiErrorDetail(detail), kegiatan: null };
+}
+
 /**
- * Absen Mandiri TERFOKUS — 1 peserta saja.
+ * Absen Mandiri OTOMATIS.
  *
- * Peserta scan QR kegiatan → halaman ini hanya menampilkan NAMA DIRINYA SENDIRI
- * beserta tombol "Saya Hadir". Daftar nama peserta lain tidak ditampilkan sehingga
- * tidak ada "nitip absen". Absen untuk banyak orang hanya bisa lewat absen MANUAL
- * oleh pengurus / penjaga absen.
+ * Peserta scan QR kegiatan → halaman ini → setelah login langsung mengirim
+ * POST sekali untuk mencatat hadir (tanpa tombol). Izin tidak ada di sini;
+ * izin tetap lewat tautan izin di Kegiatan.
  */
 export default function SelfAbsen() {
   const { token } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, verified } = useAuth();
 
-  const [data, setData] = useState(null);
-  const [err, setErr] = useState("");
-  const [marking, setMarking] = useState(false);
-  const [result, setResult] = useState(null);
-  const [absenceFormOpen, setAbsenceFormOpen] = useState(false);
-  const [absenceReason, setAbsenceReason] = useState("");
-  const [absenceNote, setAbsenceNote] = useState("");
-  const [absenceSending, setAbsenceSending] = useState(false);
+  const [kegiatan, setKegiatan] = useState(null);
+  const [fase, setFase] = useState("memuat"); // memuat | mencatat | berhasil | sudah | error
+  const [hasil, setHasil] = useState(null);
+  const [galat, setGalat] = useState(null);
+  const [percobaan, setPercobaan] = useState(0);
+  const sudahKirim = useRef(false);
 
-  const [fbName, setFbName] = useState("");
-  const [fbMsg, setFbMsg] = useState("");
-  const [fbSending, setFbSending] = useState(false);
-  const [fbDone, setFbDone] = useState(false);
-  const [showFb, setShowFb] = useState(false);
+  // Belum login → arahkan ke login lalu kembali ke halaman ini.
+  useEffect(() => {
+    if (user === false) {
+      navigate(`/login?next=${encodeURIComponent(`/absen/${token}`)}`, { replace: true });
+    }
+  }, [user, token, navigate]);
 
-  const load = useCallback(() => {
-    if (!user) return;
-    api.get(`/me/absen/${token}`)
-      .then(({ data: d }) => { setData(d); setErr(""); })
-      .catch((e) => setErr(formatApiErrorDetail(e.response?.data?.detail)));
-  }, [token, user]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const doMark = useCallback(async () => {
-    setMarking(true);
+  const catat = useCallback(async () => {
+    setFase("mencatat");
     try {
-      const { data: res } = await api.post(`/me/absen/${token}/mark`);
-      setResult(res);
-      if (res.already) toast.info(res.message);
-      else toast.success(res.message);
-      load();
+      const { data } = await api.post(`/me/absen/${token}/mark`, { device_id: deviceId() });
+      setKegiatan(data.kegiatan || null);
+      setHasil(data);
+      setFase(data.already ? "sudah" : "berhasil");
     } catch (e) {
-      toast.error(formatApiErrorDetail(e.response?.data?.detail));
-    } finally {
-      setMarking(false);
+      const info = errorInfo(e);
+      if (info.kegiatan) setKegiatan(info.kegiatan);
+      setGalat(info);
+      setFase("error");
     }
-  }, [token, load]);
+  }, [token]);
 
-  const submitCannotAttend = async () => {
-    if (!absenceReason.trim()) {
-      toast.error("Mohon isi alasan tidak dapat hadir.");
-      return;
-    }
-    setAbsenceSending(true);
-    try {
-      const { data: res } = await api.post(`/me/absen/${token}/tidak-hadir`, {
-        alasan: absenceReason.trim(),
-        keterangan: absenceNote.trim() || null,
-      });
-      setData((current) => ({
-        ...current,
-        me: {
-          ...current.me, status: "izin",
-          absence_reason: res.reason, absence_note: res.note,
-        },
-      }));
-      setAbsenceFormOpen(false);
-      toast.success(res.message);
-    } catch (e) {
-      toast.error(formatApiErrorDetail(e.response?.data?.detail));
-    } finally {
-      setAbsenceSending(false);
-    }
-  };
+  // Setelah login: ambil info kegiatan (GET, tidak mencatat), lalu POST sekali.
+  useEffect(() => {
+    if (!verified) return undefined;
+    if (!user || user === null || user === false) return undefined;
+    if (sudahKirim.current) return undefined;
+    sudahKirim.current = true;
+    let batal = false;
+    (async () => {
+      try {
+        const { data } = await api.get(`/me/absen/${token}`);
+        if (batal) return;
+        setKegiatan(data.kegiatan || null);
+        if (data.state === "belum_dibuka") {
+          setGalat({ code: "BELUM_DIBUKA", message: "Absen belum dibuka.", kegiatan: data.kegiatan });
+          setFase("error");
+          return;
+        }
+        if (data.state === "ditutup") {
+          setGalat({ code: "SUDAH_DITUTUP", message: "Absen sudah ditutup.", kegiatan: data.kegiatan });
+          setFase("error");
+          return;
+        }
+        if (!data.me?.is_peserta || data.me?.terdaftar === false) {
+          setGalat({
+            code: data.me?.is_peserta ? "TIDAK_TERDAFTAR" : "BUKAN_PESERTA",
+            message: data.me?.is_peserta
+              ? "Anda tidak terdaftar di kegiatan ini."
+              : "Akun Anda bukan peserta pengajian.",
+            kegiatan: data.kegiatan,
+          });
+          setFase("error");
+          return;
+        }
+        if (batal) return;
+        await catat();
+      } catch (e) {
+        if (batal) return;
+        const info = errorInfo(e);
+        if (info.kegiatan) setKegiatan(info.kegiatan);
+        setGalat(info);
+        setFase("error");
+      }
+    })();
+    return () => { batal = true; };
+  }, [verified, user, token, catat, percobaan]);
 
-  const sendFeedback = async (anonim = false) => {
-    if (!fbMsg.trim()) { toast.error("Mohon tuliskan kesan & pesan Anda terlebih dahulu."); return; }
-    setFbSending(true);
-    try {
-      const name = anonim ? "Anonim (tanpa nama)" : (fbName.trim() || user?.name || null);
-      await api.post(`/absen/${token}/feedback`, { name, message: fbMsg.trim() });
-      setFbDone(true);
-      setFbName(""); setFbMsg("");
-      toast.success(anonim
-        ? "Pesan anonim terkirim. Jazakumullahu khoiro 🤲"
-        : "Alhamdulillah, jazakumullahu khoiro 🤲");
-    } catch (e) {
-      toast.error(formatApiErrorDetail(e.response?.data?.detail));
-    } finally {
-      setFbSending(false);
-    }
-  };
-
-  // Masih memeriksa sesi
-  if (user === null) {
-    return (
-      <div className="min-h-screen bg-[#F6F4EE] flex items-center justify-center">
-        <Loader2 className="animate-spin text-[#0E4E31]" size={32} />
-      </div>
-    );
-  }
-
-  // Belum login → wajib login supaya absen benar-benar milik yang bersangkutan
-  if (user === false) {
-    return (
-      <Shell subtitle="Absen Mandiri">
-        <div className="bg-white rounded-2xl border-2 border-[#14633F]/15 p-6 text-center shadow-sm" data-testid="absen-need-login">
-          <div className="h-16 w-16 rounded-2xl bg-[#E3F3EA] text-[#14633F] flex items-center justify-center mx-auto">
-            <ShieldAlert size={30} />
-          </div>
-          <h1 className="font-heading text-lg font-bold text-[#14201A] mt-4">Mohon masuk terlebih dahulu</h1>
-          <p className="text-sm text-[#5F6B63] mt-2 leading-relaxed">
-            Absen mandiri hanya dapat dilakukan oleh <b>akun Anda sendiri</b>, supaya kehadiran
-            tercatat atas nama yang benar dan tidak bisa dititipkan ke orang lain.
-          </p>
-          <button
-            data-testid="absen-login-button"
-            onClick={() => navigate(`/login?next=${encodeURIComponent(`/absen/${token}`)}`)}
-            className="mt-5 w-full h-[52px] rounded-xl bg-[#14633F] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31]"
-          >
-            <LogIn size={19} /> Masuk untuk Absen
-          </button>
-          <p className="text-xs text-[#5F6B63] mt-3">
-            Belum punya akun? Silakan aktivasi akun Anda atau hubungi pengurus.
-          </p>
-        </div>
-        <p className="text-center text-xs text-[#5F6B63] mt-6">© 2026 E-KERTALANGU · Absensi Pengajian</p>
-      </Shell>
-    );
-  }
-
-  if (err) {
+  if (user === null || user === false) {
     return (
       <Shell>
-        <div className="bg-white rounded-2xl border border-[#FBE5E3] p-6 text-center" data-testid="absen-error">
-          <div className="h-14 w-14 rounded-full bg-[#FBE5E3] text-[#A32A2A] flex items-center justify-center mx-auto">
-            <ShieldAlert size={26} />
-          </div>
-          <p className="text-[#A32A2A] font-semibold mt-4">{err}</p>
-          <button
-            onClick={() => navigate("/roles")}
-            className="mt-5 h-11 px-5 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm hover:bg-[#E3F3EA]"
-          >
-            Kembali ke Beranda
-          </button>
+        <div className="flex justify-center py-16">
+          <span className="absen-ring" aria-hidden="true" />
         </div>
       </Shell>
     );
   }
 
-  if (!data) {
+  if (fase === "memuat" || fase === "mencatat") {
     return (
-      <div className="min-h-screen bg-[#F6F4EE] flex items-center justify-center">
-        <Loader2 className="animate-spin text-[#0E4E31]" size={32} />
-      </div>
+      <Shell>
+        <div className="absen-card absen-fade-up mt-6 rounded-2xl border border-[#E7E3D8] bg-white p-8 text-center" data-testid="absen-mencatat">
+          <span className="absen-ring mx-auto" aria-hidden="true" />
+          <div className="mt-5 font-heading text-lg font-bold text-[#14201A]">Mencatat kehadiran...</div>
+          {kegiatan?.name && (
+            <div className="mt-1 text-sm text-[#5F6B63]">{kegiatan.name}</div>
+          )}
+        </div>
+      </Shell>
     );
   }
 
-  const k = data.kegiatan;
-  const me = data.me;
-  const closed = k.status && k.status !== "open";
-  const sudahHadir = me.status === "hadir";
-  const sudahLaporkan = me.status === "izin" && Boolean(me.absence_reason);
+  if (fase === "berhasil" && hasil) {
+    const k = hasil.kegiatan || kegiatan || {};
+    return (
+      <Shell>
+        <div className="absen-card absen-fade-up mt-6 rounded-2xl border border-[#E7E3D8] bg-white p-6 text-center" data-testid="absen-success">
+          <div className="absen-check mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#E3F3EA] text-[#14633F]">
+            <CheckCircle2 size={64} strokeWidth={2.5} />
+          </div>
+          <div className="mt-4 font-heading text-2xl font-bold text-[#14201A]">Absen berhasil</div>
+          <div className="mt-1 text-lg font-semibold text-[#0E4E31]">{hasil.name || user?.name || "-"}</div>
+
+          <div className="mt-5 overflow-hidden rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] text-left text-sm">
+            <div className="flex items-center justify-between gap-3 border-b border-[#E7E3D8] px-4 py-2.5">
+              <span className="text-[#5F6B63]">Kegiatan</span>
+              <span className="min-w-0 truncate text-right font-semibold text-[#14201A]">{k.name || "-"}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-b border-[#E7E3D8] px-4 py-2.5">
+              <span className="text-[#5F6B63]">Tanggal</span>
+              <span className="text-right font-semibold text-[#14201A]">{tanggalPanjang(k.date)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+              <span className="text-[#5F6B63]">Tercatat</span>
+              <span className="text-right font-semibold text-[#14201A]">{jamTercatat(hasil.arrival_time)}</span>
+            </div>
+          </div>
+
+          {hasil.izin_diganti && (
+            <p className="mt-3 text-xs font-medium text-[#6B4500]" data-testid="absen-izin-diganti">
+              Status izin sebelumnya diganti hadir.
+            </p>
+          )}
+          <p className="mt-4 text-xs leading-relaxed text-[#5F6B63]">
+            Salah scan atau ada kendala? Hubungi petugas.
+          </p>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (fase === "sudah" && hasil) {
+    const k = hasil.kegiatan || kegiatan || {};
+    return (
+      <Shell>
+        <div className="absen-card absen-fade-up mt-6 rounded-2xl border border-[#E7E3D8] bg-white p-6 text-center" data-testid="absen-already">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#E3F3EA] text-[#14633F]">
+            <CheckCircle2 size={48} strokeWidth={2.5} />
+          </div>
+          <div className="mt-4 font-heading text-xl font-bold text-[#14201A]">Anda sudah tercatat hadir</div>
+          <div className="mt-1 text-sm text-[#5F6B63]">{k.name || "-"}</div>
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#E3F3EA] px-3 py-1 text-sm font-semibold text-[#0E4E31]">
+            <Clock size={15} /> {jamTercatat(hasil.arrival_time)}
+          </div>
+          <p className="mt-4 text-xs leading-relaxed text-[#5F6B63]">
+            Salah scan atau ada kendala? Hubungi petugas.
+          </p>
+        </div>
+      </Shell>
+    );
+  }
+
+  // Error / kondisi lain — satu layar sederhana.
+  const k = galat?.kegiatan || kegiatan || {};
+  const code = galat?.code || "";
+  const kedaluwarsa = code === "KEDALUWARSA" || code === "TIDAK_DIKENAL";
+  const belumDibuka = code === "BELUM_DIBUKA";
+  const sudahDitutup = code === "SUDAH_DITUTUP";
+  const bukanPeserta = code === "BUKAN_PESERTA" || code === "TIDAK_TERDAFTAR";
+
+  let judul = "Absen tidak dapat diproses";
+  let pesan = galat?.message || "Terjadi kesalahan. Silakan coba lagi.";
+  if (kedaluwarsa) {
+    judul = "QR sudah kedaluwarsa";
+    pesan = "QR sudah kedaluwarsa. Pindai ulang QR yang sedang tampil.";
+  } else if (belumDibuka) {
+    judul = "Absen belum dibuka";
+    pesan = `Absen dibuka pukul ${rentangJam(k)}.`;
+  } else if (sudahDitutup) {
+    judul = "Absen sudah ditutup";
+    pesan = `Jam kegiatan ${rentangJam(k)}.`;
+  } else if (bukanPeserta) {
+    judul = "Akun tidak terdaftar";
+  }
 
   return (
     <Shell>
-      {/* Info kegiatan */}
-      <div className="bg-white rounded-2xl border border-[#E7E3D8] p-5 shadow-sm" data-testid="absen-kegiatan-info">
-        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#E3F3EA] text-[#0E4E31]">{TYPE_LABEL[k.type] || k.type}</span>
-        <h1 className="font-heading text-xl font-bold text-[#14201A] mt-2">{k.name}</h1>
-        <div className="text-sm text-[#5F6B63] mt-2 space-y-1">
-          <div className="flex items-center gap-2"><CalendarDays size={15} /> {tanggalPanjang(k.date)}</div>
-          <div className="flex items-center gap-2"><Clock size={15} /> {k.start_time}–{k.end_time} WITA</div>
-          {k.location && <div className="flex items-center gap-2"><MapPin size={15} /> {k.location}</div>}
-          {k.teacher && <div className="flex items-center gap-2"><User size={15} /> {k.teacher}</div>}
-          {k.material && <div className="flex items-center gap-2"><BookOpen size={15} /> {k.material}</div>}
+      <div className="absen-card absen-fade-up mt-6 rounded-2xl border border-[#E7E3D8] bg-white p-6 text-center" data-testid="absen-error">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#FBE5E3] text-[#A32A2A]">
+          <ShieldAlert size={30} />
         </div>
-      </div>
-
-      {/* Kartu absen — FOKUS 1 NAMA */}
-      {result && !result.already ? (
-        <div className="bg-white rounded-2xl border border-[#E7E3D8] p-6 mt-4 text-center" data-testid="absen-success">
-          <div className="h-20 w-20 rounded-full bg-[#E3F3EA] text-[#14633F] flex items-center justify-center mx-auto">
-            <CheckCircle2 size={44} strokeWidth={2.5} />
-          </div>
-          <div className="text-lg font-bold text-[#14201A] mt-3">Absen berhasil</div>
-          <p className="text-[#5F6B63] mt-1.5 leading-relaxed">{result.message}</p>
-          <div className="mt-4 rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] px-4 py-3 text-left">
-            <div className="text-sm font-semibold text-[#14201A]">{k.name}</div>
-            <div className="mt-0.5 text-xs text-[#5F6B63]">{k.start_time}–{k.end_time} WITA</div>
-          </div>
+        <div className="mt-4 font-heading text-lg font-bold text-[#14201A]">{judul}</div>
+        <p className="mt-2 text-sm leading-relaxed text-[#5F6B63]">{pesan}</p>
+        {k.name && (
+          <p className="mt-2 text-xs text-[#5F6B63]">
+            {k.name} · {tanggalPanjang(k.date)} · {rentangJam(k)}
+          </p>
+        )}
+        {!kedaluwarsa && !belumDibuka && !sudahDitutup && !bukanPeserta && (
           <button
             type="button"
-            data-testid="absen-success-home"
-            onClick={() => navigate("/roles")}
-            className="mt-4 h-12 w-full rounded-xl bg-[#14633F] font-semibold text-white hover:bg-[#0E4E31]"
+            data-testid="absen-coba-lagi"
+            onClick={() => { sudahKirim.current = false; setGalat(null); setFase("memuat"); setPercobaan((n) => n + 1); }}
+            className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#14633F] text-sm font-semibold text-white hover:bg-[#0E4E31]"
           >
-            Kembali ke Beranda
+            Coba lagi
           </button>
-        </div>
-      ) : closed ? (
-        <div className="bg-white rounded-2xl border border-[#FBE5E3] p-6 mt-4 text-center" data-testid="absen-closed">
-          <div className="h-14 w-14 rounded-full bg-[#FBE5E3] text-[#A32A2A] flex items-center justify-center mx-auto"><Lock size={26} /></div>
-          <div className="text-base font-bold text-[#A32A2A] mt-3">Kegiatan sudah ditutup</div>
-          <p className="text-sm text-[#5F6B63] mt-1.5 leading-relaxed">
-            Mohon maaf, absen mandiri untuk kegiatan ini sudah tidak tersedia.
-            Silakan menghubungi pengurus untuk absen susulan. Jazakumullahu khoiro.
-          </p>
-        </div>
-      ) : !me.is_peserta ? (
-        <div className="bg-white rounded-2xl border border-[#EAD596] bg-[#FBF1D6] p-6 mt-4 text-center" data-testid="absen-not-peserta">
-          <div className="h-14 w-14 rounded-full bg-[#FBF1D6] text-[#6B4500] flex items-center justify-center mx-auto"><ShieldAlert size={26} /></div>
-          <div className="text-base font-bold text-[#6B4500] mt-3">Akun Anda bukan peserta pengajian</div>
-          <p className="text-sm text-[#6B4500] mt-1.5">
-            Mohon maaf, absen mandiri hanya untuk akun dengan peran peserta.
-            Silakan menghubungi pengurus untuk didaftarkan.
-          </p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-2xl border border-[#E7E3D8] p-5 mt-4" data-testid="absen-self-card">
-          <div className="flex items-center gap-2 text-[#0E4E31] font-bold">
-            <UserCheck size={18} /> Kehadiran Anda
-          </div>
-          <p className="text-sm text-[#5F6B63] mt-1 leading-relaxed">
-            Kehadiran langsung dicatat atas nama akun Anda sendiri dan tidak dapat dititipkan.
-          </p>
-
-          <div className="mt-4 rounded-2xl border-2 border-[#14633F]/15 bg-[#F6F4EE] p-4 flex items-center gap-3.5">
-            <div className="h-12 w-12 shrink-0 rounded-full bg-[#14633F] text-white flex items-center justify-center font-bold">
-              {(me.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="font-bold text-[#14201A] truncate" data-testid="absen-self-name">{me.name}</div>
-              <div className="text-xs text-[#5F6B63] mt-0.5">
-                {sudahHadir
-                  ? `Sudah hadir${me.arrival_time ? ` · ${hhmm(me.arrival_time)} WITA` : ""}`
-                  : "Belum tercatat hadir"}
-              </div>
-            </div>
-          </div>
-
-          {sudahHadir ? (
-            <div className="mt-4 rounded-xl bg-[#E3F3EA] border border-[#E3F3EA] p-4 text-center" data-testid="absen-already">
-              <CheckCircle2 className="mx-auto text-[#14633F]" size={26} />
-              <p className="text-sm font-semibold text-[#0E4E31] mt-1.5">
-                Kehadiran Anda sudah tercatat. Terima kasih, jazakumullahu khoiro.
-              </p>
-            </div>
-          ) : sudahLaporkan ? (
-            <div className="mt-4 rounded-xl bg-[#FBF1D6] border border-[#EAD596] p-4" data-testid={SELF_ABSENCE.absenceReported}>
-              <div className="font-bold text-[#6B4500]">Laporan tidak hadir sudah dikirim</div>
-              <p className="text-sm text-[#6B4500] mt-1">Alasan: {me.absence_reason}</p>
-              {me.absence_note && <p className="text-sm text-[#6B4500] mt-1">Keterangan: {me.absence_note}</p>}
-              <button
-                type="button"
-                data-testid={SELF_ABSENCE.editAbsence}
-                onClick={() => {
-                  setAbsenceReason(me.absence_reason || "");
-                  setAbsenceNote(me.absence_note || "");
-                  setAbsenceFormOpen(true);
-                }}
-                className="mt-3 min-h-11 rounded-xl border-2 border-[#6B4500] px-4 font-semibold text-[#6B4500]"
-              >
-                Perbarui Laporan
-              </button>
-              {absenceFormOpen && <AbsenceForm
-                reason={absenceReason} setReason={setAbsenceReason}
-                note={absenceNote} setNote={setAbsenceNote}
-                sending={absenceSending} onSubmit={submitCannotAttend}
-                onCancel={() => setAbsenceFormOpen(false)}
-              />}
-            </div>
-          ) : (
-            <div className="mt-4 rounded-xl bg-[#F6F4EE] border border-[#E7E3D8] p-4" data-testid="absen-auto">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  data-testid={SELF_ABSENCE.markPresent}
-                  onClick={doMark}
-                  disabled={marking || absenceSending}
-                  className="min-h-[54px] rounded-xl bg-[#14633F] px-3 text-white font-bold text-base inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60"
-                >
-                  {marking ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle2 size={20} />}
-                  Catat Kehadiran Saya
-                </button>
-                <button
-                  type="button"
-                  data-testid={SELF_ABSENCE.cannotAttend}
-                  onClick={() => setAbsenceFormOpen((open) => !open)}
-                  disabled={marking || absenceSending}
-                  className="min-h-[54px] rounded-xl border-2 border-[#6B4500] px-3 text-[#6B4500] font-bold text-base inline-flex items-center justify-center gap-2 hover:bg-[#FBF1D6] disabled:opacity-60"
-                >
-                  <UserX size={20} /> Tidak Bisa Hadir
-                </button>
-              </div>
-              {marking && <p className="text-center text-sm font-semibold text-[#5F6B63] mt-2">Mencatat kehadiran Anda…</p>}
-              {absenceFormOpen && <AbsenceForm
-                reason={absenceReason} setReason={setAbsenceReason}
-                note={absenceNote} setNote={setAbsenceNote}
-                sending={absenceSending} onSubmit={submitCannotAttend}
-                onCancel={() => setAbsenceFormOpen(false)}
-              />}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Kotak Pesan / Saran */}
-      <div className="bg-white rounded-2xl border border-[#E7E3D8] p-5 mt-4">
-        <div className="flex items-center gap-2 text-[#14201A] font-bold"><MessageSquareText size={18} /> Kotak Pesan / Saran</div>
-        {fbDone ? (
-          <div className="mt-3 rounded-xl bg-[#E3F3EA] text-[#0E4E31] p-4 text-center text-sm font-semibold" data-testid="feedback-done">
-            Alhamdulillah, jazakumullahu khoiro 🤲
-            <button onClick={() => { setFbDone(false); setShowFb(false); }} className="block mx-auto mt-2 text-[#0E4E31] underline text-xs font-normal">Kirim lagi</button>
-          </div>
-        ) : !showFb ? (
-          <>
-            <p className="text-sm text-[#5F6B63] mt-1">Ingin menyampaikan pesan atau saran untuk kegiatan ini? (opsional)</p>
-            <button
-              data-testid="button-open-feedback"
-              onClick={() => setShowFb(true)}
-              className="mt-3 w-full h-12 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-bold flex items-center justify-center gap-2 hover:bg-[#E3F3EA]"
-            >
-              <MessageSquareText size={18} /> Tulis Pesan / Saran
-            </button>
-          </>
-        ) : (
-          <div className="mt-3 space-y-2">
-            <input
-              data-testid="feedback-name"
-              value={fbName}
-              onChange={(e) => setFbName(e.target.value)}
-              placeholder={`Nama (opsional) — mis. ${user?.name || ""}`}
-              className="w-full h-11 px-3.5 rounded-xl border border-[#8A948D] outline-none focus:border-[#14633F] bg-white"
-            />
-            <textarea
-              data-testid="feedback-message"
-              value={fbMsg}
-              onChange={(e) => setFbMsg(e.target.value)}
-              rows={3}
-              placeholder="Tulis pesan / saran Anda..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#8A948D] outline-none focus:border-[#14633F] bg-white resize-none"
-            />
-            <div className="flex gap-2">
-              <button
-                data-testid="button-cancel-feedback"
-                onClick={() => setShowFb(false)}
-                className="h-12 px-4 rounded-xl border-2 border-[#E7E3D8] text-[#5F6B63] font-semibold hover:bg-[#F0EEE6]"
-              >
-                Batal
-              </button>
-              <button
-                data-testid="button-send-feedback"
-                onClick={() => sendFeedback(false)}
-                disabled={fbSending}
-                className="flex-1 h-12 rounded-xl bg-[#14633F] text-white font-bold flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60"
-              >
-                {fbSending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />} Kirim
-              </button>
-            </div>
-            <button
-              data-testid="button-send-feedback-anonim"
-              onClick={() => sendFeedback(true)}
-              disabled={fbSending}
-              className="w-full h-12 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-bold flex items-center justify-center gap-2 hover:bg-[#E3F3EA] disabled:opacity-60"
-            >
-              <UserX size={18} /> Kirim Tanpa Nama (Anonim)
-            </button>
-            <p className="text-xs text-[#5F6B63] text-center">
-              Pesan anonim tetap terkirim ke pengurus, hanya saja nama Anda tidak ditampilkan.
-            </p>
-          </div>
         )}
+        <button
+          type="button"
+          data-testid="absen-kembali"
+          onClick={() => navigate("/roles")}
+          className={`${!kedaluwarsa && !belumDibuka && !sudahDitutup && !bukanPeserta ? "mt-2" : "mt-5"} inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#14633F] text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]`}
+        >
+          <LogIn size={16} /> Kembali ke Beranda
+        </button>
       </div>
-
-      <p className="text-center text-xs text-[#5F6B63] mt-6">© 2026 E-KERTALANGU · Absensi Pengajian</p>
     </Shell>
   );
 }
 
-/**
- * Kerangka halaman. WAJIB didefinisikan di luar komponen utama — bila berada di
- * dalamnya, setiap ketikan (setState) membuat komponen ini dibuat ulang sehingga
- * input kehilangan fokus & keyboard HP menutup setiap 1 huruf.
- */
-function AbsenceForm({ reason, setReason, note, setNote, sending, onSubmit, onCancel }) {
-  return (
-    <div className="mt-4 space-y-3 border-t border-[#E7E3D8] pt-4" data-testid={SELF_ABSENCE.absenceForm}>
-      <label className="block text-left text-sm font-semibold text-[#14201A]">
-        Alasan tidak dapat hadir <span className="text-[#A32A2A]" aria-hidden="true">*</span>
-        <input
-          data-testid={SELF_ABSENCE.absenceReason}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          maxLength={300}
-          className="mt-1.5 w-full min-h-11 rounded-xl border-2 border-[#8A948D] bg-white px-3.5 text-base outline-none focus:border-[#14633F]"
-          placeholder="Contoh: sakit atau ada keperluan keluarga"
-        />
-      </label>
-      <label className="block text-left text-sm font-semibold text-[#14201A]">
-        Keterangan (opsional)
-        <textarea
-          data-testid={SELF_ABSENCE.absenceNote}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          maxLength={500}
-          rows={2}
-          className="mt-1.5 w-full rounded-xl border-2 border-[#8A948D] bg-white px-3.5 py-2.5 text-base outline-none focus:border-[#14633F]"
-          placeholder="Tambahkan keterangan bila diperlukan"
-        />
-      </label>
-      <div className="flex gap-2">
-        <button type="button" data-testid={SELF_ABSENCE.cancelAbsence} onClick={onCancel}
-          className="min-h-11 rounded-xl border-2 border-[#E7E3D8] px-4 font-semibold text-[#5F6B63]">
-          Batal
-        </button>
-        <button type="button" data-testid={SELF_ABSENCE.submitAbsence} onClick={onSubmit} disabled={sending}
-          className="min-h-11 flex-1 rounded-xl bg-[#14633F] px-4 font-bold text-white inline-flex items-center justify-center gap-2 hover:bg-[#0E4E31] disabled:opacity-60">
-          {sending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />} Kirim Laporan
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Shell({ children, subtitle = "Absen Mandiri" }) {
+function Shell({ children }) {
   return (
     <div className="min-h-screen bg-[#F6F4EE] pb-16">
       <header className="bg-[#14633F] text-white">
-        <div className="max-w-lg mx-auto px-4 py-4 flex items-center gap-2">
-          <div className="h-9 w-9 rounded-xl bg-white flex items-center justify-center overflow-hidden p-0.5">
+        <div className="mx-auto flex max-w-lg items-center gap-2 px-4 py-4">
+          <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5">
             <K1Mark size={32} variant="light" />
           </div>
           <div className="leading-tight">
-            <div className="font-bold font-heading">E-KERTALANGU</div>
-            <div className="text-white/70 text-xs">{subtitle}</div>
+            <div className="font-heading font-bold">E-KERTALANGU</div>
+            <div className="text-xs text-white/70">Absen Mandiri</div>
           </div>
         </div>
       </header>
-      <main className="max-w-lg mx-auto px-4 -mt-3">{children}</main>
+      <main className="mx-auto max-w-lg px-4">{children}</main>
     </div>
   );
 }

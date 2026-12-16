@@ -274,6 +274,16 @@ export default function KegiatanRekapPanel({ kegiatanId }) {
               <li key={row.user_id} className="flex items-center gap-3 px-4 py-3">
                 <CheckCircle2 size={17} className="shrink-0 text-[#0E4E31]" />
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#14201A]">{row.name}</span>
+                {row.sumber === "mandiri" && (
+                  <span className="shrink-0 rounded-full bg-[#E3F3EA] px-2 py-0.5 text-[11px] font-bold text-[#0E4E31]" data-testid={`rekap-mandiri-${row.user_id}`}>
+                    Mandiri
+                  </span>
+                )}
+                {row.perlu_dicek && (
+                  <span className="shrink-0 rounded-full bg-[#FBF1D6] px-2 py-0.5 text-[11px] font-bold text-[#6B4500]" data-testid={`rekap-perlu-dicek-${row.user_id}`}>
+                    Perlu dicek
+                  </span>
+                )}
                 <span className="text-xs text-[#5F6B63]">{row.gender === "L" ? "Laki-laki" : row.gender === "P" ? "Perempuan" : "Peserta"}</span>
               </li>
             ))}

@@ -249,7 +249,7 @@ export default function PresensiPerangkat() {
               onDetected={prosesKode}
               flash={flash}
             />
-            <KartuBarcode barcode={info.barcode} />
+            <KartuBarcode kode={kode} barcode={info.barcode} />
           </div>
 
           {/* Kolom kanan */}
@@ -498,9 +498,37 @@ function ScannerUsb({ onDetected, flash }) {
 }
 
 /* ---------------------------- Barcode kegiatan ---------------------------- */
-function KartuBarcode({ barcode }) {
+function KartuBarcode({ kode, barcode }) {
   const boxRef = useRef(null);
   const [penuh, setPenuh] = useState(false);
+  const [qr, setQr] = useState(barcode);
+  const timerRef = useRef(null);
+
+  // QR kegiatan berganti tiap 30 detik: ambil ulang tepat setelah jendela berakhir.
+  useEffect(() => {
+    let batal = false;
+    const jadwalkan = (data) => {
+      if (batal) return;
+      const sisa = data?.valid_until
+        ? Math.max(1000, Date.parse(data.valid_until) - Date.now() + 400)
+        : 30000;
+      timerRef.current = setTimeout(async () => {
+        try {
+          const { data: d } = await api.get(`/presensi/${kode}/qr`);
+          if (batal) return;
+          setQr(d.barcode);
+          jadwalkan(d.barcode);
+        } catch (_) {
+          jadwalkan(null);
+        }
+      }, sisa);
+    };
+    jadwalkan(barcode);
+    return () => {
+      batal = true;
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [kode, barcode]);
 
   const toggle = async () => {
     try {
@@ -536,8 +564,8 @@ function KartuBarcode({ barcode }) {
         </button>
       </div>
       <div ref={boxRef} className="mt-2 flex flex-col items-center justify-center rounded-xl bg-white p-2">
-        {barcode?.image ? (
-          <img src={barcode.image} alt="QR absen kegiatan"
+        {qr?.image ? (
+          <img src={qr.image} alt="QR absen kegiatan"
             className="h-auto w-full max-w-[220px] rounded-lg border border-[#E7E3D8] p-1.5" />
         ) : (
           <p className="p-4 text-sm text-[#5F6B63]">QR kegiatan belum tersedia.</p>
@@ -545,6 +573,7 @@ function KartuBarcode({ barcode }) {
         <p className="mt-1.5 text-center text-xs text-[#5F6B63]">
           Peserta memindai QR ini lewat HP untuk absen sendiri.
         </p>
+        <p className="text-center text-[11px] text-[#8A948D]">QR diperbarui otomatis</p>
       </div>
     </section>
   );

@@ -91,7 +91,7 @@ export default function ScanPresensiView() {
                 <div className="min-w-0 text-xs text-[#5F6B63] space-y-2">
                   <p className="leading-relaxed">
                     <QrCode size={13} className="inline mr-1 text-[#0E4E31]" />
-                    QR ini berlaku <b>satu hari</b>{r.sessions > 1 ? " dan dipakai semua sesi hari itu" : ""}.
+                    QR ini <b>diperbarui otomatis</b> tiap 30 detik.
                   </p>
                   <p className="font-semibold text-[#0E4E31]">Ketuk QR untuk memperbesar.</p>
                 </div>
