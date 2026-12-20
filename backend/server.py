@@ -26,6 +26,7 @@ import bcrypt
 import jwt
 from bson import ObjectId
 from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Depends, UploadFile, File
+from fastapi.exceptions import RequestValidationError
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import StreamingResponse, Response as FastResponse, JSONResponse
@@ -170,6 +171,17 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
         content={"error": "Terjadi kesalahan pada server. Silakan coba lagi."},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Data permintaan tidak valid → 400 (tanpa menggemakan isi permintaan ke log)."""
+    logger.warning("Data tidak valid pada %s %s (%d kesalahan)",
+                   request.method, request.url.path, len(exc.errors() or []))
+    return JSONResponse(
+        status_code=400,
+        content={"detail": "Data yang dikirim tidak valid."},
     )
 
 # ---------------------------------------------------------------------------
@@ -8388,16 +8400,16 @@ def _push_pref(user: dict) -> dict:
     return {k: bool(pref.get(k, v)) for k, v in PUSH_PREF_DEFAULT.items()}
 
 
-def _push_laju_ok(ip: Optional[str], user_id: str) -> bool:
+async def _push_laju_ok(ip: Optional[str], user_id: str) -> bool:
     batas = (now_wita() - timedelta(seconds=PUSH_LAJU_JENDELA)).isoformat()
     if ip:
-        n = db.push_laju.count_documents({"ip": ip, "at": {"$gte": batas}})
+        n = await db.push_laju.count_documents({"ip": ip, "at": {"$gte": batas}})
         if n >= PUSH_LAJU_MAKS:
             return False
-    n_user = db.push_laju.count_documents({"user_id": user_id, "at": {"$gte": batas}})
+    n_user = await db.push_laju.count_documents({"user_id": user_id, "at": {"$gte": batas}})
     if n_user >= PUSH_LAJU_MAKS:
         return False
-    db.push_laju.insert_one({"ip": ip, "user_id": user_id, "at": now_wita().isoformat()})
+    await db.push_laju.insert_one({"ip": ip, "user_id": user_id, "at": now_wita().isoformat()})
     return True
 
 
@@ -8602,7 +8614,7 @@ async def push_subscribe(body: dict, request: Request, user: dict = Depends(get_
     if not _push_aktif():
         raise HTTPException(status_code=503, detail="Notifikasi belum diaktifkan di server.")
     uid = str(user["_id"])
-    if not _push_laju_ok(client_ip(request), uid):
+    if not await _push_laju_ok(client_ip(request), uid):
         raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
     sub = body.get("subscription") if isinstance(body, dict) else None
     if not isinstance(sub, dict):
@@ -8616,13 +8628,17 @@ async def push_subscribe(body: dict, request: Request, user: dict = Depends(get_
     device_id = str(body.get("device_id") or "").strip()[:80]
     ua = str(request.headers.get("user-agent") or "")[:300]
     sekarang = now_wita().isoformat()
-    await db.push_subscriptions.update_one(
-        {"endpoint": endpoint},
-        {"$set": {"user_id": uid, "endpoint": endpoint,
-                  "p256dh": kunci.get("p256dh"), "auth": kunci.get("auth"),
-                  "device_id": device_id, "user_agent": ua, "updated_at": sekarang},
-         "$setOnInsert": {"created_at": sekarang}},
-        upsert=True)
+    try:
+        await db.push_subscriptions.update_one(
+            {"endpoint": endpoint},
+            {"$set": {"user_id": uid, "endpoint": endpoint,
+                      "p256dh": kunci.get("p256dh"), "auth": kunci.get("auth"),
+                      "device_id": device_id, "user_agent": ua, "updated_at": sekarang},
+             "$setOnInsert": {"created_at": sekarang}},
+            upsert=True)
+    except Exception:
+        logger.exception("Gagal menyimpan langganan push")
+        raise HTTPException(status_code=500, detail="Gagal menyimpan langganan notifikasi.")
     return {"ok": True, "pref": _push_pref(user)}
 
 
@@ -8630,12 +8646,16 @@ async def push_subscribe(body: dict, request: Request, user: dict = Depends(get_
 async def push_unsubscribe(body: dict, request: Request, user: dict = Depends(get_current_user)):
     """Hapus langganan perangkat ini (hanya milik pengguna yang login)."""
     uid = str(user["_id"])
-    if not _push_laju_ok(client_ip(request), uid):
+    if not await _push_laju_ok(client_ip(request), uid):
         raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
     endpoint = body.get("endpoint") if isinstance(body, dict) else None
     if not isinstance(endpoint, str) or not endpoint:
         raise HTTPException(status_code=400, detail="Endpoint tidak valid.")
-    await db.push_subscriptions.delete_one({"endpoint": endpoint, "user_id": uid})
+    try:
+        await db.push_subscriptions.delete_one({"endpoint": endpoint, "user_id": uid})
+    except Exception:
+        logger.exception("Gagal menghapus langganan push")
+        raise HTTPException(status_code=500, detail="Gagal menghapus langganan notifikasi.")
     return {"ok": True}
 
 
@@ -8643,7 +8663,7 @@ async def push_unsubscribe(body: dict, request: Request, user: dict = Depends(ge
 async def push_pref_update(body: dict, request: Request, user: dict = Depends(get_current_user)):
     """Simpan preferensi notifikasi pengguna (pengingat_harian, pengumuman, absen_tercatat)."""
     uid = str(user["_id"])
-    if not _push_laju_ok(client_ip(request), uid):
+    if not await _push_laju_ok(client_ip(request), uid):
         raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="Data tidak valid.")
@@ -8651,7 +8671,11 @@ async def push_pref_update(body: dict, request: Request, user: dict = Depends(ge
     for key in PUSH_PREF_DEFAULT:
         if key in body:
             pref[key] = bool(body[key])
-    await db.users.update_one({"_id": ObjectId(uid)}, {"$set": {"push_pref": pref}})
+    try:
+        await db.users.update_one({"_id": ObjectId(uid)}, {"$set": {"push_pref": pref}})
+    except Exception:
+        logger.exception("Gagal menyimpan preferensi push")
+        raise HTTPException(status_code=500, detail="Gagal menyimpan preferensi notifikasi.")
     return {"ok": True, "pref": pref}
 
 
@@ -9328,8 +9352,12 @@ async def notifications(user: dict = Depends(get_current_user)):
     """FASE 18 — lonceng notifikasi untuk SEMUA fitur (bukan Ruang Teduh saja)."""
     roles = user.get("roles") or []
     staff = bool({"admin", "pengurus"} & set(roles))
-    items = await _notif_items_for(user, staff)
-    read = await db.notif_reads.find_one({"_id": str(user["_id"])}) or {}
+    try:
+        items = await _notif_items_for(user, staff)
+        read = await db.notif_reads.find_one({"_id": str(user["_id"])}) or {}
+    except Exception:
+        logger.exception("Gagal memuat notifikasi")
+        items, read = [], {}
     seen = read.get("seen_at") or ""
     unread = [i for i in items if not seen or i["at"] > seen]
     return {"items": items, "count": len(unread), "seen_at": seen or None,
@@ -9572,17 +9600,17 @@ MIME_TYPES = {
 }
 
 
-def put_object(path: str, data: bytes, content_type: str) -> dict:
+async def put_object(path: str, data: bytes, content_type: str) -> dict:
     """Simpan berkas ke koleksi `program_blobs` (pengganti object storage)."""
-    db.program_blobs.replace_one(
+    await db.program_blobs.replace_one(
         {"_id": path},
         {"_id": path, "data": data, "content_type": content_type, "size": len(data)},
         upsert=True)
     return {"path": path, "size": len(data)}
 
 
-def get_object(path: str):
-    row = db.program_blobs.find_one({"_id": path})
+async def get_object(path: str):
+    row = await db.program_blobs.find_one({"_id": path})
     if not row:
         raise FileNotFoundError(path)
     return row["data"], row.get("content_type") or "application/octet-stream"
@@ -10949,7 +10977,7 @@ async def upload_program_file(file: UploadFile = File(...),
     path = f"{STORAGE_APP}/program/{str(editor['_id'])}/{file_id}.{ext}"
     content_type = file.content_type or MIME_TYPES[ext]
     try:
-        result = await asyncio.to_thread(put_object, path, data, content_type)
+        result = await put_object(path, data, content_type)
     except Exception as exc:
         logger.error("Unggah berkas gagal: %s", exc)
         raise HTTPException(status_code=502, detail="Gagal mengunggah berkas. Coba lagi.")
@@ -10968,7 +10996,7 @@ async def download_program_file(file_id: str, user: dict = Depends(get_current_u
     if not f:
         raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
     try:
-        data, content_type = await asyncio.to_thread(get_object, f["storage_path"])
+        data, content_type = await get_object(f["storage_path"])
     except Exception as exc:
         logger.error("Ambil berkas gagal: %s", exc)
         raise HTTPException(status_code=502, detail="Gagal mengambil berkas")
@@ -11216,7 +11244,8 @@ def _parse_wita(value: Optional[str]) -> Optional[datetime]:
 
 def maintenance_state(doc: Optional[dict]) -> dict:
     """Hitung keadaan pemeliharaan: none | scheduled | ongoing."""
-    doc = doc or {}
+    if not isinstance(doc, dict):
+        doc = {}
     enabled = bool(doc.get("enabled"))
     start = _parse_wita(doc.get("startAt"))
     end = _parse_wita(doc.get("endAt"))
