@@ -14,6 +14,7 @@ import AnakSaya from "./AnakSaya";
 import TeksPengumuman from "@/components/TeksPengumuman";
 import { profileCompletion } from "@/lib/roles";
 import { keteranganHitungan } from "@/pages/admin/rekapUtils";
+import PushAjakan from "@/components/PushAjakan";
 
 function Ring({ value }) {
   const r = 46, c = 2 * Math.PI * r;
@@ -106,6 +107,8 @@ export default function Beranda({ user, onGoto }) {
         </h1>
         <p className="mt-1 text-sm text-[#5F6B63]">{greeting}. Semoga harimu lancar.</p>
       </div>
+
+      <PushAjakan />
 
       {/* Kartu 1 — kegiatan berikutnya */}
       {next && (

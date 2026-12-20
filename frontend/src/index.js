@@ -3,6 +3,12 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@/index.css";
 import App from "@/App";
+import { daftarServiceWorker } from "@/lib/push";
+
+// Service worker khusus Web Push (tidak melakukan caching).
+if (typeof window !== "undefined") {
+  window.addEventListener("load", () => { daftarServiceWorker(); });
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

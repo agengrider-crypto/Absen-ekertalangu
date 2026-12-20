@@ -24,6 +24,10 @@
     {
       "path": "/api/cron/auto-close",
       "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/cron/pengingat-harian",
+      "schedule": "0 22 * * *"
     }
   ]
 }

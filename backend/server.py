@@ -16,6 +16,8 @@ import random
 import hashlib
 import hmac
 import uuid
+import json
+import asyncio
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
 from typing import List, Optional, Annotated
@@ -5910,6 +5912,9 @@ async def create_pengumuman(body: PengumumanInput, staff: dict = Depends(require
            "created_at": now_wita().isoformat()}
     await db.pengumumans.insert_one(doc)
     await log_activity(staff, "buat_pengumuman", f"Membuat pengumuman '{title}'")
+    if not doc.get("arsip"):
+        await db.pengumumans.update_one({"_id": doc["_id"]}, {"$set": {"push_terkirim": True}})
+        _push_jadwalkan(push_pengumuman_baru(doc))
     return serialize_pengumuman(doc)
 
 
@@ -5977,6 +5982,9 @@ async def update_pengumuman(peng_id: str, body: PengumumanUpdate, staff: dict = 
             })
     await db.pengumumans.update_one({"_id": peng_id}, {"$set": updates})
     p = await db.pengumumans.find_one({"_id": peng_id})
+    if p and not p.get("arsip") and not p.get("push_terkirim"):
+        await db.pengumumans.update_one({"_id": peng_id}, {"$set": {"push_terkirim": True}})
+        _push_jadwalkan(push_pengumuman_baru(p))
     return serialize_pengumuman(p)
 
 
@@ -8350,6 +8358,350 @@ async def admin_laporan_export(admin: dict = Depends(require_staff),
         headers={"Content-Disposition": f'attachment; filename="{fname_base}.xlsx"'})
 
 
+# ===========================================================================
+# WEB PUSH — notifikasi peserta (pengingat harian, pengumuman, absen tercatat)
+# ===========================================================================
+# Kunci VAPID dibaca dari environment; bila belum diatur, fitur nonaktif
+# dengan tenang (endpoint status mengembalikan enabled=false, tanpa error).
+PUSH_PREF_DEFAULT = {"pengingat_harian": True, "pengumuman": True, "absen_tercatat": False}
+PUSH_LAJU_JENDELA = 600
+PUSH_LAJU_MAKS = 30
+PUSH_PARALEL = 8
+PUSH_ENDPOINT_MAKS = 2048
+PUSH_KUNCI_MAKS = 256
+
+
+def _push_vapid() -> dict:
+    public = (os.environ.get("VAPID_PUBLIC_KEY") or "").strip()
+    private = (os.environ.get("VAPID_PRIVATE_KEY") or "").strip()
+    subject = (os.environ.get("VAPID_SUBJECT") or "").strip() or "mailto:admin@ekertalangu.app"
+    return {"public": public, "private": private, "subject": subject,
+            "enabled": bool(public and private)}
+
+
+def _push_aktif() -> bool:
+    return _push_vapid()["enabled"]
+
+
+def _push_pref(user: dict) -> dict:
+    pref = user.get("push_pref") if isinstance(user.get("push_pref"), dict) else {}
+    return {k: bool(pref.get(k, v)) for k, v in PUSH_PREF_DEFAULT.items()}
+
+
+def _push_laju_ok(ip: Optional[str], user_id: str) -> bool:
+    batas = (now_wita() - timedelta(seconds=PUSH_LAJU_JENDELA)).isoformat()
+    if ip:
+        n = db.push_laju.count_documents({"ip": ip, "at": {"$gte": batas}})
+        if n >= PUSH_LAJU_MAKS:
+            return False
+    n_user = db.push_laju.count_documents({"user_id": user_id, "at": {"$gte": batas}})
+    if n_user >= PUSH_LAJU_MAKS:
+        return False
+    db.push_laju.insert_one({"ip": ip, "user_id": user_id, "at": now_wita().isoformat()})
+    return True
+
+
+def _push_valid_endpoint(endpoint: str) -> bool:
+    if not isinstance(endpoint, str) or len(endpoint) > PUSH_ENDPOINT_MAKS:
+        return False
+    try:
+        u = urlparse(endpoint)
+    except Exception:
+        return False
+    return u.scheme == "https" and bool(u.netloc)
+
+
+def _push_valid_kunci(kunci: dict) -> bool:
+    if not isinstance(kunci, dict):
+        return False
+    p256dh = kunci.get("p256dh")
+    auth = kunci.get("auth")
+    if not isinstance(p256dh, str) or not isinstance(auth, str):
+        return False
+    if not p256dh or not auth:
+        return False
+    if len(p256dh) > PUSH_KUNCI_MAKS or len(auth) > PUSH_KUNCI_MAKS:
+        return False
+    return True
+
+
+def _push_kirim_satu(sub: dict, payload: dict) -> str:
+    """Kirim satu notifikasi. Return 'ok' | 'hapus' | 'gagal'."""
+    try:
+        from pywebpush import webpush, WebPushException
+    except Exception:
+        return "gagal"
+    vapid = _push_vapid()
+    if not vapid["enabled"]:
+        return "gagal"
+    try:
+        webpush(
+            subscription_info={
+                "endpoint": sub.get("endpoint"),
+                "keys": {"p256dh": sub.get("p256dh"), "auth": sub.get("auth")},
+            },
+            data=json.dumps(payload, ensure_ascii=False),
+            vapid_private_key=vapid["private"],
+            vapid_claims={"sub": vapid["subject"]},
+            timeout=10,
+        )
+        return "ok"
+    except WebPushException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (404, 410):
+            return "hapus"
+        return "gagal"
+    except Exception:
+        return "gagal"
+
+
+async def _push_kirim_banyak(subs: list, payload: dict) -> dict:
+    """Kirim ke banyak langganan dengan batas paralel; error per langganan ditangkap."""
+    if not subs or not _push_aktif():
+        return {"terkirim": 0, "dihapus": 0, "gagal": 0}
+    sem = asyncio.Semaphore(PUSH_PARALEL)
+    hasil = {"terkirim": 0, "dihapus": 0, "gagal": 0}
+
+    async def satu(sub):
+        async with sem:
+            status = await asyncio.to_thread(_push_kirim_satu, sub, payload)
+            if status == "ok":
+                hasil["terkirim"] += 1
+            elif status == "hapus":
+                hasil["dihapus"] += 1
+                try:
+                    await db.push_subscriptions.delete_one({"_id": sub["_id"]})
+                except Exception:
+                    pass
+            else:
+                hasil["gagal"] += 1
+
+    await asyncio.gather(*(satu(s) for s in subs), return_exceptions=True)
+    return hasil
+
+
+async def _push_ke_pengguna(user_ids: list, payload: dict, pref_key: str) -> dict:
+    """Kirim ke pengguna yang preferensinya aktif. Tidak pernah melempar error."""
+    try:
+        if not user_ids or not _push_aktif():
+            return {"terkirim": 0, "dihapus": 0, "gagal": 0}
+        ids = [str(i) for i in dict.fromkeys(user_ids) if i]
+        if not ids:
+            return {"terkirim": 0, "dihapus": 0, "gagal": 0}
+        users = await db.users.find(
+            {"_id": {"$in": [ObjectId(i) for i in ids if ObjectId.is_valid(i)]}},
+            {"push_pref": 1}).to_list(len(ids))
+        aktif_ids = []
+        for u in users:
+            pref = _push_pref(u)
+            if pref.get(pref_key, False):
+                aktif_ids.append(str(u["_id"]))
+        if not aktif_ids:
+            return {"terkirim": 0, "dihapus": 0, "gagal": 0}
+        subs = await db.push_subscriptions.find(
+            {"user_id": {"$in": aktif_ids}}).to_list(5000)
+        return await _push_kirim_banyak(subs, payload)
+    except Exception:
+        logger.warning("Push gagal dikirim (diabaikan)")
+        return {"terkirim": 0, "dihapus": 0, "gagal": 0}
+
+
+def _push_jadwalkan(coro) -> None:
+    """Jalankan pengiriman di latar belakang agar aksi utama tidak melambat."""
+    try:
+        asyncio.create_task(coro)
+    except Exception:
+        pass
+
+
+def _push_ikon_url() -> str:
+    base = FRONTEND_URL_ENV or DEFAULT_FRONTEND_URL
+    return f"{base.rstrip('/')}/logo192.png"
+
+
+def _push_payload(judul: str, isi: str, url: str, tag: str) -> dict:
+    return {"title": judul, "body": isi, "icon": _push_ikon_url(),
+            "url": url, "tag": tag}
+
+
+def _push_jam_titik(hhmm_text: Optional[str]) -> str:
+    return str(hhmm_text or "-").replace(":", ".")
+
+
+def _push_url_pengumuman(p: dict) -> str:
+    return "/area/peserta?tab=beranda&pengumuman=1"
+
+
+def _push_url_kegiatan(k: dict) -> str:
+    return "/area/peserta?tab=kegiatan"
+
+
+def _push_url_scan() -> str:
+    return "/area/peserta?tab=scan"
+
+
+async def push_pengumuman_baru(p: dict) -> None:
+    """Kirim notifikasi pengumuman ke penerima yang dipilih & preferensinya aktif."""
+    try:
+        if not _push_aktif():
+            return
+        roles = p.get("pin_roles") if p.get("pinned") else p.get("popup_untuk")
+        roles = roles or []
+        if not roles or "semua" in roles:
+            target_roles = ["peserta"]
+        else:
+            target_roles = [r for r in roles if r == "peserta"]
+        if not target_roles:
+            return
+        users = await db.users.find(
+            {"roles": "peserta"}, {"_id": 1, "push_pref": 1}).to_list(20000)
+        ids = [str(u["_id"]) for u in users if _push_pref(u).get("pengumuman", True)]
+        if not ids:
+            return
+        ringkas = (p.get("body") or p.get("catatan") or "").strip()
+        ringkas = re.sub(r"\s+", " ", ringkas)[:140] or (p.get("title") or "")
+        payload = _push_payload("Pengumuman baru", ringkas,
+                                _push_url_pengumuman(p), "pengumuman")
+        await _push_ke_pengguna(ids, payload, "pengumuman")
+    except Exception:
+        logger.warning("Push pengumuman gagal (diabaikan)")
+
+
+async def push_absen_tercatat(user_id: str, k: dict, arrival_time: Optional[str]) -> None:
+    """Kirim konfirmasi absen tercatat ke peserta bila preferensinya aktif."""
+    try:
+        if not _push_aktif() or not user_id or not k:
+            return
+        if not arrival_time:
+            a = await db.absensis.find_one(
+                {"kegiatan_id": k.get("_id"), "user_id": str(user_id)},
+                {"arrival_time": 1})
+            arrival_time = (a or {}).get("arrival_time")
+        nama = k.get("base_name") or k.get("name") or "Kegiatan"
+        if k.get("session_label"):
+            nama = f"{nama} ({k.get('session_label')})"
+        jam = _push_jam_titik((arrival_time or "")[11:16] if arrival_time else None)
+        payload = _push_payload("Absen berhasil", f"{nama}, tercatat {jam} WITA",
+                                _push_url_scan(), "absen")
+        await _push_ke_pengguna([user_id], payload, "absen_tercatat")
+    except Exception:
+        logger.warning("Push absen gagal (diabaikan)")
+
+
+@api_router.get("/push/status")
+async def push_status(user: dict = Depends(get_current_user)):
+    """Status push untuk pengguna login: aktif/tidak + preferensi."""
+    vapid = _push_vapid()
+    return {"enabled": vapid["enabled"], "public_key": vapid["public"] if vapid["enabled"] else "",
+            "pref": _push_pref(user)}
+
+
+@api_router.post("/push/subscribe")
+async def push_subscribe(body: dict, request: Request, user: dict = Depends(get_current_user)):
+    """Simpan/perbarui langganan push perangkat ini (hanya pengguna login)."""
+    if not _push_aktif():
+        raise HTTPException(status_code=503, detail="Notifikasi belum diaktifkan di server.")
+    uid = str(user["_id"])
+    if not _push_laju_ok(client_ip(request), uid):
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
+    sub = body.get("subscription") if isinstance(body, dict) else None
+    if not isinstance(sub, dict):
+        raise HTTPException(status_code=400, detail="Data langganan tidak valid.")
+    endpoint = sub.get("endpoint")
+    kunci = sub.get("keys") if isinstance(sub.get("keys"), dict) else {}
+    if not _push_valid_endpoint(endpoint):
+        raise HTTPException(status_code=400, detail="Endpoint langganan tidak valid.")
+    if not _push_valid_kunci(kunci):
+        raise HTTPException(status_code=400, detail="Kunci langganan tidak valid.")
+    device_id = str(body.get("device_id") or "").strip()[:80]
+    ua = str(request.headers.get("user-agent") or "")[:300]
+    sekarang = now_wita().isoformat()
+    await db.push_subscriptions.update_one(
+        {"endpoint": endpoint},
+        {"$set": {"user_id": uid, "endpoint": endpoint,
+                  "p256dh": kunci.get("p256dh"), "auth": kunci.get("auth"),
+                  "device_id": device_id, "user_agent": ua, "updated_at": sekarang},
+         "$setOnInsert": {"created_at": sekarang}},
+        upsert=True)
+    return {"ok": True, "pref": _push_pref(user)}
+
+
+@api_router.delete("/push/subscribe")
+async def push_unsubscribe(body: dict, request: Request, user: dict = Depends(get_current_user)):
+    """Hapus langganan perangkat ini (hanya milik pengguna yang login)."""
+    uid = str(user["_id"])
+    if not _push_laju_ok(client_ip(request), uid):
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
+    endpoint = body.get("endpoint") if isinstance(body, dict) else None
+    if not isinstance(endpoint, str) or not endpoint:
+        raise HTTPException(status_code=400, detail="Endpoint tidak valid.")
+    await db.push_subscriptions.delete_one({"endpoint": endpoint, "user_id": uid})
+    return {"ok": True}
+
+
+@api_router.patch("/push/pref")
+async def push_pref_update(body: dict, request: Request, user: dict = Depends(get_current_user)):
+    """Simpan preferensi notifikasi pengguna (pengingat_harian, pengumuman, absen_tercatat)."""
+    uid = str(user["_id"])
+    if not _push_laju_ok(client_ip(request), uid):
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti.")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Data tidak valid.")
+    pref = _push_pref(user)
+    for key in PUSH_PREF_DEFAULT:
+        if key in body:
+            pref[key] = bool(body[key])
+    await db.users.update_one({"_id": ObjectId(uid)}, {"$set": {"push_pref": pref}})
+    return {"ok": True, "pref": pref}
+
+
+@api_router.get("/cron/pengingat-harian")
+async def cron_pengingat_harian(request: Request):
+    """Vercel Cron harian (22.00 UTC = 06.00 WITA): pengingat kegiatan hari ini."""
+    secret = os.environ.get("CRON_SECRET")
+    if secret:
+        auth = request.headers.get("authorization", "")
+        provided = auth[7:].strip() if auth.lower().startswith("bearer ") else request.headers.get("x-cron-secret", "")
+        if provided != secret:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+    if not _push_aktif():
+        return {"ok": True, "enabled": False, "terkirim": 0}
+    today = now_wita().strftime("%Y-%m-%d")
+    kegs = await db.kegiatans.find({"date": today}).sort("start_time", 1).to_list(200)
+    if not kegs:
+        return {"ok": True, "enabled": True, "tanggal": today, "terkirim": 0}
+    users = await db.users.find({"roles": "peserta"}, {"_id": 1, "push_pref": 1}).to_list(20000)
+    terkirim = 0
+    for u in users:
+        uid = str(u["_id"])
+        pref = _push_pref(u)
+        if not pref.get("pengingat_harian", True):
+            continue
+        sudah = await db.push_pengingat_log.find_one({"tanggal": today, "user_id": uid})
+        if sudah:
+            continue
+        cocok = [k for k in kegs if match_gender_filter(k, u)]
+        if not cocok:
+            continue
+        if len(cocok) == 1:
+            k = cocok[0]
+            judul = "Hari ini ada kegiatan"
+            isi = f"{k.get('name')}, pukul {_push_jam_titik(k.get('start_time'))} WITA."
+        else:
+            judul = f"Hari ini ada {len(cocok)} kegiatan"
+            isi = "; ".join(
+                f"{k.get('name')} {_push_jam_titik(k.get('start_time'))}" for k in cocok[:4])
+        payload = _push_payload(judul, isi, _push_url_kegiatan(cocok[0]), "pengingat")
+        hasil = await _push_ke_pengguna([uid], payload, "pengingat_harian")
+        terkirim += hasil.get("terkirim", 0)
+        await db.push_pengingat_log.update_one(
+            {"tanggal": today, "user_id": uid},
+            {"$setOnInsert": {"tanggal": today, "user_id": uid,
+                              "dibuat_pada": now_wita().isoformat()}},
+            upsert=True)
+    return {"ok": True, "enabled": True, "tanggal": today, "terkirim": terkirim}
+
+
 @api_router.get("/cron/auto-close")
 async def cron_auto_close(request: Request):
     """Dipanggil Vercel Cron (atau cron eksternal) untuk menutup kegiatan yang lewat jam selesai."""
@@ -8844,6 +9196,8 @@ async def notif_kehadiran_dari_status(user_id: str, status: Optional[str], k: di
     """Petakan status absensi → notifikasi kehadiran."""
     await simpan_notif_kehadiran(
         user_id, status if status in NOTIF_KEHADIRAN_JENIS else None, k)
+    if status == "hadir":
+        _push_jadwalkan(push_absen_tercatat(user_id, k, None))
 
 
 async def _notif_items_for(user: dict, staff: bool) -> list:
@@ -13663,6 +14017,10 @@ async def pastikan_indeks() -> None:
         ("personal_qr", [("token", 1)], {}),
         ("personal_qr", [("prev_token", 1)], {}),
         ("personal_qr_used", [("expires_at", 1)], {"expireAfterSeconds": 0}),
+        ("push_subscriptions", [("endpoint", 1)], {"unique": True}),
+        ("push_subscriptions", [("user_id", 1)], {}),
+        ("push_pengingat_log", [("tanggal", 1), ("user_id", 1)], {"unique": True}),
+        ("push_laju", [("at", 1)], {}),
     ]
     for nama_kol, keys, opsi in rencana:
         try:
@@ -13732,6 +14090,11 @@ async def _run_init():
     await db.musyawarahs.create_index([("category", 1), ("date", -1)])
     await db.pengumumans.create_index("pinned")
     await db.pengumumans.create_index("pin_roles")
+    # Web Push: langganan perangkat + log pengingat harian + pembatas laju.
+    await db.push_subscriptions.create_index("endpoint", unique=True)
+    await db.push_subscriptions.create_index("user_id")
+    await db.push_pengingat_log.create_index([("tanggal", 1), ("user_id", 1)], unique=True)
+    await db.push_laju.create_index("at")
     try:
         await db.personal_qr.create_index("token")
         await db.personal_qr.create_index("prev_token")

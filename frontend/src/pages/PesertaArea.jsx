@@ -29,6 +29,7 @@ const QrSaya = lazy(() => import("./peserta/QrSaya"));
 const ProfilTab = lazy(() => import("./peserta/ProfilTab"));
 const RuangTeduh = lazy(() => import("./peserta/RuangTeduh"));
 const PenjagaAbsen = lazy(() => import("./peserta/PenjagaAbsen"));
+const Notifikasi = lazy(() => import("./peserta/Notifikasi"));
 
 function TabLoading() {
   return (
@@ -64,7 +65,12 @@ export default function PesertaArea({ user }) {
   const { logout } = useAuth();
   const [params] = useSearchParams();
   const bukaProfilAwal = params.get("tab") === "profil" || Boolean(location.state?.openProfile);
-  const [tab, setTab] = useState(() => bukaProfilAwal ? "profil" : "beranda");
+  const tabAwal = params.get("tab");
+  const [tab, setTab] = useState(() => {
+    if (bukaProfilAwal) return "profil";
+    if (tabAwal === "kegiatan" || tabAwal === "scan" || tabAwal === "notifikasi") return tabAwal;
+    return "beranda";
+  });
   const [profileFocusRequest, setProfileFocusRequest] = useState(
     () => Boolean(location.state?.focusMissing),
   );
@@ -96,6 +102,16 @@ export default function PesertaArea({ user }) {
     const query = remainingParams.toString();
     navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: true, state: null });
   }, [bukaProfilAwal, location.pathname, location.search, location.state, navigate]);
+
+  // Bersihkan ?tab= setelah dipakai (mis. dari ketukan notifikasi push).
+  useEffect(() => {
+    if (!tabAwal) return;
+    const remainingParams = new URLSearchParams(location.search);
+    remainingParams.delete("tab");
+    const query = remainingParams.toString();
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: true, state: location.state });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Tab "Penjaga Absen" hanya muncul bila pengurus menunjuk akun ini sebagai
   // penjaga absen pada kegiatan yang masih berjalan.
@@ -194,7 +210,7 @@ export default function PesertaArea({ user }) {
 
   const trailItems = useMemo(() => {
     const label = TABS.find((t) => t.key === tab)?.label
-      || (tab === "bantuan" ? "Pusat Bantuan" : "Beranda");
+      || (tab === "bantuan" ? "Pusat Bantuan" : tab === "notifikasi" ? "Notifikasi" : "Beranda");
     return [{ label }];
   }, [TABS, tab]);
 
@@ -240,6 +256,7 @@ export default function PesertaArea({ user }) {
         <TutorialVideoView role="peserta" userId={user?.id} onViewed={tutorialsViewed} />
       )}
       {tab === "bantuan" && <BantuanView />}
+      {tab === "notifikasi" && <Notifikasi onBack={() => setTab("beranda")} />}
       {tab === "profil" && (
         <ProfilTab
           user={user}
@@ -436,6 +453,7 @@ export default function PesertaArea({ user }) {
                 {[
                   ...(penjaga ? [{ key: "penjaga", icon: ClipboardList, title: "Penjaga absensi", sub: "Bantu absen kegiatan yang ditugaskan" }] : []),
                   { key: "curhat", icon: HeartHandshake, title: "Ruang Teduh", sub: "Tempat bercerita dan berbagi" },
+                  { key: "notifikasi", icon: Bell, title: "Notifikasi", sub: "Pengingat kegiatan dan pengumuman" },
                   { key: "tutorial-video", icon: PlayCircle, title: "Tutorial video", sub: "Panduan memakai aplikasi" },
                   { key: "bantuan", icon: LifeBuoy, title: "Pusat Bantuan", sub: "Pertanyaan dan kontak pengurus" },
                   { key: "tentang", icon: Info, title: "Tentang aplikasi", sub: "Versi dan pembaruan terbaru" },
