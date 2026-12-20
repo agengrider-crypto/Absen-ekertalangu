@@ -8531,9 +8531,14 @@ def _push_ikon_url() -> str:
     return f"{base.rstrip('/')}/logo192.png"
 
 
+def _push_badge_url() -> str:
+    base = FRONTEND_URL_ENV or DEFAULT_FRONTEND_URL
+    return f"{base.rstrip('/')}/badge-96.png"
+
+
 def _push_payload(judul: str, isi: str, url: str, tag: str) -> dict:
     return {"title": judul, "body": isi, "icon": _push_ikon_url(),
-            "url": url, "tag": tag}
+            "badge": _push_badge_url(), "url": url, "tag": tag}
 
 
 def _push_jam_titik(hhmm_text: Optional[str]) -> str:

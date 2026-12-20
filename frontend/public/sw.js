@@ -1,12 +1,32 @@
 /* Service worker E-Kertalangu — khusus Web Push.
-   Tidak melakukan caching/fetch agar tidak mengganggu tombol Unduh dan cache yang sudah ada. */
+   Tidak melakukan caching/fetch agar tidak mengganggu tombol Unduh dan cache yang sudah ada.
+   Hanya aset notifikasi (ikon & badge) yang disimpan di cache terpisah. */
 
-self.addEventListener("install", () => {
-  self.skipWaiting();
+const SW_VERSION = "v2";
+const NOTIF_CACHE = `ekertalangu-notif-${SW_VERSION}`;
+const NOTIF_ASSETS = ["/badge-96.png", "/logo192.png"];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(NOTIF_CACHE)
+      .then((cache) => cache.addAll(NOTIF_ASSETS))
+      .catch(() => { /* abaikan: notifikasi tetap jalan tanpa cache */ })
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((k) => k.startsWith("ekertalangu-notif-") && k !== NOTIF_CACHE)
+          .map((k) => caches.delete(k))
+      );
+    } catch (_) { /* abaikan */ }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("push", (event) => {
@@ -20,7 +40,7 @@ self.addEventListener("push", (event) => {
   const options = {
     body: data.body || "",
     icon: data.icon || "/logo192.png",
-    badge: "/logo192.png",
+    badge: data.badge || "/badge-96.png",
     tag: data.tag || "ekertalangu",
     renotify: false,
     data: { url: data.url || "/area/peserta" },
