@@ -4141,6 +4141,7 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
     guests = await db.guest_absens.find({"kegiatan_id": kegiatan_id}).sort("created_at", 1).to_list(2000)
     amap = {a["user_id"]: a for a in absens}
     other = await attended_other_sessions(k)
+    kmap = {km["_id"]: km.get("name") async for km in db.kelompoks.find({}, {"name": 1})}
     rows = []
     gender_status = {
         gender_key: {"hadir": 0, "izin": 0, "sakit": 0, "alpha": 0, "belum_diabsen": 0}
@@ -4183,6 +4184,7 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
             "marital": p.get("marital"),
             "status": status,
             "account_status": p.get("status", "active"),
+            "kelompok": kmap.get(p.get("kelompok_id")) if p.get("kelompok_id") else None,
             "arrival_time": a.get("arrival_time") if a else None,
             "reason": a.get("reason") if a else None,
             "note": a.get("note") if a else None,
@@ -4208,7 +4210,6 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
     }
     menunggu_rows = await db.qr_publik_menunggu.find(
         {"kegiatan_id": kegiatan_id, "status": "menunggu"}).sort("waktu", 1).to_list(500)
-    kmap = {km["_id"]: km.get("name") async for km in db.kelompoks.find({}, {"name": 1})}
     menunggu = []
     for r in menunggu_rows:
         kandidat = []

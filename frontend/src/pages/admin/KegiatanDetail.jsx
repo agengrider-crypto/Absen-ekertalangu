@@ -729,6 +729,11 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
                       lewat QR publik
                     </span>
                   )}
+                  {r.status === "hadir" && r.sumber === "qr_publik" && r.kelompok && (
+                    <span className="text-[11px] text-[#5F6B63]" data-testid={`detail-kelompok-${r.user_id}`}>
+                      {r.kelompok}
+                    </span>
+                  )}
                   {r.status === "hadir" && r.perlu_dicek && (
                     <span className="inline-flex items-center rounded-full bg-[#FBF1D6] px-1.5 py-0.5 text-[11px] font-bold text-[#6B4500]" data-testid={`detail-perlu-dicek-${r.user_id}`}>
                       Perlu dicek
