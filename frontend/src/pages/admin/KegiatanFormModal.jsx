@@ -973,7 +973,7 @@ export default function KegiatanFormModal({ onClose, onDone, initial, suggestion
                       <p className="mt-1.5 text-xs leading-relaxed text-[#5F6B63]">
                         {f.audience === "reguler"
                           ? "Hanya akun yang sudah aktivasi."
-                          : "Termasuk yang belum aktivasi dan tamu."}
+                          : "Termasuk yang belum aktivasi dan tamu. Peserta bisa absen lewat QR tanpa login."}
                       </p>
                     </div>
 

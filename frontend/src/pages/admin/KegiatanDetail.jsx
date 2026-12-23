@@ -102,15 +102,16 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
     || Date.now() >= Date.parse(`${k.date}T${k.end_time}:00+08:00`)
   ));
 
+  const jumlahMenunggu = (data?.qr_publik_menunggu || []).length;
   const TABS = useMemo(() => ([
     { key: "manual", label: "Absen Manual", short: "Absen", icon: ListChecks },
-    ...(publik ? [{ key: "tamu", label: "Tamu", short: "Tamu", icon: UserPlus }] : []),
+    ...(publik ? [{ key: "tamu", label: "Tamu", short: "Tamu", icon: UserPlus, badge: jumlahMenunggu }] : []),
     { key: "izin", label: "Izin", short: "Izin", icon: ClipboardCheck },
     ...(k?.fitur_regu ? [{ key: "regu", label: "Regu", short: "Regu", icon: Users }] : []),
     ...(k?.fitur_undian ? [{ key: "undian", label: "Nomor undian", short: "Undian", icon: Hash }] : []),
     { key: "rekap", label: "Rekap / Laporan", short: "Rekap", icon: FileBarChart2 },
     { key: "pesan", label: "Pesan / Kesan", short: "Pesan", icon: MessageSquareText },
-  ]), [publik, k?.fitur_regu, k?.fitur_undian]);
+  ]), [publik, k?.fitur_regu, k?.fitur_undian, jumlahMenunggu]);
 
   if (!data) {
     return (
@@ -234,6 +235,14 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
                 <Icon size={16} className="hidden shrink-0 lg:block" aria-hidden="true" />
                 <span className="text-[11px] leading-tight lg:hidden">{t.short || t.label}</span>
                 <span className="hidden lg:inline">{t.label}</span>
+                {t.badge > 0 && (
+                  <span
+                    data-testid={`keg-tab-badge-${t.key}`}
+                    className="ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#FBF1D6] px-1.5 py-0.5 text-[10px] font-bold text-[#6B4500]"
+                  >
+                    {t.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -250,6 +259,7 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
         )}
         {tab === "tamu" && (
           <TamuPanel kegiatanId={kegiatanId} guests={data.guests || []}
+            menunggu={data.qr_publik_menunggu || []}
             onReload={() => { load(true); if (onChanged) onChanged(); }} />
         )}
         {tab === "publik" && <BarcodePublikPanel kegiatanId={kegiatanId} />}
@@ -712,6 +722,11 @@ function AbsenManual({ kegiatanId, rows, closed, alphaAllowed, onReload, kegiata
                   {r.status === "hadir" && r.sumber === "mandiri" && (
                     <span className="inline-flex items-center rounded-full bg-[#E3F3EA] px-1.5 py-0.5 text-[11px] font-bold text-[#0E4E31]" data-testid={`detail-mandiri-${r.user_id}`}>
                       Mandiri
+                    </span>
+                  )}
+                  {r.status === "hadir" && r.sumber === "qr_publik" && (
+                    <span className="inline-flex items-center rounded-full bg-[#E3F3EA] px-1.5 py-0.5 text-[11px] font-bold text-[#0E4E31]" data-testid={`detail-qr-publik-${r.user_id}`}>
+                      lewat QR publik
                     </span>
                   )}
                   {r.status === "hadir" && r.perlu_dicek && (
@@ -1410,11 +1425,17 @@ function IzinPanel({ kegiatanId }) {
 }
 
 /* ------------------------- Tamu (kegiatan publik) ------------------------- */
-function TamuPanel({ kegiatanId, guests, onReload }) {
+function TamuPanel({ kegiatanId, guests, menunggu = [], onReload }) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [hapusTamu, setHapusTamu] = useState(null);
   const [menghapus, setMenghapus] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const [pilihAkun, setPilihAkun] = useState(null);
+  const [busySemua, setBusySemua] = useState(false);
+  const [pesanHijau, setPesanHijau] = useState("");
+
+  const cocokSatu = menunggu.filter((m) => m.jumlah_akun === 1).length;
 
   const add = async (e) => {
     e.preventDefault();
@@ -1442,8 +1463,147 @@ function TamuPanel({ kegiatanId, guests, onReload }) {
     finally { setMenghapus(false); }
   };
 
+  const hadirkan = async (entry, userId = null) => {
+    setBusyId(entry.id);
+    try {
+      const { data } = await api.post(
+        `/admin/kegiatan/${kegiatanId}/qr-publik-menunggu/${entry.id}/hadirkan`,
+        userId ? { user_id: userId } : {},
+      );
+      toast.success(data.message || "Kehadiran dikonfirmasi.");
+      setPilihAkun(null);
+      onReload();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally { setBusyId(null); }
+  };
+
+  const jadikanTamu = async (entry) => {
+    setBusyId(entry.id);
+    try {
+      const { data } = await api.post(
+        `/admin/kegiatan/${kegiatanId}/qr-publik-menunggu/${entry.id}/tamu`, {});
+      toast.success(data.message || "Tamu tercatat hadir.");
+      onReload();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally { setBusyId(null); }
+  };
+
+  const hadirkanSemua = async () => {
+    setBusySemua(true);
+    try {
+      const { data } = await api.post(
+        `/admin/kegiatan/${kegiatanId}/qr-publik-menunggu/hadirkan-semua`, {});
+      setPesanHijau(data.message || `${data.diproses || 0} nama dicocokkan dan kini berstatus Hadir.`);
+      onReload();
+    } catch (e) {
+      toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally { setBusySemua(false); }
+  };
+
   return (
     <div className="space-y-3" data-testid="detail-tamu-panel">
+      {menunggu.length > 0 && (
+        <div className="bg-white rounded-2xl border border-[#E7E3D8] overflow-hidden" data-testid="tamu-menunggu-panel">
+          <div className="px-4 py-3 border-b border-[#E7E3D8] flex flex-wrap items-center justify-between gap-2">
+            <div className="font-semibold text-[#14201A] text-sm">
+              Menunggu dicek ({menunggu.length})
+            </div>
+            <button
+              type="button"
+              data-testid="tamu-hadirkan-semua"
+              disabled={cocokSatu === 0 || busySemua}
+              onClick={hadirkanSemua}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#14633F] px-3 text-xs font-semibold text-white hover:bg-[#0E4E31] disabled:opacity-50"
+            >
+              {busySemua ? <Loader2 className="animate-spin" size={14} /> : <CheckCheck size={14} />}
+              Hadirkan semua yang cocok ({cocokSatu})
+            </button>
+          </div>
+          {pesanHijau && (
+            <div className="mx-4 mt-3 rounded-xl bg-[#E3F3EA] px-3 py-2 text-sm font-semibold text-[#0E4E31]" data-testid="tamu-pesan-hijau">
+              {pesanHijau}
+            </div>
+          )}
+          <div className="divide-y divide-[#E7E3D8]">
+            {menunggu.map((m) => (
+              <div key={m.id} data-testid={`tamu-menunggu-row-${m.id}`} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#14201A] text-sm">{m.nama}</div>
+                    <div className="text-xs text-[#5F6B63]">
+                      {m.waktu ? hhmm(m.waktu) : ""} ·{" "}
+                      {m.jumlah_akun === 1
+                        ? "Cocok dengan 1 akun"
+                        : m.jumlah_akun > 1
+                          ? `Ada ${m.jumlah_akun} akun bernama sama`
+                          : "Tidak ada di data akun"}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {m.jumlah_akun === 1 && (
+                      <button
+                        type="button"
+                        data-testid={`tamu-hadirkan-${m.id}`}
+                        disabled={busyId === m.id}
+                        onClick={() => hadirkan(m)}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#14633F] px-3 text-xs font-semibold text-white hover:bg-[#0E4E31] disabled:opacity-50"
+                      >
+                        {busyId === m.id ? <Loader2 className="animate-spin" size={14} /> : <Check size={14} />} Hadirkan
+                      </button>
+                    )}
+                    {m.jumlah_akun > 1 && (
+                      <button
+                        type="button"
+                        data-testid={`tamu-pilih-akun-${m.id}`}
+                        onClick={() => setPilihAkun(pilihAkun === m.id ? null : m.id)}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border-2 border-[#14633F] px-3 text-xs font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]"
+                      >
+                        Pilih akun
+                      </button>
+                    )}
+                    {m.jumlah_akun === 0 && (
+                      <button
+                        type="button"
+                        data-testid={`tamu-jadikan-${m.id}`}
+                        disabled={busyId === m.id}
+                        onClick={() => jadikanTamu(m)}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border-2 border-[#14633F] px-3 text-xs font-semibold text-[#0E4E31] hover:bg-[#E3F3EA] disabled:opacity-50"
+                      >
+                        {busyId === m.id ? <Loader2 className="animate-spin" size={14} /> : <UserPlus size={14} />} Jadikan tamu
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {pilihAkun === m.id && m.kandidat?.length > 0 && (
+                  <div className="mt-2 space-y-1.5 rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] p-2">
+                    {m.kandidat.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        data-testid={`tamu-kandidat-${m.id}-${c.id}`}
+                        disabled={busyId === m.id}
+                        onClick={() => hadirkan(m, c.id)}
+                        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-left hover:border-[#14633F] disabled:opacity-50"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-[#14201A]">{c.name}</span>
+                          <span className="block truncate text-xs text-[#5F6B63]">
+                            {[c.kelompok, c.kelompok_usia].filter(Boolean).join(" · ") || "—"}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-xs font-semibold text-[#0E4E31]">Hadirkan</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <form onSubmit={add} className="bg-white rounded-2xl border border-[#E7E3D8] p-4">
         <div className="font-bold text-[#14201A] text-[15px] flex items-center gap-2"><UserPlus size={17} className="text-[#0E4E31]" /> Tambah Tamu (tanpa akun)</div>
         <p className="text-sm text-[#5F6B63] mt-1">
@@ -1480,7 +1640,14 @@ function TamuPanel({ kegiatanId, guests, onReload }) {
               <div key={g.id} data-testid={`tamu-row-${g.id}`} className="px-4 py-3 flex items-center justify-between gap-3">
                 <div>
                   <div className="font-semibold text-[#14201A] text-sm">{g.name}</div>
-                  <div className="text-xs text-[#5F6B63]">Hadir {g.arrival_time ? hhmm(g.arrival_time) : ""} · dicatat oleh {g.added_by || "petugas"}</div>
+                  <div className="text-xs text-[#5F6B63]">
+                    Hadir {g.arrival_time ? hhmm(g.arrival_time) : ""} · dicatat oleh {g.added_by || "petugas"}
+                    {g.sumber === "qr_publik" && (
+                      <span className="ml-1.5 inline-flex items-center rounded-full bg-[#E3F3EA] px-1.5 py-0.5 text-[11px] font-bold text-[#0E4E31]">
+                        lewat QR publik
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <button
                   data-testid={`tamu-delete-${g.id}`}

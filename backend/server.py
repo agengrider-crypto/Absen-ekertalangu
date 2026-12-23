@@ -32,7 +32,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from fastapi.responses import StreamingResponse, Response as FastResponse, JSONResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, BeforeValidator, ConfigDict
-from pymongo import UpdateOne
+from pymongo import UpdateOne, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 logger = logging.getLogger(__name__)
@@ -4206,6 +4206,24 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
         }
         for gender_key, statuses in gender_status.items()
     }
+    menunggu_rows = await db.qr_publik_menunggu.find(
+        {"kegiatan_id": kegiatan_id, "status": "menunggu"}).sort("waktu", 1).to_list(500)
+    kmap = {km["_id"]: km.get("name") async for km in db.kelompoks.find({}, {"name": 1})}
+    menunggu = []
+    for r in menunggu_rows:
+        kandidat = []
+        if r.get("jumlah_akun", 0) >= 1:
+            docs = await _qr_publik_kandidat(k, r.get("nama") or "")
+            for u in docs:
+                kandidat.append({
+                    "id": str(u["_id"]), "name": u.get("name"),
+                    "kelompok": kmap.get(u.get("kelompok_id")) if u.get("kelompok_id") else None,
+                    "kelompok_usia": AGE_GROUP_LABEL.get(age_group_of(u.get("dob"))),
+                })
+        menunggu.append({
+            "id": r["_id"], "nama": r.get("nama"), "waktu": r.get("waktu"),
+            "jumlah_akun": len(kandidat), "kandidat": kandidat,
+        })
     return {
         "kegiatan": serialize_kegiatan(k),
         "counts": counts,
@@ -4213,6 +4231,7 @@ async def rekap_kegiatan(kegiatan_id: str, admin: dict = Depends(require_staff))
         "gender_status": gender_status,
         "rows": rows,
         "guests": [serialize_guest(g) for g in guests],
+        "qr_publik_menunggu": menunggu,
         "izin_belum_ditinjau": len([r for r in rows
                                     if r.get("status") == "izin"
                                     and r.get("tinjauan") == "belum_ditinjau"]),
@@ -4664,7 +4683,8 @@ async def salin_jadwal_kegiatan(kegiatan_id: str, body: SalinJadwalInput,
 def serialize_guest(g: dict) -> dict:
     return {"id": g["_id"], "name": g.get("name"), "status": "hadir",
             "arrival_time": g.get("arrival_time"), "added_by": g.get("added_by"),
-            "created_at": g.get("created_at"), "is_guest": True}
+            "created_at": g.get("created_at"), "is_guest": True,
+            "sumber": g.get("sumber")}
 
 
 async def assert_publik(k: dict) -> None:
@@ -4674,7 +4694,8 @@ async def assert_publik(k: dict) -> None:
             detail="Tamu hanya bisa ditambahkan pada kegiatan bertipe Terbuka/Publik.")
 
 
-async def add_guest_doc(k: dict, name: str, added_by: str) -> dict:
+async def add_guest_doc(k: dict, name: str, added_by: str,
+                        sumber: Optional[str] = None) -> dict:
     await assert_publik(k)
     clean = (name or "").strip()
     if len(clean) < 2:
@@ -4682,6 +4703,8 @@ async def add_guest_doc(k: dict, name: str, added_by: str) -> dict:
     now = now_wita().isoformat()
     doc = {"_id": str(uuid.uuid4()), "kegiatan_id": k["_id"], "name": clean,
            "arrival_time": now, "added_by": added_by, "created_at": now}
+    if sumber:
+        doc["sumber"] = sumber
     await db.guest_absens.insert_one(doc)
     return serialize_guest(doc)
 
@@ -5086,6 +5109,13 @@ def _qr_kedaluwarsa() -> HTTPException:
                 "message": "QR sudah kedaluwarsa. Pindai ulang QR yang sedang tampil."})
 
 
+def _qr_kedaluwarsa_publik() -> HTTPException:
+    return HTTPException(
+        status_code=410,
+        detail={"code": "KEDALUWARSA",
+                "message": "Kode sudah kedaluwarsa. Scan ulang QR di layar."})
+
+
 async def ensure_absen_token(kegiatan_id: str, request: Optional[Request] = None) -> dict:
     """Token QR kegiatan untuk jendela waktu saat ini (berganti tiap 30 detik)."""
     k = await db.kegiatans.find_one({"_id": kegiatan_id})
@@ -5105,7 +5135,7 @@ async def ensure_absen_token(kegiatan_id: str, request: Optional[Request] = None
             "kegiatan": k, "sessions": sessions}
 
 
-async def kegiatan_by_absen_token(token: str) -> dict:
+async def kegiatan_by_absen_token(token: str, publik: bool = False) -> dict:
     """Kegiatan yang dituju token QR berputar (jendela saat ini / sebelumnya)."""
     parsed = _parse_absen_token(token)
     if not parsed:
@@ -5117,7 +5147,7 @@ async def kegiatan_by_absen_token(token: str) -> dict:
     if w > current:
         raise _qr_tidak_dikenal()
     if w < current - 1:
-        raise _qr_kedaluwarsa()
+        raise _qr_kedaluwarsa_publik() if publik else _qr_kedaluwarsa()
     k = await db.kegiatans.find_one({"_id": kid_id})
     if not k:
         raise _qr_tidak_dikenal()
@@ -5228,6 +5258,7 @@ def _absen_kegiatan_brief(k: dict) -> dict:
         "start_time": k.get("start_time"), "end_time": k.get("end_time"),
         "teacher": k.get("teacher"), "material": k.get("material"),
         "status": k.get("status", "open"),
+        "audience": k.get("audience", "reguler"),
     }
 
 
@@ -5400,6 +5431,410 @@ async def my_absen_cannot_attend(token: str, body: TidakHadirInput,
     )
     return {"name": user.get("name"), "status": "izin", "reason": reason,
             "note": note or None, "message": "Laporan tidak hadir berhasil dikirim."}
+
+
+# ------------------------- Absen QR Publik (kegiatan Terbuka, tanpa login) -------------------------
+# Alur: scan QR berputar → pilih tanggal lahir → tekan nama (nama disamarkan) → Hadir.
+# Penanda "pilih nama" ditandatangani HMAC, terikat ke kegiatan + akun, berlaku 5 menit.
+QR_PUBLIK_TOKEN_TTL = 300
+QR_PUBLIK_LAJU_JENDELA = 600
+QR_PUBLIK_CARI_MAKS = 10
+QR_PUBLIK_ABEN_MAKS = 5
+QR_PUBLIK_IP_MAKS = 300
+QR_PUBLIK_TTL_DETIK = 900
+
+
+class QrPublikCariInput(BaseModel):
+    tanggal_lahir: str = ""
+    device_id: Optional[str] = None
+
+
+class QrPublikPilihInput(BaseModel):
+    token: str = ""
+    device_id: Optional[str] = None
+
+
+class QrPublikTidakAdaInput(BaseModel):
+    nama: str = ""
+    device_id: Optional[str] = None
+
+
+class QrPublikHadirkanInput(BaseModel):
+    user_id: Optional[str] = None
+
+
+def _qr_publik_secret() -> str:
+    return _qr_secret() + ":publik"
+
+
+def _qr_publik_sig(kegiatan_id: str, user_id: str, exp: int) -> str:
+    msg = f"{kegiatan_id}:{user_id}:{exp}".encode("utf-8")
+    digest = hmac.new(_qr_publik_secret().encode("utf-8"), msg, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")[:16]
+
+
+def make_qr_publik_token(kegiatan_id: str, user_id: str, ttl: int = QR_PUBLIK_TOKEN_TTL) -> str:
+    exp = int(time.time()) + ttl
+    sig = _qr_publik_sig(kegiatan_id, user_id, exp)
+    return f"{_encode_kid(kegiatan_id)}.{_encode_kid(user_id)}.{exp:x}.{sig}"
+
+
+def parse_qr_publik_token(token: str):
+    parts = (token or "").strip().split(".")
+    if len(parts) != 4:
+        return None
+    kid, uid, exp_hex, sig = parts
+    try:
+        exp = int(exp_hex, 16)
+    except Exception:
+        return None
+    kid_id = _decode_kid(kid)
+    user_id = _decode_kid(uid)
+    if not kid_id or not user_id or not sig:
+        return None
+    if not hmac.compare_digest(_qr_publik_sig(kid_id, user_id, exp), sig):
+        return None
+    if exp < int(time.time()):
+        return None
+    return kid_id, user_id, exp
+
+
+def _mask_nama(nama: str) -> str:
+    """Nama disamarkan: kata pertama + inisial kata kedua (mis. 'Rina L.')."""
+    parts = [p for p in re.split(r"\s+", str(nama or "").strip()) if p]
+    if not parts:
+        return "-"
+    if len(parts) == 1:
+        return parts[0]
+    return f"{parts[0]} {parts[1][0].upper()}."
+
+
+def _qr_publik_terbatas(k: dict) -> HTTPException:
+    return _absen_error(403, "TERBATAS",
+                        "Kegiatan ini hanya untuk peserta yang sudah masuk.", k)
+
+
+def _qr_publik_cek_jendela(k: dict) -> None:
+    state = _absen_window_state(k)
+    if state == "belum_dibuka":
+        raise _absen_error(403, "BELUM_DIBUKA", "Absen belum dibuka.", k)
+    if state == "ditutup":
+        raise _absen_error(403, "SUDAH_DITUTUP", "Absen sudah ditutup.", k)
+
+
+async def _qr_publik_laju_ok(device_id: str, ip: Optional[str], jenis: str,
+                             kegiatan_id: Optional[str] = None) -> bool:
+    """Pembatas laju alur QR publik (dokumen kecil ber-TTL)."""
+    now = now_wita()
+    batas = (now - timedelta(seconds=QR_PUBLIK_LAJU_JENDELA)).isoformat()
+    if device_id:
+        if jenis == "cari":
+            n = await db.qr_publik_laju.count_documents(
+                {"device_id": device_id, "jenis": "cari", "at": {"$gte": batas}})
+            if n >= QR_PUBLIK_CARI_MAKS:
+                return False
+        elif jenis == "absen":
+            n = await db.qr_publik_laju.count_documents(
+                {"device_id": device_id, "jenis": "absen",
+                 "kegiatan_id": kegiatan_id, "at": {"$gte": batas}})
+            if n >= QR_PUBLIK_ABEN_MAKS:
+                return False
+    if ip:
+        n_ip = await db.qr_publik_laju.count_documents(
+            {"ip": ip, "at": {"$gte": batas}})
+        if n_ip >= QR_PUBLIK_IP_MAKS:
+            return False
+    await db.qr_publik_laju.insert_one({
+        "device_id": device_id or None, "ip": ip, "jenis": jenis,
+        "kegiatan_id": kegiatan_id, "at": now.isoformat(),
+        "expires_at": datetime.now(timezone.utc) + timedelta(seconds=QR_PUBLIK_TTL_DETIK),
+    })
+    return True
+
+
+def _qr_publik_laju_error() -> HTTPException:
+    return HTTPException(
+        status_code=429,
+        detail={"code": "TERLALU_BANYAK",
+                "message": "Terlalu banyak percobaan. Coba lagi beberapa menit lagi."})
+
+
+def _qr_publik_nama_pola(nama: str) -> str:
+    kata = [re.escape(w) for w in re.split(r"\s+", nama.strip()) if w]
+    return r"^\s*" + r"\s+".join(kata) + r"\s*$"
+
+
+async def _qr_publik_kandidat(k: dict, nama: str, batas: int = 20) -> list:
+    """Akun peserta (aktif/belum aktivasi) yang namanya sama persis (tanpa beda huruf)."""
+    pola = _qr_publik_nama_pola(nama)
+    docs = await db.users.find(
+        {"roles": "peserta", "status": {"$in": ["active", "pending"]},
+         "is_system": {"$ne": True}, "name": {"$regex": pola, "$options": "i"}},
+        {"name": 1, "kelompok_id": 1, "dob": 1, "gender": 1, "avatar_gender": 1,
+         "marital": 1, "status": 1, "participant_ids": 1},
+    ).to_list(batas)
+    return [u for u in docs if match_gender_filter(k, u)]
+
+
+@api_router.get("/absen/{token}/publik/info")
+async def qr_publik_info(token: str, response: Response):
+    """Info ringan untuk alur publik (tanpa daftar peserta)."""
+    response.headers["Cache-Control"] = "no-store"
+    k = await kegiatan_by_absen_token(token, publik=True)
+    return {
+        "kegiatan": _absen_kegiatan_brief(k),
+        "state": _absen_window_state(k),
+        "publik": (k.get("audience") or "reguler") == "publik",
+    }
+
+
+@api_router.post("/absen/{token}/publik/cari")
+async def qr_publik_cari(token: str, body: QrPublikCariInput, request: Request,
+                         response: Response):
+    """Cari nama peserta berdasarkan tanggal lahir (nama disamarkan)."""
+    response.headers["Cache-Control"] = "no-store"
+    k = await kegiatan_by_absen_token(token, publik=True)
+    if (k.get("audience") or "reguler") != "publik":
+        raise _qr_publik_terbatas(k)
+    _qr_publik_cek_jendela(k)
+    dob = (body.tanggal_lahir or "").strip()
+    try:
+        dt = datetime.strptime(dob, "%Y-%m-%d")
+        if dt.strftime("%Y-%m-%d") != dob:
+            raise ValueError
+    except Exception:
+        raise HTTPException(status_code=400, detail="Tanggal lahir tidak valid.")
+    device_id = (body.device_id or "").strip()[:80]
+    if not await _qr_publik_laju_ok(device_id, client_ip(request), "cari", k["_id"]):
+        raise _qr_publik_laju_error()
+    docs = await db.users.find(
+        {"roles": "peserta", "status": {"$in": ["active", "pending"]},
+         "is_system": {"$ne": True}, "dob": dob},
+        {"name": 1, "kelompok_id": 1, "dob": 1, "gender": 1, "avatar_gender": 1,
+         "marital": 1, "status": 1, "participant_ids": 1},
+    ).to_list(200)
+    docs = [u for u in docs if match_gender_filter(k, u)]
+    kmap = {km["_id"]: km.get("name") async for km in db.kelompoks.find({}, {"name": 1})}
+    hasil = []
+    for u in docs:
+        hasil.append({
+            "nama": _mask_nama(u.get("name")),
+            "kelompok": kmap.get(u.get("kelompok_id")) if u.get("kelompok_id") else None,
+            "token": make_qr_publik_token(k["_id"], str(u["_id"])),
+        })
+    return {"kegiatan": _absen_kegiatan_brief(k), "hasil": hasil}
+
+
+@api_router.post("/absen/{token}/publik/pilih")
+async def qr_publik_pilih(token: str, body: QrPublikPilihInput, request: Request):
+    """Catat Hadir untuk akun yang dipilih lewat penanda bertanda tangan."""
+    k = await kegiatan_by_absen_token(token, publik=True)
+    if (k.get("audience") or "reguler") != "publik":
+        raise _qr_publik_terbatas(k)
+    _qr_publik_cek_jendela(k)
+    parsed = parse_qr_publik_token(body.token)
+    if not parsed:
+        raise HTTPException(status_code=400,
+                            detail={"code": "PENANDA_TIDAK_VALID",
+                                    "message": "Pilihan sudah tidak berlaku. Cari ulang nama Anda."})
+    kid_id, user_id, _exp = parsed
+    if kid_id != k["_id"]:
+        raise HTTPException(status_code=400,
+                            detail={"code": "PENANDA_TIDAK_VALID",
+                                    "message": "Pilihan sudah tidak berlaku. Cari ulang nama Anda."})
+    device_id = (body.device_id or "").strip()[:80]
+    if not await _qr_publik_laju_ok(device_id, client_ip(request), "absen", k["_id"]):
+        raise _qr_publik_laju_error()
+    u = await db.users.find_one({"_id": ObjectId(user_id)}) if ObjectId.is_valid(user_id) else None
+    if (not u or "peserta" not in (u.get("roles") or [])
+            or (u.get("status") or "active") not in ("active", "pending")
+            or not match_gender_filter(k, u)):
+        raise HTTPException(status_code=400,
+                            detail={"code": "PENANDA_TIDAK_VALID",
+                                    "message": "Pilihan sudah tidak berlaku. Cari ulang nama Anda."})
+    uid = str(u["_id"])
+    existing = await db.absensis.find_one({"kegiatan_id": k["_id"], "user_id": uid})
+    if existing and existing.get("status") == "hadir":
+        return {"already": True, "nama": _mask_nama(u.get("name")),
+                "arrival_time": existing.get("arrival_time"),
+                "kegiatan": _absen_kegiatan_brief(k)}
+    arrival = now_wita().isoformat()
+    izin_diganti = bool(existing and existing.get("status") == "izin")
+    set_fields = {
+        "kegiatan_id": k["_id"], "user_id": uid, "status": "hadir",
+        "arrival_time": arrival, "marked_by": "QR Publik (tanpa login)",
+        "marked_by_id": None, "sumber": "qr_publik", "updated_at": arrival,
+    }
+    if device_id:
+        set_fields["device_id"] = device_id
+    update = {"$set": set_fields}
+    if izin_diganti:
+        set_fields["sebelumnya_izin"] = True
+        update["$push"] = {"riwayat_status": {
+            "status": "izin", "reason": existing.get("reason"),
+            "note": existing.get("note"), "sumber": existing.get("sumber"),
+            "marked_by": existing.get("marked_by"),
+            "updated_at": existing.get("updated_at"), "diganti_pada": arrival,
+        }}
+    await db.absensis.update_one(
+        {"kegiatan_id": k["_id"], "user_id": uid}, update, upsert=True)
+    await notif_kehadiran_dari_status(uid, "hadir", k)
+    await tempatkan_peserta_hadir(k, u)
+    _rekap_cache_buang(k["_id"])
+    return {"already": False, "nama": _mask_nama(u.get("name")),
+            "arrival_time": arrival, "kegiatan": _absen_kegiatan_brief(k)}
+
+
+@api_router.post("/absen/{token}/publik/tidak-ada")
+async def qr_publik_tidak_ada(token: str, body: QrPublikTidakAdaInput, request: Request):
+    """Simpan entri 'Menunggu dicek' untuk nama yang tidak ditemukan."""
+    k = await kegiatan_by_absen_token(token, publik=True)
+    if (k.get("audience") or "reguler") != "publik":
+        raise _qr_publik_terbatas(k)
+    _qr_publik_cek_jendela(k)
+    nama = re.sub(r"\s+", " ", (body.nama or "").strip())
+    if len(nama) < 2 or len(nama) > 100:
+        raise HTTPException(status_code=400, detail="Nama minimal 2 huruf.")
+    device_id = (body.device_id or "").strip()[:80]
+    if not await _qr_publik_laju_ok(device_id, client_ip(request), "absen", k["_id"]):
+        raise _qr_publik_laju_error()
+    kandidat = await _qr_publik_kandidat(k, nama)
+    nama_kunci = nama.lower()
+    now = now_wita().isoformat()
+    await db.qr_publik_menunggu.update_one(
+        {"kegiatan_id": k["_id"], "nama_kunci": nama_kunci},
+        {"$setOnInsert": {
+            "_id": str(uuid.uuid4()), "kegiatan_id": k["_id"], "nama": nama,
+            "nama_kunci": nama_kunci, "waktu": now, "jumlah_akun": len(kandidat),
+            "status": "menunggu",
+        }},
+        upsert=True,
+    )
+    return {"ok": True, "status": "menunggu"}
+
+
+@api_router.get("/admin/kegiatan/{kegiatan_id}/qr-publik-menunggu")
+async def qr_publik_menunggu_list(kegiatan_id: str, staff: dict = Depends(require_staff)):
+    """Daftar entri 'Menunggu dicek' dari QR publik untuk tab Tamu."""
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    rows = await db.qr_publik_menunggu.find(
+        {"kegiatan_id": kegiatan_id, "status": "menunggu"}).sort("waktu", 1).to_list(500)
+    kmap = {km["_id"]: km.get("name") async for km in db.kelompoks.find({}, {"name": 1})}
+    items = []
+    for r in rows:
+        kandidat = []
+        if r.get("jumlah_akun", 0) >= 1:
+            docs = await _qr_publik_kandidat(k, r.get("nama") or "")
+            for u in docs:
+                kandidat.append({
+                    "id": str(u["_id"]), "name": u.get("name"),
+                    "kelompok": kmap.get(u.get("kelompok_id")) if u.get("kelompok_id") else None,
+                    "kelompok_usia": AGE_GROUP_LABEL.get(age_group_of(u.get("dob"))),
+                })
+        items.append({
+            "id": r["_id"], "nama": r.get("nama"), "waktu": r.get("waktu"),
+            "jumlah_akun": len(kandidat), "kandidat": kandidat,
+        })
+    return {"items": items}
+
+
+async def _qr_publik_hadirkan(k: dict, user: dict, oleh: str) -> bool:
+    """Tandai Hadir untuk akun hasil konfirmasi petugas (sumber qr_publik)."""
+    uid = str(user["_id"])
+    existing = await db.absensis.find_one({"kegiatan_id": k["_id"], "user_id": uid})
+    if existing and existing.get("status") == "hadir":
+        return False
+    arrival = now_wita().isoformat()
+    await db.absensis.update_one(
+        {"kegiatan_id": k["_id"], "user_id": uid},
+        {"$set": {
+            "kegiatan_id": k["_id"], "user_id": uid, "status": "hadir",
+            "arrival_time": arrival, "marked_by": oleh, "marked_by_id": None,
+            "sumber": "qr_publik", "updated_at": arrival,
+        }},
+        upsert=True,
+    )
+    await notif_kehadiran_dari_status(uid, "hadir", k)
+    await tempatkan_peserta_hadir(k, user)
+    return True
+
+
+@api_router.post("/admin/kegiatan/{kegiatan_id}/qr-publik-menunggu/{entry_id}/hadirkan")
+async def qr_publik_menunggu_hadirkan(kegiatan_id: str, entry_id: str,
+                                      body: QrPublikHadirkanInput,
+                                      staff: dict = Depends(require_staff)):
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    entry = await db.qr_publik_menunggu.find_one(
+        {"_id": entry_id, "kegiatan_id": kegiatan_id, "status": "menunggu"})
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entri tidak ditemukan")
+    kandidat = await _qr_publik_kandidat(k, entry.get("nama") or "")
+    target = None
+    if body.user_id:
+        target = next((u for u in kandidat if str(u["_id"]) == body.user_id), None)
+    elif len(kandidat) == 1:
+        target = kandidat[0]
+    if not target:
+        raise HTTPException(status_code=400, detail="Pilih akun yang cocok terlebih dahulu.")
+    await _qr_publik_hadirkan(k, target, staff.get("name") or "Petugas")
+    await db.qr_publik_menunggu.update_one(
+        {"_id": entry_id},
+        {"$set": {"status": "dikonfirmasi", "dikonfirmasi_pada": now_wita().isoformat(),
+                  "dikonfirmasi_oleh": staff.get("name") or "Petugas",
+                  "user_id": str(target["_id"])}})
+    _rekap_cache_buang(kegiatan_id)
+    return {"ok": True, "message": f"{target.get('name')} kini berstatus Hadir."}
+
+
+@api_router.post("/admin/kegiatan/{kegiatan_id}/qr-publik-menunggu/{entry_id}/tamu")
+async def qr_publik_menunggu_tamu(kegiatan_id: str, entry_id: str,
+                                  staff: dict = Depends(require_staff)):
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    entry = await db.qr_publik_menunggu.find_one(
+        {"_id": entry_id, "kegiatan_id": kegiatan_id, "status": "menunggu"})
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entri tidak ditemukan")
+    guest = await add_guest_doc(k, entry.get("nama") or "", staff.get("name") or "Petugas",
+                                sumber="qr_publik")
+    await db.qr_publik_menunggu.update_one(
+        {"_id": entry_id},
+        {"$set": {"status": "tamu", "dikonfirmasi_pada": now_wita().isoformat(),
+                  "dikonfirmasi_oleh": staff.get("name") or "Petugas",
+                  "guest_id": guest["id"]}})
+    _rekap_cache_buang(kegiatan_id)
+    return {"ok": True, "message": f"Tamu {guest['name']} tercatat hadir."}
+
+
+@api_router.post("/admin/kegiatan/{kegiatan_id}/qr-publik-menunggu/hadirkan-semua")
+async def qr_publik_menunggu_hadirkan_semua(kegiatan_id: str,
+                                            staff: dict = Depends(require_staff)):
+    k = await db.kegiatans.find_one({"_id": kegiatan_id})
+    if not k:
+        raise HTTPException(status_code=404, detail="Kegiatan tidak ditemukan")
+    rows = await db.qr_publik_menunggu.find(
+        {"kegiatan_id": kegiatan_id, "status": "menunggu"}).sort("waktu", 1).to_list(500)
+    diproses = 0
+    for r in rows:
+        kandidat = await _qr_publik_kandidat(k, r.get("nama") or "")
+        if len(kandidat) != 1:
+            continue
+        await _qr_publik_hadirkan(k, kandidat[0], staff.get("name") or "Petugas")
+        await db.qr_publik_menunggu.update_one(
+            {"_id": r["_id"]},
+            {"$set": {"status": "dikonfirmasi", "dikonfirmasi_pada": now_wita().isoformat(),
+                      "dikonfirmasi_oleh": staff.get("name") or "Petugas",
+                      "user_id": str(kandidat[0]["_id"])}})
+        diproses += 1
+    if diproses:
+        _rekap_cache_buang(kegiatan_id)
+    return {"ok": True, "diproses": diproses,
+            "message": f"{diproses} nama dicocokkan dan kini berstatus Hadir."}
 
 
 @api_router.post("/absen/{token}/feedback")
@@ -14055,6 +14490,13 @@ async def pastikan_indeks() -> None:
         ("push_subscriptions", [("user_id", 1)], {}),
         ("push_pengingat_log", [("tanggal", 1), ("user_id", 1)], {"unique": True}),
         ("push_laju", [("at", 1)], {}),
+        # Absen QR publik: pencarian tanggal lahir, entri menunggu dicek, pembatas laju TTL.
+        ("users", [("dob", 1), ("roles", 1), ("status", 1)], {}),
+        ("qr_publik_menunggu", [("kegiatan_id", 1), ("nama_kunci", 1)], {"unique": True}),
+        ("qr_publik_menunggu", [("kegiatan_id", 1), ("status", 1)], {}),
+        ("qr_publik_laju", [("expires_at", 1)], {"expireAfterSeconds": 0}),
+        ("qr_publik_laju", [("device_id", 1), ("jenis", 1), ("at", 1)], {}),
+        ("qr_publik_laju", [("ip", 1), ("at", 1)], {}),
     ]
     for nama_kol, keys, opsi in rencana:
         try:
@@ -14129,6 +14571,13 @@ async def _run_init():
     await db.push_subscriptions.create_index("user_id")
     await db.push_pengingat_log.create_index([("tanggal", 1), ("user_id", 1)], unique=True)
     await db.push_laju.create_index("at")
+    # Absen QR publik: pencarian tanggal lahir, entri menunggu dicek, pembatas laju TTL.
+    await db.users.create_index([("dob", 1), ("roles", 1), ("status", 1)])
+    await db.qr_publik_menunggu.create_index([("kegiatan_id", 1), ("nama_kunci", 1)], unique=True)
+    await db.qr_publik_menunggu.create_index([("kegiatan_id", 1), ("status", 1)])
+    await db.qr_publik_laju.create_index("expires_at", expireAfterSeconds=0)
+    await db.qr_publik_laju.create_index([("device_id", 1), ("jenis", 1), ("at", 1)])
+    await db.qr_publik_laju.create_index([("ip", 1), ("at", 1)])
     try:
         await db.personal_qr.create_index("token")
         await db.personal_qr.create_index("prev_token")

@@ -5,6 +5,7 @@ import { api, formatApiErrorDetail } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { tanggalPanjang, hhmm } from "./admin/kegiatanUtils";
 import { K1Mark } from "@/components/Logo";
+import PublicQrAbsen from "./PublicQrAbsen";
 
 const DEVICE_KEY = "ekertalangu.deviceId";
 
@@ -67,13 +68,34 @@ export default function SelfAbsen() {
   const [hasil, setHasil] = useState(null);
   const [galat, setGalat] = useState(null);
   const [percobaan, setPercobaan] = useState(0);
+  const [publikInfo, setPublikInfo] = useState(null);
   const sudahKirim = useRef(false);
 
-  // Belum login → arahkan ke login lalu kembali ke halaman ini.
+  // Belum login: kegiatan Terbuka → alur publik tanpa login; Terbatas → arahkan ke login.
   useEffect(() => {
-    if (user === false) {
-      navigate(`/login?next=${encodeURIComponent(`/absen/${token}`)}`, { replace: true });
-    }
+    if (user !== false) return undefined;
+    let batal = false;
+    (async () => {
+      try {
+        const { data } = await api.get(`/absen/${token}/publik/info`);
+        if (batal) return;
+        if (data?.publik) {
+          setPublikInfo(data);
+        } else {
+          navigate(`/login?next=${encodeURIComponent(`/absen/${token}`)}`, { replace: true });
+        }
+      } catch (e) {
+        if (batal) return;
+        const info = errorInfo(e);
+        if (info.code === "KEDALUWARSA" || info.code === "TIDAK_DIKENAL") {
+          setGalat(info);
+          setFase("error");
+        } else {
+          navigate(`/login?next=${encodeURIComponent(`/absen/${token}`)}`, { replace: true });
+        }
+      }
+    })();
+    return () => { batal = true; };
   }, [user, token, navigate]);
 
   const catat = useCallback(async () => {
@@ -137,7 +159,39 @@ export default function SelfAbsen() {
     return () => { batal = true; };
   }, [verified, user, token, catat, percobaan]);
 
+  if (user === false && publikInfo) {
+    return (
+      <Shell>
+        <PublicQrAbsen token={token} info={publikInfo} />
+      </Shell>
+    );
+  }
+
   if (user === null || user === false) {
+    if (user === false && fase === "error" && galat) {
+      const k = galat.kegiatan || {};
+      const kedaluwarsa = galat.code === "KEDALUWARSA" || galat.code === "TIDAK_DIKENAL";
+      return (
+        <Shell>
+          <div className="absen-card absen-fade-up mt-6 rounded-2xl border border-[#E7E3D8] bg-white p-6 text-center" data-testid="absen-error">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#FBE5E3] text-[#A32A2A]">
+              <ShieldAlert size={30} />
+            </div>
+            <div className="mt-4 font-heading text-lg font-bold text-[#14201A]">
+              {kedaluwarsa ? "Kode sudah kedaluwarsa" : "Absen tidak dapat diproses"}
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-[#5F6B63]">
+              {kedaluwarsa ? "Kode sudah kedaluwarsa. Scan ulang QR di layar." : galat.message}
+            </p>
+            {k.name && (
+              <p className="mt-2 text-xs text-[#5F6B63]">
+                {k.name} · {tanggalPanjang(k.date)} · {rentangJam(k)}
+              </p>
+            )}
+          </div>
+        </Shell>
+      );
+    }
     return (
       <Shell>
         <div className="flex justify-center py-16">

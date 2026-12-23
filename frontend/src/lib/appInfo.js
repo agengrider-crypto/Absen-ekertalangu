@@ -19,6 +19,20 @@ export const APP_INFO = {
 
 const CHANGELOG_SOURCE = [
   {
+    id: "2026-12-23-absen-qr-tanpa-login",
+    date: "2026-12-23",
+    jenis: "fitur",
+    peran: ["admin", "pengurus"],
+    tujuan: "/area/admin/kegiatan",
+    title: "Absen lewat QR tanpa login",
+    keterangan:
+      "Di kegiatan bertipe Terbuka, peserta cukup scan QR, pilih tanggal lahir, lalu tekan namanya. Nama yang belum ketemu masuk ke \"Menunggu dicek\" di tab Tamu.",
+    items: [
+      "Di kegiatan bertipe Terbuka, peserta cukup scan QR, pilih tanggal lahir, lalu tekan namanya.",
+      "Nama yang belum ketemu masuk ke \"Menunggu dicek\" di tab Tamu.",
+    ],
+  },
+  {
     id: "2026-12-13-umumkan-kegiatan",
     date: "2026-12-13",
     jenis: "fitur",
@@ -927,6 +941,7 @@ const CHANGELOG_SOURCE = [
 ];
 
 const CHANGELOG_SUMMARY = {
+  "2026-12-23-absen-qr-tanpa-login": ["Absen lewat QR tanpa login", "Di kegiatan bertipe Terbuka, peserta cukup scan QR, pilih tanggal lahir, lalu tekan namanya. Nama yang belum ketemu masuk ke \"Menunggu dicek\" di tab Tamu."],
   "2026-12-12-pop-up-pengumuman": ["Pop-up pengumuman dan navigasi", "Pop-up pengumuman, pembaruan ringkas, scroll sidebar, dan label tutorial kini lebih baik."],
   "2026-12-11-bulk-data-peserta": ["Bulk data peserta lebih ringkas", "Tambah banyak peserta lewat tabel sederhana. Bisa tempel data dari Excel."],
   "2026-12-11-simpan-manual-musyawarah": ["Musyawarah: simpan lewat tombol", "Catatan kini disimpan lewat tombol Simpan, bukan otomatis saat mengetik."],
