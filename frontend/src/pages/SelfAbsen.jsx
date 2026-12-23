@@ -8,6 +8,14 @@ import { K1Mark } from "@/components/Logo";
 import PublicQrAbsen from "./PublicQrAbsen";
 
 const DEVICE_KEY = "ekertalangu.deviceId";
+const SUKSES_MS = 5000;
+const RING_R = 24;
+const RING_C = 2 * Math.PI * RING_R;
+
+function pakaiGerakDikurangi() {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 /** Id acak perangkat (disimpan di penyimpanan lokal) untuk deteksi satu HP banyak akun. */
 function deviceId() {
@@ -69,7 +77,38 @@ export default function SelfAbsen() {
   const [galat, setGalat] = useState(null);
   const [percobaan, setPercobaan] = useState(0);
   const [publikInfo, setPublikInfo] = useState(null);
+  const [sisaMs, setSisaMs] = useState(SUKSES_MS);
   const sudahKirim = useRef(false);
+  const gerakDikurangi = useRef(pakaiGerakDikurangi());
+  const lanjutRef = useRef(false);
+
+  const lanjutKeBeranda = useCallback(() => {
+    if (lanjutRef.current) return;
+    lanjutRef.current = true;
+    const jam = jamTercatat(hasil?.arrival_time);
+    navigate("/area/peserta", {
+      replace: true,
+      state: { absenTercatat: { jam, kegiatan: hasil?.kegiatan?.name || kegiatan?.name || "" } },
+    });
+  }, [navigate, hasil, kegiatan]);
+
+  // Layar "Absen berhasil": hitung mundur 5 detik lalu otomatis ke Beranda.
+  useEffect(() => {
+    if (fase !== "berhasil") return undefined;
+    setSisaMs(SUKSES_MS);
+    const mulai = Date.now();
+    const tick = setInterval(() => {
+      const lewat = Date.now() - mulai;
+      if (lewat >= SUKSES_MS) {
+        clearInterval(tick);
+        setSisaMs(0);
+        lanjutKeBeranda();
+        return;
+      }
+      setSisaMs(SUKSES_MS - lewat);
+    }, 100);
+    return () => clearInterval(tick);
+  }, [fase, lanjutKeBeranda]);
 
   // Belum login: kegiatan Terbuka → alur publik tanpa login; Terbatas → arahkan ke login.
   useEffect(() => {
@@ -217,9 +256,20 @@ export default function SelfAbsen() {
 
   if (fase === "berhasil" && hasil) {
     const k = hasil.kegiatan || kegiatan || {};
+    const persen = Math.max(0, Math.min(1, sisaMs / SUKSES_MS));
+    const angka = Math.max(1, Math.ceil(sisaMs / 1000));
     return (
       <Shell>
-        <div className="absen-card absen-fade-up mt-6 rounded-2xl border border-[#E7E3D8] bg-white p-6 text-center" data-testid="absen-success">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={lanjutKeBeranda}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); lanjutKeBeranda(); }
+          }}
+          className="absen-card absen-fade-up mt-6 cursor-pointer rounded-2xl border border-[#E7E3D8] bg-white p-6 text-center"
+          data-testid="absen-success"
+        >
           <div className="absen-check mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#E3F3EA] text-[#14633F]">
             <CheckCircle2 size={64} strokeWidth={2.5} />
           </div>
@@ -246,6 +296,24 @@ export default function SelfAbsen() {
               Status izin sebelumnya diganti hadir.
             </p>
           )}
+
+          <div className="relative mx-auto mt-5 h-16 w-16">
+            <svg viewBox="0 0 56 56" className="h-16 w-16 -rotate-90">
+              <circle cx="28" cy="28" r={RING_R} fill="none" stroke="#E3F3EA" strokeWidth="4" />
+              <circle
+                cx="28" cy="28" r={RING_R} fill="none" stroke="#14633F" strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={RING_C}
+                strokeDashoffset={RING_C * (1 - persen)}
+                style={{ transition: gerakDikurangi.current ? "none" : "stroke-dashoffset 1s linear" }}
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-lg font-bold text-[#0E4E31]">
+              {angka}
+            </span>
+          </div>
+          <p className="mt-2 text-sm font-semibold text-[#0E4E31]">Kembali ke Beranda otomatis.</p>
+          <p className="mt-1 text-xs text-[#5F6B63]">Ketuk di mana saja untuk lanjut</p>
           <p className="mt-4 text-xs leading-relaxed text-[#5F6B63]">
             Salah scan atau ada kendala? Hubungi petugas.
           </p>

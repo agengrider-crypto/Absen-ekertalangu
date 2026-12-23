@@ -66,6 +66,7 @@ function duaKalimat(teks) {
 
 const JENIS_META = {
   fitur: { label: "Fitur baru", cls: "bg-[#E3F3EA] text-[#0E4E31]" },
+  perubahan: { label: "Perubahan", cls: "bg-[#E3EEFB] text-[#1D4F91]" },
   perbaikan: { label: "Perbaikan", cls: "bg-[#FBF1D6] text-[#6B4500]" },
 };
 

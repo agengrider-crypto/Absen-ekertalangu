@@ -74,6 +74,9 @@ export default function PesertaArea({ user }) {
   const [profileFocusRequest, setProfileFocusRequest] = useState(
     () => Boolean(location.state?.focusMissing),
   );
+  const [absenTercatat, setAbsenTercatat] = useState(
+    () => location.state?.absenTercatat || null,
+  );
   const [scanMode, setScanMode] = useState("qr"); // qr | scan
   const [menuOpen, setMenuOpen] = useState(false);
   const menuPresent = useAnimatedPresence(menuOpen);
@@ -112,6 +115,21 @@ export default function PesertaArea({ user }) {
     navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: true, state: location.state });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Pesan hijau singkat setelah absen mandiri berhasil (dari state navigasi).
+  useEffect(() => {
+    if (!location.state?.absenTercatat) return;
+    setAbsenTercatat(location.state.absenTercatat);
+    setTab("beranda");
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
+  useEffect(() => {
+    if (!absenTercatat) return undefined;
+    const t = setTimeout(() => setAbsenTercatat(null), 8000);
+    return () => clearTimeout(t);
+  }, [absenTercatat]);
 
   // Tab "Penjaga Absen" hanya muncul bila pengurus menunjuk akun ini sebagai
   // penjaga absen pada kegiatan yang masih berjalan.
@@ -216,7 +234,30 @@ export default function PesertaArea({ user }) {
 
   const isiHalaman = (
     <Suspense fallback={<TabLoading />}>
-      {tab === "beranda" && <><UndanganSaya /><Beranda user={user} onGoto={gotoTab} /></>}
+      {tab === "beranda" && (
+        <>
+          {absenTercatat && (
+            <div
+              role="status"
+              data-testid="absen-tercatat-pesan"
+              className="absen-fade-up mb-3 flex items-center gap-2 rounded-xl border border-[#B7E0C8] bg-[#E3F3EA] px-3.5 py-2.5 text-sm font-semibold text-[#0E4E31]"
+            >
+              <CheckCircle2 size={17} className="shrink-0" />
+              <span className="min-w-0 flex-1">Absen tercatat pukul {absenTercatat.jam}</span>
+              <button
+                type="button"
+                onClick={() => setAbsenTercatat(null)}
+                aria-label="Tutup pesan"
+                className="shrink-0 rounded-lg p-1 text-[#0E4E31] hover:bg-[#D3EBDD]"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          <UndanganSaya />
+          <Beranda user={user} onGoto={gotoTab} />
+        </>
+      )}
       {tab === "kegiatan" && (
         <KegiatanList
           initialDetailId={announcementKegiatanId}

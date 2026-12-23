@@ -19,6 +19,44 @@ export const APP_INFO = {
 
 const CHANGELOG_SOURCE = [
   {
+    id: "2026-12-23-scan-kegiatan-lebih-cepat",
+    date: "2026-12-23",
+    jenis: "fitur",
+    peran: ["admin", "pengurus"],
+    tujuan: "/area/admin/kegiatan",
+    title: "Scan kegiatan lebih cepat",
+    keterangan:
+      "Tombol \"Scan kegiatan\" langsung membuka kamera dan QR kegiatan berdampingan.",
+    items: [
+      "Tombol \"Scan kegiatan\" langsung membuka kamera dan QR kegiatan berdampingan.",
+    ],
+  },
+  {
+    id: "2026-12-23-pilih-kegiatan-kotak-centang",
+    date: "2026-12-23",
+    jenis: "perubahan",
+    peran: ["admin", "pengurus"],
+    tujuan: "/area/admin/kegiatan",
+    title: "Pilih kegiatan dengan kotak centang",
+    keterangan:
+      "Tekan \"Pilih\" di Daftar Kegiatan untuk Umumkan, Ubah, atau Hapus beberapa kegiatan sekaligus.",
+    items: [
+      "Tekan \"Pilih\" di Daftar Kegiatan untuk Umumkan, Ubah, atau Hapus beberapa kegiatan sekaligus.",
+    ],
+  },
+  {
+    id: "2026-12-23-absen-mandiri-langsung-beranda",
+    date: "2026-12-23",
+    jenis: "perbaikan",
+    peran: ["peserta"],
+    title: "Absen mandiri langsung ke Beranda",
+    keterangan:
+      "Setelah absen berhasil, layar menutup sendiri atau cukup ketuk di mana saja.",
+    items: [
+      "Setelah absen berhasil, layar menutup sendiri atau cukup ketuk di mana saja.",
+    ],
+  },
+  {
     id: "2026-12-23-absen-qr-tanpa-login",
     date: "2026-12-23",
     jenis: "fitur",
@@ -941,6 +979,9 @@ const CHANGELOG_SOURCE = [
 ];
 
 const CHANGELOG_SUMMARY = {
+  "2026-12-23-scan-kegiatan-lebih-cepat": ["Scan kegiatan lebih cepat", "Tombol \"Scan kegiatan\" langsung membuka kamera dan QR kegiatan berdampingan."],
+  "2026-12-23-pilih-kegiatan-kotak-centang": ["Pilih kegiatan dengan kotak centang", "Tekan \"Pilih\" di Daftar Kegiatan untuk Umumkan, Ubah, atau Hapus beberapa kegiatan sekaligus."],
+  "2026-12-23-absen-mandiri-langsung-beranda": ["Absen mandiri langsung ke Beranda", "Setelah absen berhasil, layar menutup sendiri atau cukup ketuk di mana saja."],
   "2026-12-23-absen-qr-tanpa-login": ["Absen lewat QR tanpa login", "Di kegiatan bertipe Terbuka, peserta cukup scan QR, pilih tanggal lahir, lalu tekan namanya. Nama yang belum ketemu masuk ke \"Menunggu dicek\" di tab Tamu."],
   "2026-12-12-pop-up-pengumuman": ["Pop-up pengumuman dan navigasi", "Pop-up pengumuman, pembaruan ringkas, scroll sidebar, dan label tutorial kini lebih baik."],
   "2026-12-11-bulk-data-peserta": ["Bulk data peserta lebih ringkas", "Tambah banyak peserta lewat tabel sederhana. Bisa tempel data dari Excel."],
@@ -1045,8 +1086,8 @@ export function formatChangelogDateShort(iso) {
   }
 }
 
-/** Jenis entri: "fitur" atau "perbaikan" (entri lama ditebak dari judul). */
+/** Jenis entri: "fitur", "perubahan", atau "perbaikan" (entri lama ditebak dari judul). */
 export function jenisEntri(u) {
-  if (u?.jenis === "fitur" || u?.jenis === "perbaikan") return u.jenis;
+  if (u?.jenis === "fitur" || u?.jenis === "perubahan" || u?.jenis === "perbaikan") return u.jenis;
   return /^perbaikan\b/i.test(String(u?.title || "")) ? "perbaikan" : "fitur";
 }

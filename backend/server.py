@@ -7235,7 +7235,18 @@ async def peserta_dashboard(user: dict = Depends(get_current_user)):
         .sort([("date", 1), ("start_time", 1)]).to_list(20)
     # FASE 8 — hanya tampilkan kegiatan yang sesuai untuk peserta ini
     upcoming_docs = [k for k in upcoming_docs if match_gender_filter(k, user)]
-    upcoming = [serialize_kegiatan(k) for k in upcoming_docs[:5]]
+    upcoming_docs = upcoming_docs[:5]
+    absens = await db.absensis.find(
+        {"user_id": uid, "kegiatan_id": {"$in": [k["_id"] for k in upcoming_docs]}},
+        {"kegiatan_id": 1, "status": 1, "arrival_time": 1}).to_list(20)
+    amap = {a["kegiatan_id"]: a for a in absens}
+    upcoming = []
+    for k in upcoming_docs:
+        item = serialize_kegiatan(k)
+        a = amap.get(k["_id"])
+        item["my_status"] = a.get("status") if a else None
+        item["my_arrival"] = a.get("arrival_time") if a else None
+        upcoming.append(item)
     ann = await db.pengumumans.find({"pinned": True, "pin_roles": "peserta"}) \
         .sort("created_at", -1).to_list(MAX_PINNED)
     return {"name": user.get("name"), "gender": _derive_gender(user),

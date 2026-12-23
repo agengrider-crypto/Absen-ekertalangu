@@ -66,6 +66,7 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
   const [delegasiOpen, setDelegasiOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [scanKegiatanOpen, setScanKegiatanOpen] = useState(false);
   // Mode pos lama tetap tersimpan (tidak dihapus) — perangkat presensi sekarang
   // dibuka lewat menu "Meja presensi", bukan dari Detail Kegiatan.
   const [posOpen, setPosOpen] = useState(false);
@@ -134,10 +135,10 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
         <BackBar onBack={onBack} title={k.name} />
         <TombolCaraPakai halaman="detail_kegiatan" onBukaTutorial={onBukaTutorial} />
         {/* Tombol header hanya di laptop; di HP dipindah ke BarAksiMelayang. */}
-        <button type="button" data-testid="detail-buka-meja-presensi"
-          onClick={() => onBukaMejaPresensi && onBukaMejaPresensi(kegiatanId)}
-          className="ml-auto hidden h-10 px-3.5 rounded-xl border-2 border-[#14633F] text-[#0E4E31] font-semibold text-sm lg:inline-flex items-center gap-2 hover:bg-[#E3F3EA]">
-          <MonitorSmartphone size={17} /> Buka meja presensi
+        <button type="button" data-testid="detail-scan-kegiatan"
+          onClick={() => setScanKegiatanOpen(true)}
+          className="ml-auto hidden h-10 px-3.5 rounded-xl bg-[#14633F] text-white font-semibold text-sm lg:inline-flex items-center gap-2 hover:bg-[#0E4E31]">
+          <ScanLine size={17} /> Scan kegiatan
         </button>
         <button type="button" onClick={() => setShareOpen(true)}
           className="hidden h-10 px-3.5 rounded-xl border-2 border-[#E7E3D8] bg-white text-[#5F6B63] font-semibold text-sm lg:inline-flex items-center gap-2 hover:border-[#14633F] hover:text-[#0E4E31]">
@@ -275,6 +276,10 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
         <PosScan kegiatan={k} onClose={() => setPosOpen(false)}
           onReload={() => { load(true); if (onChanged) onChanged(); }} />
       )}
+      {scanKegiatanOpen && (
+        <ScanKegiatanLayar kegiatan={k} onClose={() => setScanKegiatanOpen(false)}
+          onReload={() => { load(true); if (onChanged) onChanged(); }} />
+      )}
 
       <ShareRekapDialog
         open={shareOpen}
@@ -298,13 +303,13 @@ export default function KegiatanDetail({ kegiatanId, onBack, onChanged, onEdit,
               icon: k.status === "open" ? CircleCheck : RotateCcw,
               onClick: () => onToggleStatus && onToggleStatus(k),
             },
-            // Di laptop tombol "Buka meja presensi" sudah ada di header, jadi item
+            // Di laptop tombol "Scan kegiatan" sudah ada di header, jadi item
             // menu ini hanya ditampilkan di HP.
             layarLebar ? null : {
-              key: "meja-presensi", testid: "detail-opsi-meja-presensi",
-              label: "Buka meja presensi",
-              desc: "Siapkan perangkat untuk mencatat kehadiran", icon: MonitorSmartphone,
-              onClick: () => onBukaMejaPresensi && onBukaMejaPresensi(kegiatanId),
+              key: "scan-kegiatan", testid: "detail-opsi-scan-kegiatan",
+              label: "Scan kegiatan",
+              desc: "Kamera scan peserta dan QR kegiatan berdampingan", icon: ScanLine,
+              onClick: () => { setShowActions(false); setScanKegiatanOpen(true); },
             },
             {
               key: "absen-qr", testid: "detail-opsi-absen-qr", label: "QR Absen Mandiri",
@@ -1292,6 +1297,172 @@ function PosScan({ kegiatan, onClose, onReload }) {
               )}
             </section>
           </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------- Scan kegiatan (kamera + QR kegiatan) ------------------------- */
+function ScanKegiatanLayar({ kegiatan, onClose, onReload }) {
+  const layarLebar = useMediaQuery("(min-width: 1024px)");
+  const [tab, setTab] = useState("kamera"); // kamera | qr (HP)
+  const [recent, setRecent] = useState([]);
+  const [flash, setFlash] = useState(null);
+  const [hadir, setHadir] = useState(0);
+  const [total, setTotal] = useState(0);
+  const lock = useRef(false);
+  const flashTimer = useRef(null);
+
+  const muatJumlah = useCallback(async () => {
+    try {
+      const { data } = await api.get(`/admin/kegiatan/${kegiatan.id}/rekap`);
+      setHadir(data?.counts?.hadir || 0);
+      setTotal(data?.counts?.total || 0);
+    } catch (_) { /* abaikan */ }
+  }, [kegiatan.id]);
+
+  useEffect(() => { muatJumlah(); }, [muatJumlah]);
+  useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current); }, []);
+
+  const showFlash = (payload) => {
+    setFlash(payload);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 2500);
+  };
+
+  const onDetected = async (text) => {
+    if (lock.current) return;
+    const raw = (text || "").trim();
+    if (!raw.startsWith("EKP:") && !raw.startsWith("EKT:")) {
+      showFlash({ kind: "bad", label: "Kartu tidak dikenali" });
+      return;
+    }
+    lock.current = true;
+    try {
+      const { data } = await api.post(`/staff/kegiatan/${kegiatan.id}/scan-personal`, { content: raw });
+      setRecent((prev) => [{ ...data, id: `${data.user_id || data.name}-${Date.now()}` }, ...prev].slice(0, 5));
+      showFlash({
+        kind: data.already ? "dup" : "ok",
+        name: data.name,
+        label: data.already ? "Sudah hadir" : "Hadir dicatat",
+      });
+      muatJumlah();
+      onReload?.();
+    } catch (e) {
+      const info = pesanPenolakanScan(e);
+      if (info) showFlash({ kind: "bad", name: info.nama, label: info.pesan });
+      else toast.error(formatApiErrorDetail(e.response?.data?.detail));
+    } finally {
+      setTimeout(() => { lock.current = false; }, 1500);
+    }
+  };
+
+  const berlangsung = kegiatan.status === "open";
+  const kameraAktif = layarLebar || tab === "kamera";
+
+  const panelKamera = (
+    <section className="rounded-2xl border border-[#E7E3D8] bg-white p-3" data-testid="scan-kegiatan-kamera">
+      <h3 className="mb-2 text-sm font-bold text-[#14201A]">Kamera scan</h3>
+      {!berlangsung ? (
+        <div className="rounded-xl border border-[#FBE5E3] bg-[#FBE5E3] p-4 text-sm text-[#A32A2A]">
+          Kegiatan ini tidak sedang berlangsung, jadi kamera tidak dibuka.
+        </div>
+      ) : (
+        <div className="relative overflow-hidden rounded-2xl border border-[#E7E3D8] bg-[#F0EEE6]">
+          <QrScanner onDetected={onDetected} large wide />
+          {flash && (
+            <div className="scan-flash pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/50 px-4 text-center">
+              {flash.kind === "bad" ? (
+                <span className="rounded-full bg-[#FBE5E3] px-4 py-2 text-lg font-extrabold text-[#A32A2A]">
+                  {flash.label}
+                </span>
+              ) : (
+                <>
+                  <span className="text-2xl font-extrabold text-white">{flash.name}</span>
+                  <span className={`rounded-full px-3 py-1 text-sm font-bold ${flash.kind === "dup" ? "bg-[#FBF1D6] text-[#6B4500]" : "bg-[#E3F3EA] text-[#0E4E31]"}`}>
+                    {flash.label}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {recent.length > 0 && (
+        <div className="mt-3 divide-y divide-[#E7E3D8] overflow-hidden rounded-xl border border-[#E7E3D8]">
+          {recent.map((r) => (
+            <div key={r.id} className="flex items-center gap-2.5 px-3 py-2 text-sm">
+              <CheckCircle2 size={17} className="shrink-0 text-[#0E4E31]" />
+              <span className="min-w-0 flex-1 truncate font-semibold text-[#14201A]">{r.name}</span>
+              <span className="shrink-0 text-xs text-[#5F6B63]">
+                {r.already ? "Sudah hadir" : "Hadir"}{r.arrival_time ? ` · ${hhmm(r.arrival_time)}` : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
+  const panelQr = (
+    <section className="rounded-2xl border border-[#E7E3D8] bg-white p-3" data-testid="scan-kegiatan-qr">
+      <h3 className="mb-2 text-sm font-bold text-[#14201A]">QR kegiatan</h3>
+      <QrKegiatan kegiatanId={kegiatan.id} nama={kegiatan.name} jam={rentangJamKegiatan(kegiatan)} />
+      <p className="mt-2 text-center text-xs text-[#5F6B63]">
+        Peserta scan QR ini dengan kamera HP. Berganti otomatis.
+      </p>
+    </section>
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F6F4EE]" data-testid="scan-kegiatan-layar">
+      <div className="flex items-center gap-2 border-b border-[#E7E3D8] bg-white px-3 py-2.5">
+        <button type="button" onClick={onClose} data-testid="scan-kegiatan-kembali"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#E7E3D8] bg-white px-3 text-sm font-semibold text-[#14201A] hover:border-[#14633F]">
+          <ArrowLeft size={15} /> Kembali
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-[#14201A]">{kegiatan.name}</p>
+          <p className="text-xs text-[#5F6B63]" data-testid="scan-kegiatan-jumlah">
+            {hadir} dari {total} sudah absen
+          </p>
+        </div>
+      </div>
+
+      {!layarLebar && (
+        <div className="grid grid-cols-2 gap-1 border-b border-[#E7E3D8] bg-white p-2" role="tablist" aria-label="Kamera atau QR kegiatan">
+          {[
+            { key: "kamera", label: "Kamera" },
+            { key: "qr", label: "QR kegiatan" },
+          ].map((m) => (
+            <button
+              key={m.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === m.key}
+              data-testid={`scan-kegiatan-tab-${m.key}`}
+              onClick={() => setTab(m.key)}
+              className={`h-10 rounded-lg text-sm font-semibold transition-colors ${
+                tab === m.key ? "bg-[#14633F] text-white" : "text-[#5F6B63] hover:bg-[#F6F4EE]"
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="flex-1 overflow-y-auto p-3">
+        {layarLebar ? (
+          <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-2">
+            {panelKamera}
+            {panelQr}
+          </div>
+        ) : (
+          <div className="mx-auto max-w-lg">
+            {kameraAktif ? panelKamera : panelQr}
+          </div>
         )}
       </div>
     </div>

@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useState } from "react";
-import { Loader2, Pin, AlertCircle, QrCode, ScanLine, ChevronRight, UserCog, Star } from "lucide-react";
+import { Loader2, Pin, AlertCircle, QrCode, ScanLine, ChevronRight, UserCog, Star, CheckCircle2 } from "lucide-react";
 import Modal from "@/components/Modal";
 import ReportHeader from "@/components/ReportHeader";
 import {
@@ -119,14 +119,23 @@ export default function Beranda({ user, onGoto }) {
             {tanggalPanjang(next.date)} · {next.start_time}–{next.end_time} WITA
           </div>
           {hariIni && (
-            <button
-              type="button"
-              data-testid="button-goto-scan"
-              onClick={() => onGoto("scan")}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#14633F] text-sm font-semibold text-white hover:bg-[#0E4E31]"
-            >
-              <ScanLine size={18} /> Absen sekarang
-            </button>
+            hariIni.my_status === "hadir" ? (
+              <div
+                data-testid="kegiatan-hari-ini-sudah-hadir"
+                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#E3F3EA] text-sm font-semibold text-[#0E4E31]"
+              >
+                <CheckCircle2 size={18} /> Sudah hadir
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="button-goto-scan"
+                onClick={() => onGoto("scan")}
+                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#14633F] text-sm font-semibold text-white hover:bg-[#0E4E31]"
+              >
+                <ScanLine size={18} /> Absen sekarang
+              </button>
+            )
           )}
         </div>
       )}

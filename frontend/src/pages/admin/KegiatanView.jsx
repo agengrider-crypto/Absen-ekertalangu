@@ -86,7 +86,7 @@ export default function KegiatanView({
   // FASE 10 — rekap per sesi & salin jadwal sesi
   const [gabunganId, setGabunganId] = useState(null);
   const [salinGroup, setSalinGroup] = useState(null);
-  // Mode "Pilih beberapa kegiatan" — masuk lewat tahan lama pada kartu.
+  // Mode "Pilih beberapa kegiatan" — masuk lewat tombol "Pilih" di atas daftar.
   const [modePilih, setModePilih] = useState(false);
   const [selesaiTerbuka, setSelesaiTerbuka] = useState(false);
   const [filterBarOpen, setFilterBarOpen] = useState(false);
@@ -204,15 +204,6 @@ export default function KegiatanView({
   const selectedTargets = filtered.filter((k) => selectedIds.has(k.id));
   const selectedVisibleCount = selectedTargets.length;
 
-  // Tahan lama satu kartu → masuk mode pilih dan langsung memilih kartu itu.
-  const tahanKartu = (id) => {
-    setModePilih(true);
-    setSelectedIds((previous) => {
-      const next = new Set(previous);
-      next.add(id);
-      return next;
-    });
-  };
   const keluarModePilih = () => {
     setModePilih(false);
     setSelectedIds(new Set());
@@ -375,7 +366,20 @@ export default function KegiatanView({
   return (
     <div>
       {/* Judul "Kegiatan" tidak diulang di badan halaman — header sudah memuatnya. */}
-      <div className="mb-3 flex items-center justify-end">
+      <div className="mb-3 flex items-center justify-end gap-2">
+        <button
+          type="button"
+          data-testid="kegiatan-pilih-button"
+          onClick={() => { setModePilih((v) => !v); setSelectedIds(new Set()); }}
+          aria-pressed={modePilih}
+          className={`inline-flex h-11 items-center gap-1.5 rounded-xl border-2 px-4 text-sm font-semibold transition-colors ${
+            modePilih
+              ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]"
+              : "border-[#E7E3D8] bg-white text-[#0E4E31] hover:border-[#14633F]"
+          }`}
+        >
+          <CheckSquare size={17} /> {modePilih ? "Selesai" : "Pilih"}
+        </button>
         <button
           type="button"
           data-testid="kegiatan-add-button"
@@ -499,15 +503,11 @@ export default function KegiatanView({
         </div>
       ) : (
         <div className="kegiatan-tampilan-masuk">
-          {/* Mode pilih: bar atas berubah menjadi × / N dipilih / Pilih semua. */}
+          {/* Mode pilih: bar atas berisi Pilih semua. */}
           {modePilih && (
             <div className="mb-3 flex items-center gap-1 rounded-xl border border-[#E7E3D8] bg-white px-1.5 py-1"
               data-testid="kegiatan-pilih-bar">
-              <button type="button" onClick={keluarModePilih} aria-label="Keluar mode pilih"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#5F6B63] hover:bg-[#F0EEE6]">
-                <X size={20} />
-              </button>
-              <span className="min-w-0 flex-1 truncate text-sm font-bold text-[#14201A]"
+              <span className="min-w-0 flex-1 truncate pl-2 text-sm font-bold text-[#14201A]"
                 data-testid="kegiatan-pilih-jumlah">
                 {selectedVisibleCount} dipilih
               </span>
@@ -515,32 +515,6 @@ export default function KegiatanView({
                 className="min-h-10 shrink-0 rounded-lg px-2.5 text-sm font-semibold text-[#0E4E31] hover:bg-[#E3F3EA]">
                 {allVisibleSelected ? "Batal pilih semua" : "Pilih semua"}
               </button>
-            </div>
-          )}
-
-          {/* Aksi mode pilih versi laptop (bar melayang hanya untuk HP). */}
-          {modePilih && (
-            <div className="mb-3 hidden items-center gap-2 rounded-xl bg-[#14201A] px-3 py-2 lg:flex"
-              data-testid="kegiatan-aksi-pilih-desktop">
-              <span className="min-w-0 flex-1 text-sm font-semibold text-white">{selectedVisibleCount} dipilih</span>
-              {selectedVisibleCount === 1 && (
-                <button type="button" onClick={() => openAnnouncement(selectedTargets[0])}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold text-white hover:bg-white/10">
-                  <Megaphone size={15} /> Umumkan
-                </button>
-              )}
-              {selectedVisibleCount === 1 && (
-                <button type="button" onClick={() => setEditItem(selectedTargets[0])}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold text-white hover:bg-white/10">
-                  <Pencil size={15} /> Ubah
-                </button>
-              )}
-              {selectedVisibleCount > 0 && (
-                <button type="button" onClick={deleteSelected}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold text-[#FF9B9B] hover:bg-white/10">
-                  <Trash2 size={15} /> Hapus
-                </button>
-              )}
             </div>
           )}
 
@@ -625,7 +599,6 @@ export default function KegiatanView({
                             selected={selectedIds.has(grp.k.id)}
                             onSelect={() => toggleSelection(grp.k.id)}
                             onOpen={() => setDetailId(grp.k.id)}
-                            onTahan={() => tahanKartu(grp.k.id)}
                             delay={Math.min(i, 6) * 40}
                             onAnnounce={openAnnouncement} />
                         : <SessionGroupCard key={grp.key} group={grp} modePilih={modePilih}
@@ -673,7 +646,6 @@ export default function KegiatanView({
                             selected={selectedIds.has(grp.k.id)}
                             onSelect={() => toggleSelection(grp.k.id)}
                             onOpen={() => setDetailId(grp.k.id)}
-                            onTahan={() => tahanKartu(grp.k.id)}
                             delay={Math.min(i, 6) * 40}
                             onAnnounce={openAnnouncement} />
                         : <SessionGroupCard key={grp.key} group={grp} modePilih={modePilih}
@@ -707,12 +679,15 @@ export default function KegiatanView({
       <div aria-hidden="true" className="h-[calc(3.25rem+1.5rem)] lg:hidden" />
 
       {modePilih ? (
-        <BarAksiPilih
-          jumlah={selectedVisibleCount}
-          onUmumkan={selectedVisibleCount === 1 ? () => openAnnouncement(selectedTargets[0]) : null}
-          onUbah={selectedVisibleCount === 1 ? () => setEditItem(selectedTargets[0]) : null}
-          onHapus={selectedVisibleCount > 0 ? deleteSelected : null}
-        />
+        selectedVisibleCount > 0 ? (
+          <BarAksiPilih
+            jumlah={selectedVisibleCount}
+            onUmumkan={selectedVisibleCount === 1 ? () => openAnnouncement(selectedTargets[0]) : null}
+            onUbah={selectedVisibleCount === 1 ? () => setEditItem(selectedTargets[0]) : null}
+            onHapus={deleteSelected}
+            onBatal={keluarModePilih}
+          />
+        ) : null
       ) : (
         <BarAksiMelayang
           testid="kegiatan-bar"
@@ -782,12 +757,6 @@ export default function KegiatanView({
           title="Aksi"
           onClose={() => setAksiBarOpen(false)}
           actions={[
-            {
-              key: "pilih", testid: "kegiatan-bar-aksi-pilih",
-              label: modePilih ? "Selesai pilih beberapa" : "Pilih beberapa kegiatan",
-              icon: CheckSquare,
-              onClick: () => { setModePilih((v) => !v); setSelectedIds(new Set()); },
-            },
             { key: "list", testid: "kegiatan-bar-aksi-list", label: "Tampilan daftar", icon: List,
               onClick: () => setView("list") },
             { key: "table", testid: "kegiatan-bar-aksi-table", label: "Tampilan tabel", icon: Table2,
@@ -895,68 +864,41 @@ function tanggalHariSingkat(ymd) {
   return `${hari}, ${d} ${MONTH_SHORT[m - 1]}`;
 }
 
-/** Tahan lama (long press) → jalankan aksi; klik biasa tetap jalan. */
-function useTahanLama(onTahan, onKlik) {
-  const timerRef = useRef(null);
-  const tahanRef = useRef(false);
-  const mulai = () => {
-    tahanRef.current = false;
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      tahanRef.current = true;
-      onTahan?.();
-    }, 450);
-  };
-  const batal = () => clearTimeout(timerRef.current);
-  const klik = () => {
-    batal();
-    if (tahanRef.current) { tahanRef.current = false; return; }
-    onKlik?.();
-  };
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-  return {
-    onPointerDown: mulai,
-    onPointerUp: batal,
-    onPointerLeave: batal,
-    onPointerCancel: batal,
-    onContextMenu: (e) => e.preventDefault(),
-    onClick: klik,
-  };
-}
-
 /**
  * Kartu kegiatan — SATU pola untuk semua status.
  * Baris atas: kotak tanggal · nama penuh (maks 2 baris) + jam · label status.
  * Garis pemisah, lalu baris bawah: jumlah absen (atau "Belum dimulai") + Umumkan.
  */
-function KegiatanCard({ k, modePilih, selected, onSelect, onOpen, onTahan, onAnnounce, delay = 0 }) {
+function KegiatanCard({ k, modePilih, selected, onSelect, onOpen, onAnnounce, delay = 0 }) {
   const group = phaseGroup(k);
   const meta = phaseMeta(group);
   const counts = k.counts || {};
   const sudah = counts.hadir ?? 0;
   const total = counts.total ?? 0;
-  const tahan = useTahanLama(onTahan, onOpen);
 
   return (
     <div
       role="button"
       tabIndex={0}
-      {...tahan}
+      onClick={() => (modePilih ? onSelect?.() : onOpen?.())}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); }
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (modePilih) onSelect?.();
+          else onOpen?.();
+        }
       }}
-      aria-label={`Buka detail kegiatan ${k.name}`}
+      aria-label={modePilih ? `Pilih kegiatan ${k.name}` : `Buka detail kegiatan ${k.name}`}
       data-testid={`kegiatan-card-${k.id}`}
       style={delay ? { animationDelay: `${delay}ms` } : undefined}
       className={`kegiatan-kartu-masuk flex cursor-pointer select-none items-stretch gap-2.5 rounded-[18px] border bg-white p-3 outline-none transition-colors hover:border-[#14633F] focus-visible:border-[#14633F] focus-visible:ring-2 focus-visible:ring-[#14633F] focus-visible:ring-offset-1 ${
-        selected ? "border-[#14633F] bg-[#F6F4EE]" : "border-[#E7E3D8]"
+        selected ? "border-2 border-[#14633F] bg-[#F6F4EE]" : "border-[#E7E3D8]"
       }`}
     >
       {modePilih && (
         <label
           className="flex w-6 shrink-0 items-center justify-center"
           onClick={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
           title={`Pilih kegiatan ${k.name}`}
         >
@@ -1020,11 +962,11 @@ function KegiatanCard({ k, modePilih, selected, onSelect, onOpen, onTahan, onAnn
   );
 }
 
-/** Bar aksi gelap saat mode pilih — menggantikan bar melayang. */
-function BarAksiPilih({ jumlah, onUmumkan, onUbah, onHapus }) {
+/** Bar aksi gelap saat mode pilih — menggantikan bar melayang (HP & laptop). */
+function BarAksiPilih({ jumlah, onUmumkan, onUbah, onHapus, onBatal }) {
   return (
     <div
-      className="kegiatan-aksi-naik pointer-events-none fixed inset-x-0 z-30 px-4 lg:hidden"
+      className="kegiatan-aksi-naik pointer-events-none fixed inset-x-0 z-30 px-4"
       style={{ bottom: "calc(var(--ek-nav-total, 4rem) + 0.5rem + env(safe-area-inset-bottom))" }}
       data-testid="kegiatan-aksi-pilih"
     >
@@ -1048,6 +990,12 @@ function BarAksiPilih({ jumlah, onUmumkan, onUbah, onHapus }) {
           <button type="button" onClick={onHapus} data-testid={ACTIVITIES.deleteSelected}
             className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-[#FF9B9B] hover:bg-white/10">
             <Trash2 size={15} /> Hapus
+          </button>
+        )}
+        {onBatal && (
+          <button type="button" onClick={onBatal} data-testid="kegiatan-aksi-batal"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-white/80 hover:bg-white/10">
+            Batal
           </button>
         )}
       </div>
@@ -1110,13 +1058,21 @@ function SessionGroupCard({ group, modePilih, selectedIds, onToggle, onOpen, onO
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => onOpen(k.id)}
+                onClick={() => (modePilih ? onToggle(k.id) : onOpen(k.id))}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(k.id); }
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    if (modePilih) onToggle(k.id);
+                    else onOpen(k.id);
+                  }
                 }}
-                aria-label={`Buka detail sesi ${k.session_label || ""} ${first.base_name || first.name}`}
+                aria-label={modePilih
+                  ? `Pilih sesi ${k.session_label || ""}`
+                  : `Buka detail sesi ${k.session_label || ""} ${first.base_name || first.name}`}
                 data-testid={`kegiatan-card-${k.id}`}
-                className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-2 outline-none transition-colors hover:bg-[#F6F4EE] focus-visible:bg-[#F6F4EE] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#14633F]"
+                className={`flex cursor-pointer items-center gap-2 rounded-lg px-1 py-2 outline-none transition-colors hover:bg-[#F6F4EE] focus-visible:bg-[#F6F4EE] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#14633F] ${
+                  modePilih && selectedIds.has(k.id) ? "border-2 border-[#14633F] bg-[#F6F4EE]" : ""
+                }`}
               >
                 {modePilih && (
                   <label
