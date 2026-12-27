@@ -948,6 +948,15 @@ Script verifikasi: `/app/tests/fase12_check.py`.
 - Kendala kartu disimpan opsional per peserta (`tidak_punya_device`, `sepuh`, `lainnya`) dan dapat diterapkan massal.
 - Pratinjau/cetak mendukung name tag A7, kartu ATM/KTP, kartu nama, dan QR saja; QR permanen serta tautan kartu menggunakan alur yang sudah ada.
 
+## Pembaruan 27 Des 2026 — Desain ulang halaman Pilih Peran
+- Latar hijau muda `#E6F3EC` + aksen radial; brand di atas (logo K1 → "E-Kertalangu Apps"
+  → tagline); bar atas "Ganti Akun" + menu akun.
+- Kepala rata kiri: "Masuk sebagai:" → nama akun → "Pilih Peran Anda" → "Anda memiliki N
+  akses, silakan dipilih:" (N = jumlah peran yang bisa dibuka; "Halo Administrator" dihapus).
+- Peran disusun grid 2 kolom kiri–kanan berupa kartu putih terpisah (ikon, panah, judul,
+  keterangan; area tekan ±128px). Pemberitahuan login & banner data belum lengkap tetap.
+- Diuji: E2E login 146/146 LULUS (Desktop + Mobile); halaman muat tanpa scroll.
+
 ## Pembaruan 27 Des 2026 — Desain ulang halaman Login (Opsi B)
 - Latar hijau muda `#E6F3EC` + aksen radial hijau lembut; kartu putih di tengah.
 - Susunan: logo K1 di atas → "E-Kertalangu Apps" → tagline "Absensi Digitalisasi Pengajian"

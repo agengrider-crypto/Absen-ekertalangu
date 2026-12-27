@@ -4,6 +4,23 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 27 Desember 2026 (Desain ulang halaman Pilih Peran)
+
+- **Latar hijau muda** (`#E6F3EC`) + aksen hijau lembut, senada dengan halaman Login.
+- **Brand di atas** (logo K1 → *E-Kertalangu Apps* → tagline), bar atas berisi tombol
+  **Ganti Akun** dan menu akun.
+- **Kepala halaman rata kiri**: *Masuk sebagai:* → nama akun → **Pilih Peran Anda** →
+  *Anda memiliki **N** akses, silakan dipilih:* (N mengikuti jumlah peran akun; teks
+  "Halo Administrator" dihapus).
+- **Daftar peran jadi grid 2 kolom (kiri & kanan)** berisi kartu putih terpisah dengan ikon
+  bulat, panah, judul, dan keterangan; area tekan ±128px. 2 akses → 2 kartu sejajar,
+  4 akses → 2×2.
+- Kartu pemberitahuan login (kini putih berbingkai hijau) dan banner data belum lengkap
+  tetap dipertahankan; semua `data-testid` dan alur (redirect peran tunggal, peran aktif,
+  ganti akun, keluar) tidak berubah.
+- Diuji: E2E login **146/146 pemeriksaan LULUS** (Desktop 1280×800 + Mobile 390×844);
+  halaman muat tepat tanpa scroll menyamping/vertikal.
+
 ## Pembaruan 27 Desember 2026 (Desain ulang halaman Login)
 
 - **Latar hijau muda** (`#E6F3EC`) dengan aksen hijau lembut di bagian atas; kartu login
