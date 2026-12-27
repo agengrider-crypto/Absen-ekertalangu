@@ -10,8 +10,8 @@ export function SidebarNavButton({ item, active, onNav, collapsed, mobile = fals
   const Icon = item.icon;
   const on = active === item.key;
   const activeClass = mobile
-    ? (on ? "text-[#0E4E31] font-semibold" : "text-[#14201A] hover:bg-[#F6F4EE]")
-    : (on ? "bg-[#E3F3EA] text-[#0E4E31] font-semibold" : "text-[#14201A] hover:bg-[#F0EEE6] hover:text-[#0E4E31]");
+    ? (on ? "text-[#0f6e56] font-semibold" : "text-[#3E4A44] hover:bg-[#F6F6F2]")
+    : (on ? "bg-[#EAF4EF] text-[#0f6e56] font-semibold" : "text-[#3E4A44] hover:bg-[#F6F6F2] hover:text-[#14201A]");
   // Ukuran petak menu HP memakai piksel tetap (bukan rem/em) agar tidak ikut
   // membesar saat halaman di-zoom atau ukuran font sistem berubah.
   const mobileStyle = mobile
@@ -31,17 +31,17 @@ export function SidebarNavButton({ item, active, onNav, collapsed, mobile = fals
       className={`w-full ${
         mobile
           ? "flex flex-col items-center justify-start text-center"
-          : `flex items-center ${collapsed ? "justify-center px-0" : "gap-2.5 px-3"} h-9 text-sm`
-      } rounded-lg font-medium transition-colors ${item.comingSoon ? "cursor-not-allowed text-[#5F6B63]" : activeClass}`}
+          : `flex items-center ${collapsed ? "justify-center px-0" : "gap-3 px-3"} h-10 text-[14.5px]`
+      } rounded-xl font-medium transition-colors ${item.comingSoon ? "cursor-not-allowed text-[#98A29C]" : activeClass}`}
     >
       {mobile ? (
         <span
           style={{ width: 42, height: 42, borderRadius: 14 }}
-          className={`flex shrink-0 items-center justify-center ${on ? "bg-[#14633F] text-white" : "bg-[#F0EEE6] text-[#14201A]"}`}
+          className={`flex shrink-0 items-center justify-center ${on ? "bg-[#EAF4EF] text-[#0f6e56]" : "bg-[#F4F3EF] text-[#3E4A44]"}`}
         >
           <Icon size={21} />
         </span>
-      ) : <Icon size={18} className={`shrink-0 ${on ? "text-[#14633F]" : "text-[#14201A]"}`} />}
+      ) : <Icon size={18} className={`shrink-0 ${on ? "text-[#0f6e56]" : "text-[#6B776F]"}`} />}
       {(!collapsed || mobile) && (
         <span
           style={mobile ? { width: "100%", lineHeight: 1.2 } : undefined}
@@ -93,7 +93,7 @@ export function SidebarShell({
           </button>
         </div>
       ) : (
-        <div className={`px-3 py-3 flex items-center ${collapsed ? "justify-center" : "justify-between"} gap-2.5 border-b border-[#E7E3D8]`}>
+        <div className={`px-4 py-4 flex items-center ${collapsed ? "justify-center" : "justify-between"} gap-2.5 border-b border-[#F0EEE8]`}>
           {!collapsed && (
             <div className="flex items-center gap-2.5 min-w-0">
               <K1Mark size={40} variant="light" />
@@ -115,7 +115,7 @@ export function SidebarShell({
           </button>
         </div>
       )}
-      <nav className={`${mobile ? "" : "min-h-0"} flex-1 ${mobile ? "px-4" : collapsed ? "px-2" : "px-2.5"} ${mobile ? "py-4" : "py-2"} overflow-y-auto`}>
+      <nav className={`${mobile ? "" : "min-h-0"} flex-1 ${mobile ? "px-4" : collapsed ? "px-2" : "px-3"} ${mobile ? "py-4" : "py-3"} overflow-y-auto`}>
         {menu.map((m) => {
           if (!m.items) {
             return (
@@ -127,25 +127,20 @@ export function SidebarShell({
             );
           }
           return (
-            <div key={m.group} className={mobile ? "" : "pt-2.5"}
+            <div key={m.group} className={mobile ? "" : "pt-1"}
               style={mobile ? { paddingTop: 12, paddingBottom: 6 } : undefined}>
               {!collapsed && (
-                m.kategori ? (
-                  <div className={`pb-1 text-[12.5px] font-medium text-[#5F6B63] ${mobile ? "px-1" : "px-3"}`}
-                    style={mobile ? { fontSize: 10.5, lineHeight: 1.2, paddingBottom: 4 } : undefined}>
-                    {m.label}
-                  </div>
-                ) : (
-                  <div className={`pb-1 text-[11px] font-semibold uppercase tracking-wide text-[#5F6B63] ${mobile ? "px-1" : "px-3"}`}
-                    style={mobile ? { fontSize: 10.5, lineHeight: 1.2, paddingBottom: 4 } : undefined}>
-                    {m.label}
-                  </div>
-                )
+                <div
+                  className={`text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#98A29C] ${mobile ? "px-1" : "px-3 pb-1.5 pt-4"}`}
+                  style={mobile ? { fontSize: 10.5, lineHeight: 1.2, paddingBottom: 4 } : undefined}
+                >
+                  {m.label}
+                </div>
               )}
-              {collapsed && m.kategori && (
-                <div className="mx-2 mb-1.5 border-t border-[#E7E3D8]" aria-hidden="true" />
+              {collapsed && (
+                <div className="mx-2 mb-1.5 border-t border-[#F0EEE8]" aria-hidden="true" />
               )}
-              <div className={mobile ? "grid grid-cols-4" : "space-y-0.5"}
+              <div className={mobile ? "grid grid-cols-4" : "space-y-1"}
                 style={mobile ? { columnGap: 4, rowGap: 8 } : undefined}>
                 {m.items.map((i) => (
                   <SidebarNavButton key={i.key} item={i} active={active} onNav={onNav}
@@ -156,13 +151,13 @@ export function SidebarShell({
           );
         })}
       </nav>
-      <div className="p-2 border-t border-[#E7E3D8]">
+      <div className="p-3 border-t border-[#F0EEE8]">
         <button
           data-testid={logoutTestId}
           onClick={onLogout}
           title={collapsed ? "Keluar" : undefined}
           aria-label="Keluar"
-          className={`w-full flex items-center ${mobile ? "gap-3 px-4" : collapsed ? "justify-center px-0" : "gap-2.5 px-3"} h-9 rounded-lg text-[#14201A] hover:bg-[#F0EEE6] hover:text-[#A32A2A] font-medium text-sm transition-colors`}
+          className={`w-full flex items-center ${mobile ? "gap-3 px-4" : collapsed ? "justify-center px-0" : "gap-3 px-3"} h-10 rounded-xl text-[#3E4A44] hover:bg-[#F6F6F2] hover:text-[#A32A2A] font-medium text-[14.5px] transition-colors`}
         >
           <LogOut size={18} /> {!collapsed && "Keluar"}
         </button>

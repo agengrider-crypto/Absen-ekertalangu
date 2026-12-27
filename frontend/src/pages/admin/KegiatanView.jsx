@@ -31,6 +31,7 @@ import BarAksiMelayang, { FilterBarModal } from "@/components/BarAksiMelayang";
 import TipsHalaman from "@/components/TipsHalaman";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { FormModal as PengumumanFormModal } from "./PengumumanView";
+import PendaftaranKegiatanView from "./PendaftaranKegiatanView";
 
 const inp = "w-full h-[46px] px-3.5 rounded-xl border border-[#8A948D] text-base outline-none focus:border-[#14633F] bg-white";
 const TIMES = timeOptions();
@@ -460,17 +461,37 @@ export default function KegiatanView({
           <div className="min-w-0 flex-1 truncate text-center font-semibold text-[#14201A] lg:min-w-[150px]">{MONTH_SHORT[m - 1]} {y}</div>
           <button data-testid="button-next-month" onClick={() => shiftMonth(1)} aria-label="Bulan berikutnya" className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-[#E7E3D8] bg-white hover:border-[#14633F]"><ChevronRight size={18} /></button>
         </div>
-        <div className="hidden shrink-0 items-center gap-1 rounded-xl border border-[#E7E3D8] bg-white p-1 lg:flex">
-          <button data-testid="view-list" onClick={() => setView("list")} className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-semibold ${view === "list" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><List size={16} /> Daftar</button>
-          <button data-testid="view-calendar" onClick={() => setView("calendar")} className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-semibold ${view === "calendar" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><Grid3x3 size={16} /> Kalender</button>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-[#E7E3D8] bg-white p-1 lg:hidden">
-          <button data-testid="view-list-mobile" onClick={() => setView("list")} aria-label="Tampilan daftar" className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${view === "list" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><List size={18} /></button>
-          <button data-testid="view-calendar-mobile" onClick={() => setView("calendar")} aria-label="Tampilan kalender" className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${view === "calendar" ? "bg-[#E3F3EA] text-[#0E4E31]" : "text-[#5F6B63]"}`}><Grid3x3 size={18} /></button>
+        <div className="flex shrink-0 items-center gap-4">
+          {[
+            { key: "list", label: "Daftar", testid: "view-list" },
+            { key: "calendar", label: "Kalender", testid: "view-calendar" },
+            { key: "pendaftaran", label: "Pendaftaran", testid: "view-pendaftaran" },
+          ].map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              data-testid={t.testid}
+              onClick={() => setView(t.key)}
+              aria-pressed={view === t.key}
+              className={`-mb-px inline-flex min-h-10 items-center border-b-2 text-sm transition-colors ${
+                view === t.key
+                  ? "border-[#0f6e56] font-bold text-[#0f6e56]"
+                  : "border-transparent font-medium text-[#6B776F] hover:text-[#14201A]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </div>
 
       <TipsHalaman halaman="kegiatan" />
+
+      {view === "pendaftaran" && (
+        <div className="mt-1" data-testid="kegiatan-pendaftaran-tab">
+          <PendaftaranKegiatanView mode="aktif" />
+        </div>
+      )}
 
       {view === "calendar" && (
         <CalendarMonth
@@ -494,7 +515,7 @@ export default function KegiatanView({
       )}
 
       {/* List */}
-      {view === "calendar" ? null : items === null ? (
+      {view === "calendar" || view === "pendaftaran" ? null : items === null ? (
         <div className="p-16 flex justify-center"><Loader2 className="animate-spin text-[#0E4E31]" size={30} /></div>
       ) : items === false ? (
         <div className="rounded-2xl border border-[#FBE5E3] bg-white p-8 text-center">

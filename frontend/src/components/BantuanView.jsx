@@ -11,13 +11,13 @@ import { HELP_CONTENT, HELP_ROLES } from "@/lib/helpContent";
 
 const ROLE_ICON = { admin: ShieldCheck, guru: GraduationCap, pengurus: Users, peserta: UserCheck };
 
-export default function BantuanView({ role = "admin" }) {
+export default function BantuanView({ role = "admin", section = null }) {
   const available = useMemo(() => {
     if (role === "admin") return HELP_ROLES;
     return HELP_ROLES.filter((r) => r.key === role);
   }, [role]);
   const [pick, setPick] = useState(available[0]?.key || "peserta");
-  const [tab, setTab] = useState("tutorial");
+  const [tab, setTab] = useState(section || "tutorial");
   const [step, setStep] = useState(0);
   const [q, setQ] = useState("");
   const [openFaq, setOpenFaq] = useState(null);
@@ -74,26 +74,28 @@ export default function BantuanView({ role = "admin" }) {
       </div>
 
       <div className="rounded-2xl border border-[#E7E3D8] bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#F0EEE6] p-1">
-          {[
-            ["tutorial", "Tutorial", BookOpen],
-            ["faq", "Tanya Jawab", MessageCircleQuestion],
-            ["kontak", "Hubungi", PhoneCall],
-          ].map(([key, label, Icon]) => (
-            <button
-              key={key}
-              type="button"
-              data-testid={`bantuan-tab-${key}`}
-              onClick={() => setTab(key)}
-              aria-pressed={tab === key}
-              className={`inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                tab === key ? "bg-white text-[#0E4E31] shadow-sm" : "text-[#5F6B63]"
-              }`}
-            >
-              <Icon size={15} /> {label}
-            </button>
-          ))}
-        </div>
+        {!section && (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#F0EEE6] p-1">
+            {[
+              ["tutorial", "Tutorial", BookOpen],
+              ["faq", "Tanya Jawab", MessageCircleQuestion],
+              ["kontak", "Hubungi", PhoneCall],
+            ].map(([key, label, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                data-testid={`bantuan-tab-${key}`}
+                onClick={() => setTab(key)}
+                aria-pressed={tab === key}
+                className={`inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                  tab === key ? "bg-white text-[#0E4E31] shadow-sm" : "text-[#5F6B63]"
+                }`}
+              >
+                <Icon size={15} /> {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="relative mt-3">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6B63]" />

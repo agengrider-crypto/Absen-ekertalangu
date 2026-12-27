@@ -1,14 +1,12 @@
-// Navigasi Admin/Pengurus: sidebar desktop dan menu bottom-sheet di ponsel.
+// Navigasi Admin/Pengurus: sidebar desktop dan bottom-sheet ponsel.
+// Restyle 27 Des 2026: 11 menu bergrup, latar putih bersih, halaman lama digabung
+// sebagai tab (Rekap, Bantuan, Pengaturan) dan route/tab lama tetap dialihkan.
 import { useState, useRef, useEffect, useMemo, lazy, Suspense } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard, Users, CalendarDays, FileBarChart2, ScrollText,
-  ShieldCheck, X, LogOut, MessagesSquare, Megaphone, UserCog, Layers,
-  MonitorSmartphone, ListPlus, CopyCheck,
-  ClipboardList, HeartHandshake, LifeBuoy, QrCode,
-  Calendar1,
-  PanelLeftClose, PanelLeftOpen, Wrench, PlayCircle, BarChart3, LayoutGrid, Home,
-  Activity, Link2, CalendarPlus, DatabaseBackup,
+  LayoutDashboard, Users, CalendarDays, ShieldCheck, LogOut, MessagesSquare,
+  UserCog, Layers, MonitorSmartphone, ClipboardList, HeartHandshake, LifeBuoy, QrCode,
+  BarChart3, LayoutGrid, Home, Link2,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
@@ -23,11 +21,9 @@ import InstallAppButton from "@/components/InstallAppButton";
 import UpdateModal from "@/components/UpdateModal";
 import AnnouncementPopupHost from "@/components/AnnouncementPopupHost";
 import DemoBanner from "@/components/DemoBanner";
-import BantuanView from "@/components/BantuanView";
-import TutorialVideoView from "@/components/TutorialVideoView";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
-// Setiap menu dimuat saat dibuka (code splitting) agar muat awal ringan.
+// Setiap halaman dimuat saat dibuka (code splitting) agar muat awal ringan.
 const DashboardView = lazy(() => import("./DashboardView"));
 const Peserta = lazy(() => import("./Peserta"));
 const KartuNamaView = lazy(() => import("./KartuNamaView"));
@@ -35,23 +31,14 @@ const PesertaBulkView = lazy(() => import("./PesertaBulkView"));
 const PesertaDuplikat = lazy(() => import("./PesertaDuplikat"));
 const KegiatanView = lazy(() => import("./KegiatanView"));
 const MejaPresensiView = lazy(() => import("./MejaPresensiView"));
-const LaporanPesertaView = lazy(() => import("./LaporanPesertaView"));
-const LogAktivitas = lazy(() => import("./LogAktivitas"));
-const HakAkses = lazy(() => import("./HakAkses"));
 const MusyawarahView = lazy(() => import("./MusyawarahView"));
 const PengumumanView = lazy(() => import("./PengumumanView"));
 const RuangTeduhView = lazy(() => import("./RuangTeduhView"));
-const KelompokView = lazy(() => import("./KelompokView"));
-const PantauLoginView = lazy(() => import("./PantauLoginView"));
-const RekapBulananView = lazy(() => import("./RekapBulananView"));
-const RekapHarianView = lazy(() => import("./RekapHarianView"));
-const MaintenanceSettings = lazy(() => import("./MaintenanceSettings"));
-const PeriksaAplikasiView = lazy(() => import("./PeriksaAplikasiView"));
-const CadanganDataView = lazy(() => import("./CadanganDataView"));
 const PendataanView = lazy(() => import("./PendataanView"));
+const RekapView = lazy(() => import("./RekapView"));
+const BantuanAdminView = lazy(() => import("./BantuanAdminView"));
+const PengaturanView = lazy(() => import("./PengaturanView"));
 const PenjagaAbsen = lazy(() => import("@/pages/peserta/PenjagaAbsen"));
-const PendaftaranKegiatanView = lazy(() => import("./PendaftaranKegiatanView"));
-const CaraPakaiSettings = lazy(() => import("./CaraPakaiSettings"));
 const ProfilTab = lazy(() => import("@/pages/peserta/ProfilTab"));
 const KartuAnggotaPage = lazy(() => import("@/pages/peserta/KartuAnggotaPage"));
 
@@ -59,67 +46,48 @@ const KartuAnggotaPage = lazy(() => import("@/pages/peserta/KartuAnggotaPage"));
 function PanelLoading() {
   return (
     <div className="flex min-h-[40vh] items-center justify-center" role="status">
-      <span className="text-sm text-[#5F6B63]">Memuat…</span>
+      <span className="text-sm text-[#6B776F]">Memuat…</span>
     </div>
   );
 }
 
+// 11 menu admin/pengurus (bergrup).
 const MENU = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "pengurus"] },
   {
-    group: "grup-peserta", label: "Peserta", icon: Users, roles: ["admin", "pengurus"],
+    group: "grup-peserta", label: "Peserta", roles: ["admin", "pengurus"],
     items: [
       { key: "peserta", label: "User", icon: UserCog, roles: ["admin", "pengurus"] },
       { key: "kartu-nama", label: "Kartu Nama", icon: QrCode, roles: ["admin", "pengurus"] },
-      { key: "peserta-bulk", label: "Bulk Data", icon: ListPlus, roles: ["admin", "pengurus"] },
-      { key: "peserta-duplikat", label: "Cek Duplikat", icon: CopyCheck, roles: ["admin", "pengurus"] },
       { key: "pendataan", label: "Pendataan", icon: Link2, roles: ["admin", "pengurus"] },
-      { key: "kelompok", label: "Kelompok Sambung", icon: Layers, roles: ["admin", "pengurus"] },
     ],
   },
   {
-    group: "grup-kegiatan", label: "Kegiatan", icon: CalendarDays, roles: ["admin", "pengurus"],
+    group: "grup-kegiatan", label: "Kegiatan", roles: ["admin", "pengurus"],
     items: [
-      { key: "kegiatan", label: "Daftar Kegiatan", icon: ClipboardList, roles: ["admin", "pengurus"] },
+      { key: "kegiatan", label: "Kegiatan", icon: CalendarDays, roles: ["admin", "pengurus"] },
       { key: "meja-presensi", label: "Meja presensi", icon: MonitorSmartphone, roles: ["admin", "pengurus"] },
-      { key: "penjaga-absensi", label: "Penjaga absensi", icon: ClipboardList, roles: ["pengurus"] },
-      { key: "pengumuman", label: "Pengumuman", icon: Megaphone, roles: ["admin", "pengurus"] },
-    ],
-  },
-  {
-    key: "pendaftaran-aktif", label: "Pendaftaran Kegiatan", icon: CalendarPlus,
-    roles: ["admin", "pengurus"],
-  },
-  {
-    group: "grup-laporan", label: "Rekap & Laporan", icon: FileBarChart2, roles: ["admin", "pengurus"],
-    items: [
-      { key: "laporan-peserta", label: "Laporan per Peserta", icon: Users, roles: ["admin", "pengurus"] },
-      { key: "rekap-bulanan", label: "Rekap Bulanan", icon: CalendarDays, roles: ["admin", "pengurus"] },
-      { key: "rekap-harian", label: "Rekap Harian", icon: Calendar1, roles: ["admin", "pengurus"] },
       { key: "musyawarah", label: "Musyawarah", icon: MessagesSquare, roles: ["admin", "pengurus"] },
-      { key: "pengaduan", label: "Laporan Masuk", icon: HeartHandshake, roles: ["admin", "pengurus"] },
     ],
   },
   {
-    group: "grup-bantuan", label: "Bantuan", icon: LifeBuoy, roles: ["admin", "pengurus"],
+    group: "grup-laporan", label: "Laporan", roles: ["admin", "pengurus"],
     items: [
-      { key: "tutorial-video", label: "Tutorial video", icon: PlayCircle, roles: ["admin", "pengurus"] },
-      { key: "bantuan", label: "Pusat Bantuan", icon: LifeBuoy, roles: ["admin", "pengurus"] },
+      { key: "rekap", label: "Rekap", icon: BarChart3, roles: ["admin", "pengurus"] },
+      { key: "pengaduan", label: "Laporan masuk", icon: HeartHandshake, roles: ["admin", "pengurus"] },
     ],
   },
   {
-    group: "grup-pengaturan", label: "Pengaturan", icon: ShieldCheck, roles: ["admin"],
+    group: "grup-lainnya", label: "Lainnya", roles: ["admin", "pengurus"],
     items: [
-      { key: "pemeliharaan", label: "Pemeliharaan", icon: Wrench, roles: ["admin"] },
-      { key: "cara-pakai", label: "Video cara pakai", icon: PlayCircle, roles: ["admin"] },
-      { key: "cadangan", label: "Cadangan data", icon: DatabaseBackup, roles: ["admin"] },
-      { key: "periksa-aplikasi", label: "Periksa aplikasi", icon: Activity, roles: ["admin"] },
-      { key: "pantau-login", label: "Aktivitas Login", icon: MonitorSmartphone, roles: ["admin"] },
-      { key: "log", label: "Log Aktivitas", icon: ScrollText, roles: ["admin"] },
-      { key: "hakakses", label: "Hak Akses", icon: ShieldCheck, roles: ["admin"] },
+      { key: "bantuan", label: "Bantuan", icon: LifeBuoy, roles: ["admin", "pengurus"] },
+      { key: "pengaturan", label: "Pengaturan", icon: ShieldCheck, roles: ["admin", "pengurus"] },
     ],
   },
 ];
+
+// Halaman yang tidak lagi tampil di sidebar tetapi tetap bisa dibuka (tautan lama).
+const HIDDEN_KEYS = ["pengumuman", "peserta-bulk", "peserta-duplikat", "penjaga-absensi"];
 
 function buildMenu(role) {
   return MENU
@@ -128,82 +96,104 @@ function buildMenu(role) {
     .filter((m) => !m.items || m.items.length > 0);
 }
 
-/** Label jejak halaman per menu (Layar: "Jejak halaman di header"). */
+// Alamat/tab lama → lokasi baru (tidak ada tautan mati).
+function resolveKey(key) {
+  switch (key) {
+    case "rekap-harian": return { key: "rekap", rekapTab: "harian" };
+    case "rekap-bulanan": return { key: "rekap", rekapTab: "bulanan" };
+    case "laporan-peserta": return { key: "rekap", rekapTab: "peserta" };
+    case "tutorial-video": return { key: "bantuan", bantuanTab: "tutorial" };
+    case "pemeliharaan": return { key: "pengaturan", pengaturanSub: "sistem", sistemTab: "pemeliharaan" };
+    case "periksa-aplikasi": return { key: "pengaturan", pengaturanSub: "sistem", sistemTab: "periksa" };
+    case "cadangan": return { key: "pengaturan", pengaturanSub: "sistem", sistemTab: "cadangan" };
+    case "pantau-login": return { key: "pengaturan", pengaturanSub: "aktivitas", aktivitasTab: "login" };
+    case "log": return { key: "pengaturan", pengaturanSub: "aktivitas", aktivitasTab: "log" };
+    case "hakakses": return { key: "pengaturan", pengaturanSub: "hakakses" };
+    case "cara-pakai": return { key: "pengaturan", pengaturanSub: "cara-pakai" };
+    case "kelompok": return { key: "pengaturan", pengaturanSub: "kelompok" };
+    case "pendaftaran-aktif":
+    case "pendaftaran-rekap":
+    case "pendaftaran-arsip":
+    case "pendaftaran": return { key: "kegiatan", kegiatanTab: "pendaftaran" };
+    case "kalender": return { key: "kegiatan", kegiatanTab: "kalender" };
+    case "scan-presensi": return { key: "meja-presensi" };
+    default: return { key };
+  }
+}
+
+/** Label jejak halaman per menu. */
 const TRAIL_LABEL = {
   dashboard: "Dashboard",
   peserta: "User",
   "kartu-nama": "Kartu Nama",
-  "peserta-bulk": "Bulk Data",
-  "peserta-duplikat": "Cek Duplikat",
+  "peserta-bulk": "Bulk data",
+  "peserta-duplikat": "Cek duplikat",
   pendataan: "Pendataan",
-  kelompok: "Kelompok Sambung",
   kegiatan: "Kegiatan",
   "meja-presensi": "Meja presensi",
   "penjaga-absensi": "Penjaga absensi",
   pengumuman: "Pengumuman",
-  "laporan-peserta": "Laporan per Peserta",
-  "rekap-bulanan": "Rekap Bulanan",
-  "rekap-harian": "Rekap Harian",
-  "pendaftaran-aktif": "Pendaftaran Kegiatan",
-  "pendaftaran-rekap": "Pendaftaran Kegiatan",
-  "pendaftaran-arsip": "Arsip Pendaftaran",
-  pendaftaran: "Pendaftaran Kegiatan",
   musyawarah: "Musyawarah",
-  pengaduan: "Laporan Masuk",
-  bantuan: "Pusat Bantuan",
-  "tutorial-video": "Tutorial video",
-  pemeliharaan: "Pemeliharaan",
-  "cara-pakai": "Video cara pakai",
-  cadangan: "Cadangan data",
-  "periksa-aplikasi": "Periksa aplikasi",
-  "pantau-login": "Aktivitas Login",
-  log: "Log Aktivitas",
-  hakakses: "Hak Akses",
+  rekap: "Rekap",
+  pengaduan: "Laporan masuk",
+  bantuan: "Bantuan",
+  pengaturan: "Pengaturan",
 };
 
-/** Menu induk untuk jejak tiga tingkat (mis. Kegiatan / Tambah Kegiatan). */
+/** Menu induk untuk jejak tiga tingkat (mis. User / Bulk data). */
 const TRAIL_PARENT = {
-  "meja-presensi": "kegiatan",
-  "penjaga-absensi": "kegiatan",
-  pengumuman: "kegiatan",
-  "kartu-nama": "peserta",
   "peserta-bulk": "peserta",
   "peserta-duplikat": "peserta",
-  pendataan: "peserta",
-  kelompok: "peserta",
-  "laporan-peserta": "grup-laporan",
-  "rekap-bulanan": "grup-laporan",
-  "rekap-harian": "grup-laporan",
-  "pendaftaran-aktif": "pendaftaran",
-  "pendaftaran-rekap": "pendaftaran",
-  "pendaftaran-arsip": "pendaftaran",
-  musyawarah: "grup-laporan",
-  pengaduan: "grup-laporan",
+  pengumuman: "dashboard",
+  "penjaga-absensi": "kegiatan",
 };
 
-/** Nama grup sidebar (induk breadcrumb) — satu sumber dengan MENU. */
 const GROUP_LABEL = Object.fromEntries(
   MENU.filter((m) => m.group).map((m) => [m.group, m.label]),
 );
 
-/** Test id tombol menu admin/pengurus (dipertahankan persis seperti sebelumnya). */
+/** Test id tombol menu admin/pengurus. */
 function adminTestId(item) {
   if (item.key === "laporan-peserta") return ADMIN_SIDEBAR.participantReport;
   if (item.key === "kartu-nama") return ADMIN_SIDEBAR.nameTags;
   return `nav-${item.key}`;
 }
 
+/** Baca ?tab= lama/baru menjadi keadaan awal halaman. */
+function bacaLokasi(location, alamatLamaKalender) {
+  const base = {
+    active: "dashboard", rekapTab: "harian", bantuanTab: "tutorial",
+    pengaturanSub: null, sistemTab: "pemeliharaan", aktivitasTab: "login", kegiatanTab: null,
+  };
+  const params = new URLSearchParams(location.search);
+  if (params.has("laporanPesertaId")) return { ...base, active: "rekap", rekapTab: "peserta" };
+  const tab = params.get("tab");
+  if (alamatLamaKalender || tab === "kalender") return { ...base, active: "kegiatan", kegiatanTab: "kalender" };
+  if (!tab) return base;
+  if (tab === "bantuan") return { ...base, active: "bantuan", bantuanTab: "tanya" };
+  const r = resolveKey(tab);
+  return {
+    ...base,
+    active: r.key,
+    rekapTab: r.rekapTab || base.rekapTab,
+    bantuanTab: r.bantuanTab || base.bantuanTab,
+    pengaturanSub: r.pengaturanSub !== undefined ? r.pengaturanSub : base.pengaturanSub,
+    sistemTab: r.sistemTab || base.sistemTab,
+    aktivitasTab: r.aktivitasTab || base.aktivitasTab,
+    kegiatanTab: r.kegiatanTab || base.kegiatanTab,
+  };
+}
+
 function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi = false,
                           penjagaAktif = false, role = "admin" }) {
   const sections = {
-    dashboard: ["dashboard"],
-    peserta: ["peserta", "kartu-nama", "peserta-bulk", "peserta-duplikat", "pendataan", "kelompok"],
-    kegiatan: ["kegiatan", "meja-presensi", "penjaga-absensi", "pengumuman"],
-    rekap: ["laporan-peserta", "rekap-bulanan", "rekap-harian", "musyawarah", "pengaduan"],
+    dashboard: ["dashboard", "pengumuman"],
+    peserta: ["peserta", "kartu-nama", "peserta-bulk", "peserta-duplikat", "pendataan"],
+    kegiatan: ["kegiatan", "meja-presensi", "penjaga-absensi", "musyawarah"],
+    rekap: ["rekap", "pengaduan"],
+    lainnya: ["bantuan", "pengaturan"],
   };
   const activeSection = Object.keys(sections).find((key) => sections[key].includes(active));
-  // Item "Penjaga absensi" hanya untuk Pengurus yang sedang ditunjuk sebagai
-  // petugas presensi (penugasan aktif) — sama seperti tab di area peserta.
   const tampilPenjaga = role === "pengurus" && penjagaAktif;
   const items = [
     { key: "dashboard", label: "Beranda", icon: Home, action: () => onNavigate("dashboard") },
@@ -222,7 +212,7 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi
       aria-label="Navigasi utama"
       data-ek-bottomnav
       style={{ "--ek-nav-total": "4rem" }}
-      className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E7E3D8] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(20,32,26,0.06)] backdrop-blur lg:hidden ${tersembunyi ? "hidden" : ""}`}
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#ECEAE4] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden ${tersembunyi ? "hidden" : ""}`}
     >
       <div className="mx-auto grid h-16 max-w-lg"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
@@ -241,12 +231,12 @@ function MobileBottomNav({ active, menuOpen, onNavigate, onOpenMenu, tersembunyi
               aria-controls={item.key === "menu" ? "admin-mobile-menu" : undefined}
               className={`flex min-w-0 flex-col items-center justify-center gap-1 px-1 font-medium leading-none transition-colors ${
                 item.duaBaris ? "text-[9.5px]" : "text-xs"
-              } ${isActive ? "text-[#0E4E31]" : "text-[#5F6B63] hover:text-[#0E4E31]"}`}
+              } ${isActive ? "text-[#0f6e56]" : "text-[#6B776F] hover:text-[#14201A]"}`}
             >
               <span className="relative flex items-center justify-center">
                 <Icon size={20} strokeWidth={isActive ? 2.4 : 2} />
                 {item.titik && (
-                  <span className="absolute -right-1 -top-0.5 h-1.5 w-1.5 rounded-full bg-[#14633F] ring-2 ring-white" aria-hidden="true" />
+                  <span className="absolute -right-1 -top-0.5 h-1.5 w-1.5 rounded-full bg-[#0f6e56] ring-2 ring-white" aria-hidden="true" />
                 )}
               </span>
               <span className={`w-full text-center ${item.duaBaris ? "leading-[1.15]" : "truncate"}`}>
@@ -269,8 +259,6 @@ export default function AdminLayout({
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
-  // Menu "Penjaga absensi" hanya muncul bila akun ini ditunjuk sebagai petugas
-  // presensi pada kegiatan yang masih berjalan — sama seperti di area peserta.
   const [punyaDelegasi, setPunyaDelegasi] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -279,37 +267,18 @@ export default function AdminLayout({
       .catch(() => { if (alive) setPunyaDelegasi(false); });
     return () => { alive = false; };
   }, []);
-  const menu = useMemo(
-    () => buildMenu(role).map((m) => (m.items
-      ? { ...m, items: m.items.filter((i) => i.key !== "penjaga-absensi" || punyaDelegasi) }
-      : m)).filter((m) => !m.items || m.items.length > 0),
-    [role, punyaDelegasi],
-  );
-  // "Semua Menu" versi HP tidak menampilkan Penjaga absensi (semua role);
-  // sidebar laptop tetap memakai `menu` apa adanya.
-  const menuMobile = useMemo(
-    () => menu.map((m) => (m.items
-      ? { ...m, items: m.items.filter((i) => i.key !== "penjaga-absensi") }
-      : m)).filter((m) => !m.items || m.items.length > 0),
-    [menu],
-  );
-  const [active, setActive] = useState(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.has("laporanPesertaId")) return "laporan-peserta";
-    const tab = params.get("tab");
-    const valid = menu.flatMap((m) => (m.items ? m.items.map((i) => i.key) : [m.key]));
-    // Alamat lama "kalender" dialihkan ke Daftar Kegiatan tampilan kalender.
-    if (tab === "kalender" || alamatLamaKalender) return "kegiatan";
-    // Alamat lama "scan-presensi" dialihkan ke Meja presensi.
-    if (tab === "scan-presensi") return "meja-presensi";
-    // "penjaga-absensi" diterima walau daftar delegasi belum selesai dimuat.
-    if (tab === "penjaga-absensi" && role === "pengurus") return tab;
-    return tab && valid.includes(tab) ? tab : "dashboard";
-  });
-  // Alamat lama /area/admin/kalender → Daftar Kegiatan tampilan kalender.
-  const [kegiatanAwalKalender, setKegiatanAwalKalender] = useState(
-    () => alamatLamaKalender || new URLSearchParams(location.search).get("tab") === "kalender",
-  );
+  const menu = useMemo(() => buildMenu(role), [role]);
+
+  const awalRef = useRef(null);
+  if (awalRef.current === null) awalRef.current = bacaLokasi(location, alamatLamaKalender);
+  const awal = awalRef.current;
+  const [active, setActive] = useState(awal.active);
+  const [rekapTab, setRekapTab] = useState(awal.rekapTab);
+  const [bantuanTab, setBantuanTab] = useState(awal.bantuanTab);
+  const [pengaturanSub, setPengaturanSub] = useState(awal.pengaturanSub);
+  const [sistemTab, setSistemTab] = useState(awal.sistemTab);
+  const [aktivitasTab, setAktivitasTab] = useState(awal.aktivitasTab);
+  const [kegiatanAwalView, setKegiatanAwalView] = useState(awal.kegiatanTab);
   const [drawer, setDrawer] = useState(false);
   const drawerPresent = useAnimatedPresence(drawer);
   const [collapsed, setCollapsed] = useState(false);
@@ -321,20 +290,39 @@ export default function AdminLayout({
   const [monthlyRecapFilter, setMonthlyRecapFilter] = useState("semua");
   const [rekapHarianDate, setRekapHarianDate] = useState(null);
   const [kegiatanSubPage, setKegiatanSubPage] = useState(null);
+  const [pengumumanAuto, setPengumumanAuto] = useState(false);
 
-  // Layar Absensi/Scan penjaga punya bar navigasi sendiri → sembunyikan bar admin.
   const penjagaSubLayar = active === "penjaga-absensi"
     && Boolean(new URLSearchParams(location.search).get("jaga"))
     && Boolean(new URLSearchParams(location.search).get("layar"));
 
-  const allKeys = menu.flatMap((m) => (m.items ? m.items.map((i) => i.key) : [m.key]));
-  // Pengurus boleh membuka "penjaga-absensi" lewat ?tab= walau menu belum tampil
-  // (mis. dari tautan notifikasi). Halaman tetap memeriksa delegasi di server.
-  if (role === "pengurus" && !allKeys.includes("penjaga-absensi")) allKeys.push("penjaga-absensi");
+  const menuKeys = useMemo(
+    () => menu.flatMap((m) => (m.items ? m.items.map((i) => i.key) : [m.key])),
+    [menu],
+  );
+  const allKeys = useMemo(() => [...menuKeys, ...HIDDEN_KEYS], [menuKeys]);
+  const bolehBuka = (key) => allKeys.includes(key) && (key !== "penjaga-absensi" || role === "pengurus");
+
+  const terapkan = (r, { filter = "semua", dariUrl = false } = {}) => {
+    const target = r.key === "bantuan" && dariUrl ? "bantuan" : r.key;
+    if (!bolehBuka(target)) return false;
+    if (r.rekapTab) setRekapTab(r.rekapTab);
+    if (r.bantuanTab) setBantuanTab(r.bantuanTab);
+    else if (dariUrl && target === "bantuan") setBantuanTab("tanya");
+    if (r.pengaturanSub !== undefined) setPengaturanSub(r.pengaturanSub);
+    if (r.sistemTab) setSistemTab(r.sistemTab);
+    if (r.aktivitasTab) setAktivitasTab(r.aktivitasTab);
+    if (r.kegiatanTab) setKegiatanAwalView(r.kegiatanTab);
+    if (target === "pengaturan" && r.pengaturanSub === undefined && !dariUrl) setPengaturanSub(null);
+    if (target === "kegiatan" && !r.kegiatanTab) setKegiatanAwalView(null);
+    if (target === "dashboard") setPengumumanAuto(false);
+    if (filter && filter !== "semua") setMonthlyRecapFilter(filter);
+    setActive(target);
+    return true;
+  };
 
   // Dukung navigasi dari luar (mis. tombol "Coba Sekarang" di Update Terbaru)
-  // lewat query `?tab=<key>`. Setelah dipakai, query dibersihkan agar refresh
-  // tidak memaksa kembali ke tab tersebut.
+  // lewat query `?tab=<key>` — termasuk nama tab lama (dialihkan ke lokasi baru).
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const announcementActivityId = params.get("announcementKegiatanId");
@@ -345,14 +333,7 @@ export default function AdminLayout({
       params.delete("announcementKegiatanId");
     }
     if (!tab) return;
-    if (tab === "kalender") {
-      // Alamat lama: buka Daftar Kegiatan dengan tampilan kalender.
-      setActive("kegiatan");
-      setKegiatanAwalKalender(true);
-    } else if (tab === "scan-presensi") {
-      // Alamat lama: dialihkan ke Meja presensi.
-      setActive("meja-presensi");
-    } else if (allKeys.includes(tab)) setActive(tab);
+    terapkan(resolveKey(tab), { dariUrl: true });
     params.delete("tab");
     const qs = params.toString();
     navigate(`${location.pathname}${qs ? `?${qs}` : ""}`, { replace: true });
@@ -360,7 +341,6 @@ export default function AdminLayout({
   }, [location.search]);
 
   const go = (key, filter = "semua") => {
-    if (!allKeys.includes(key)) return;
     if (specialPage) {
       setDrawer(false);
       navigate(`/area/${role}?tab=${encodeURIComponent(key)}`);
@@ -368,9 +348,11 @@ export default function AdminLayout({
     }
     if (key === "rekap-bulanan") setMonthlyRecapFilter(filter);
     if (key === "rekap-harian") setRekapHarianDate(null);
-    setActive(key);
+    if (key === "pengumuman") setPengumumanAuto(false);
+    if (!terapkan(resolveKey(key), { filter })) return;
     setDrawer(false);
   };
+
   const navigateAnnouncement = (destination) => {
     if (destination && typeof destination === "object" && destination.kegiatan_id) {
       if (specialPage) {
@@ -384,21 +366,21 @@ export default function AdminLayout({
     go(destination === "beranda" ? "dashboard" : destination);
   };
 
-  /** Rute halaman (mis. "/area/admin/kalender") → kunci menu. */  const goRute = (rute) => {
+  /** Rute halaman (mis. "/area/admin/kalender") → kunci menu. */
+  const goRute = (rute) => {
     const key = String(rute || "").replace(/^\/area\/(admin|pengurus)\/?/, "").replace(/\/+$/, "");
     if (key === "profil" || key === "kartu-anggota") {
       navigate(`/area/${role}/${key}`);
       return;
     }
-    // Alamat lama "scan-presensi" dialihkan ke Meja presensi.
-    go(key === "scan-presensi" ? "meja-presensi" : (key || "dashboard"));
+    go(key || "dashboard");
   };
 
-  const doLogout = async () => {    await logout();
+  const doLogout = async () => {
+    await logout();
     navigate("/login");
   };
 
-  // Jejak halaman: "E-Kertalangu / <menu>" atau tiga tingkat saat ada sub-halaman.
   const trailItems = (() => {
     if (specialPage === "profil") return [{ label: "Profil saya" }];
     if (specialPage === "kartu-anggota") return [{ label: "Kartu anggota" }];
@@ -409,18 +391,17 @@ export default function AdminLayout({
     const base = parentLabel
       ? [{ label: parentLabel, ...(parentClickable ? { onClick: () => go(parentKey) } : {}) }, { label }]
       : [{ label }];
-    if (active === "kegiatan" && kegiatanSubPage) {
-      return [...base, { label: kegiatanSubPage }];
-    }
+    if (active === "kegiatan" && kegiatanSubPage) return [...base, { label: kegiatanSubPage }];
     return base;
   })();
 
   return (
-    <div className="min-h-screen bg-[#F6F4EE]">
+    <div className="min-h-screen bg-white text-[#14201A]">
       <UpdateModal onNavigate={goRute} user={user} role={role} />
       <AnnouncementPopupHost user={user} role={role} onNavigate={navigateAnnouncement} />
+
       {/* Sidebar desktop */}
-      <aside className={`hidden lg:flex fixed inset-y-0 left-0 ${collapsed ? "w-[76px]" : "w-[264px]"} bg-white border-r border-[#E7E3D8] flex-col z-30 transition-[width] duration-200`}>
+      <aside className={`hidden lg:flex fixed inset-y-0 left-0 ${collapsed ? "w-[76px]" : "w-[268px]"} bg-white border-r border-[#ECEAE4] flex-col z-30 transition-[width] duration-200`}>
         <SidebarShell
           active={specialPage ? null : active} onNav={go} onLogout={doLogout} menu={menu}
           collapsed={collapsed} onToggleCollapse={() => setCollapsed((value) => !value)}
@@ -431,7 +412,7 @@ export default function AdminLayout({
         />
       </aside>
 
-      {/* Drawer mobile */}
+      {/* Drawer menu ponsel */}
       {drawerPresent && (
         <div className={`lg:hidden fixed inset-0 z-50 flex items-end ${drawer ? "" : "pointer-events-none"}`} data-testid="admin-mobile-menu-overlay" data-state={drawer ? "open" : "closed"} aria-hidden={!drawer} inert={!drawer}>
           <button
@@ -441,7 +422,7 @@ export default function AdminLayout({
             disabled={!drawer}
             onClick={() => setDrawer(false)}
             data-state={drawer ? "open" : "closed"}
-            className="app-animated-backdrop absolute inset-0 bg-[rgba(20,32,26,0.5)] backdrop-blur-[2px]"
+            className="app-animated-backdrop absolute inset-0 bg-[rgba(20,32,26,0.45)]"
           />
           <aside
             id="admin-mobile-menu"
@@ -453,7 +434,7 @@ export default function AdminLayout({
             className="app-animated-panel relative flex h-[86dvh] max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl"
           >
             <SidebarShell
-              active={active} onNav={go} onLogout={doLogout} menu={menuMobile}
+              active={active} onNav={go} onLogout={doLogout} menu={menu}
               collapsed={false} onToggleCollapse={() => {}} onClose={() => setDrawer(false)}
               mobile panelLabel={role === "pengurus" ? "Panel Pengurus" : "Panel Admin"}
               testIdFor={adminTestId}
@@ -464,12 +445,12 @@ export default function AdminLayout({
         </div>
       )}
 
-      <div className={collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]"}>
+      <div className={collapsed ? "lg:pl-[76px]" : "lg:pl-[268px]"}>
         {/* Topbar */}
-        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-[#E7E3D8]">
-          <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 border-b border-[#F0EEE8] bg-white/95 backdrop-blur">
+          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-8">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#E3F3EA] p-1 lg:hidden">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#EAF4EF] p-1 lg:hidden">
                 <K1Mark size={28} variant="light" />
               </span>
               <span className="hidden min-w-0 lg:block">
@@ -479,7 +460,7 @@ export default function AdminLayout({
                 <PageTrail items={trailItems} compact />
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5">
               <InstallAppButton />
               <RoleSwitchButton role={role} />
               <NotificationBell onNavigate={(target) => {
@@ -495,114 +476,127 @@ export default function AdminLayout({
         </header>
 
         <main
-          className="mx-auto max-w-6xl px-4 pt-6 sm:px-8 sm:pt-10 lg:py-10"
+          className="mx-auto max-w-5xl px-4 pt-7 sm:px-8 sm:pt-10 lg:pb-12"
           style={{ paddingBottom: "calc(64px + 52px + 12px + 16px + env(safe-area-inset-bottom))" }}
         >
           <DemoBanner />
-          <ErrorBoundary resetKey={`${active}-${specialPage || ""}`}>
-          <Suspense fallback={<PanelLoading />}>
-          {specialPage === "profil" && (
-            <ProfilTab
-              user={user}
-              cardPath={`/area/${role}/kartu-anggota`}
-            />
-          )}
-          {specialPage === "kartu-anggota" && (
-            <KartuAnggotaPage profilePath={`/area/${role}/profil`} />
-          )}
-          {!specialPage && (
-          <>
-          {active === "dashboard" && (
-            <DashboardView
-              user={user}
-              onGoto={go}
-              role={role}
-              onAddPeserta={() => {
-                setActive("peserta");
-                setAddPesertaRequest((request) => request + 1);
-              }}
-              onAddKegiatan={() => {
-                setActive("kegiatan");
-                setAddKegiatanRequest((request) => request + 1);
-              }}
-              onOpenKegiatan={(id) => {
-                setKegiatanIdToOpen(id);
-                setActive("kegiatan");
-              }}
-            />
-          )}
-          {active === "peserta" && (
-            <Peserta
-              role={role}
-              addRequest={addPesertaRequest}
-              onAddRequestHandled={() => setAddPesertaRequest(0)}
-              initialDetailId={pesertaIdToOpen}
-              onInitialDetailHandled={() => setPesertaIdToOpen(null)}
-            />
-          )}
-          {active === "kartu-nama" && <KartuNamaView />}
-          {active === "peserta-bulk" && <PesertaBulkView />}
-          {active === "peserta-duplikat" && <PesertaDuplikat />}
-          {active === "pendataan" && <PendataanView />}
-          {active === "kegiatan" && (
-            <KegiatanView
-              addRequest={addKegiatanRequest}
-              initialDetailId={kegiatanIdToOpen}
-              initialView={kegiatanAwalKalender ? "calendar" : null}
-              onInitialViewHandled={() => setKegiatanAwalKalender(false)}
-              onAddRequestHandled={() => setAddKegiatanRequest(0)}
-              onInitialDetailHandled={() => setKegiatanIdToOpen(null)}
-              onSubPageChange={setKegiatanSubPage}
-              onBukaTutorial={() => go("tutorial-video")}
-              onBukaMejaPresensi={(id) => { setMejaKegiatanId(id); go("meja-presensi"); }}
-            />
-          )}
-          {active === "bantuan" && <BantuanView role={role} />}
-          {active === "tutorial-video" && <TutorialVideoView role={role} />}
-          {active === "pemeliharaan" && role === "admin" && <MaintenanceSettings />}
-          {active === "cara-pakai" && role === "admin" && <CaraPakaiSettings />}
-          {active === "cadangan" && role === "admin" && <CadanganDataView />}
-          {active === "periksa-aplikasi" && role === "admin" && <PeriksaAplikasiView />}
-          {active === "meja-presensi" && (
-            <MejaPresensiView
-              initialKegiatanId={mejaKegiatanId}
-              onInitialHandled={() => setMejaKegiatanId(null)}
-            />
-          )}
-          {active === "penjaga-absensi" && (
-            <PenjagaAbsen onBukaTutorial={() => go("tutorial-video")} />
-          )}
-          {active === "musyawarah" && <MusyawarahView />}
-          {active === "pengumuman" && <PengumumanView />}
-          {active === "pengaduan" && <RuangTeduhView />}
-          {active === "pendaftaran-aktif" && (
-            <PendaftaranKegiatanView mode="aktif" />
-          )}
-          {active === "pendaftaran-rekap" && (
-            <PendaftaranKegiatanView mode="aktif" />
-          )}
-          {active === "pendaftaran-arsip" && (
-            <PendaftaranKegiatanView mode="arsip" />
-          )}
-          {active === "laporan-peserta" && <LaporanPesertaView />}
-          {active === "rekap-bulanan" && (
-            <RekapBulananView
-              initialFilter={monthlyRecapFilter}
-              onOpenHarian={(date) => { go("rekap-harian"); setRekapHarianDate(date); }}
-              onOpenPeserta={(id) => { setPesertaIdToOpen(id); go("peserta"); }}
-            />
-          )}
-          {active === "rekap-harian" && <RekapHarianView initialDate={rekapHarianDate} />}
-          {active === "pantau-login" && role === "admin" && <PantauLoginView />}
-          {active === "kelompok" && <KelompokView />}
-          {active === "log" && role === "admin" && <LogAktivitas />}
-          {active === "hakakses" && role === "admin" && <HakAkses currentUserId={user?.id} />}
-          </>
-          )}
-          </Suspense>
+          <ErrorBoundary resetKey={`${active}-${pengaturanSub || ""}-${specialPage || ""}`}>
+            <Suspense fallback={<PanelLoading />}>
+              <div key={`${active}-${pengaturanSub || ""}-${specialPage || ""}`} className="admin-masuk">
+                {specialPage === "profil" && (
+                  <ProfilTab user={user} cardPath={`/area/${role}/kartu-anggota`} />
+                )}
+                {specialPage === "kartu-anggota" && (
+                  <KartuAnggotaPage profilePath={`/area/${role}/profil`} />
+                )}
+
+                {!specialPage && active === "dashboard" && (
+                  <DashboardView
+                    user={user}
+                    onGoto={go}
+                    role={role}
+                    onAddPeserta={() => {
+                      setActive("peserta");
+                      setAddPesertaRequest((request) => request + 1);
+                    }}
+                    onAddKegiatan={() => {
+                      setActive("kegiatan");
+                      setAddKegiatanRequest((request) => request + 1);
+                    }}
+                    onOpenKegiatan={(id) => {
+                      setKegiatanIdToOpen(id);
+                      setActive("kegiatan");
+                    }}
+                    onOpenPengumuman={(mode) => {
+                      setPengumumanAuto(mode === "baru");
+                      setActive("pengumuman");
+                    }}
+                  />
+                )}
+
+                {!specialPage && active === "pengumuman" && (
+                  <PengumumanView autoCreate={pengumumanAuto} />
+                )}
+
+                {!specialPage && active === "peserta" && (
+                  <Peserta
+                    role={role}
+                    addRequest={addPesertaRequest}
+                    onAddRequestHandled={() => setAddPesertaRequest(0)}
+                    initialDetailId={pesertaIdToOpen}
+                    onInitialDetailHandled={() => setPesertaIdToOpen(null)}
+                    onBukaAlatData={(kunci) => go(kunci)}
+                  />
+                )}
+                {!specialPage && active === "kartu-nama" && <KartuNamaView />}
+                {!specialPage && active === "peserta-bulk" && <PesertaBulkView />}
+                {!specialPage && active === "peserta-duplikat" && <PesertaDuplikat />}
+                {!specialPage && active === "pendataan" && <PendataanView />}
+
+                {!specialPage && active === "kegiatan" && (
+                  <KegiatanView
+                    addRequest={addKegiatanRequest}
+                    initialDetailId={kegiatanIdToOpen}
+                    initialView={kegiatanAwalView}
+                    onInitialViewHandled={() => setKegiatanAwalView(null)}
+                    onAddRequestHandled={() => setAddKegiatanRequest(0)}
+                    onInitialDetailHandled={() => setKegiatanIdToOpen(null)}
+                    onSubPageChange={setKegiatanSubPage}
+                    onBukaTutorial={() => go("tutorial-video")}
+                    onBukaMejaPresensi={(id) => { setMejaKegiatanId(id); go("meja-presensi"); }}
+                  />
+                )}
+
+                {!specialPage && active === "meja-presensi" && (
+                  <MejaPresensiView
+                    initialKegiatanId={mejaKegiatanId}
+                    onInitialHandled={() => setMejaKegiatanId(null)}
+                  />
+                )}
+                {!specialPage && active === "penjaga-absensi" && role === "pengurus" && (
+                  <PenjagaAbsen onBukaTutorial={() => go("tutorial-video")} />
+                )}
+                {!specialPage && active === "musyawarah" && <MusyawarahView />}
+
+                {!specialPage && active === "rekap" && (
+                  <RekapView
+                    key={rekapTab}
+                    initialTab={rekapTab}
+                    initialDate={rekapHarianDate}
+                    initialFilter={monthlyRecapFilter}
+                    onTabChange={setRekapTab}
+                    onOpenHarian={(date) => { go("rekap-harian"); setRekapHarianDate(date); }}
+                    onOpenPeserta={(id) => { setPesertaIdToOpen(id); go("peserta"); }}
+                  />
+                )}
+                {!specialPage && active === "pengaduan" && <RuangTeduhView />}
+
+                {!specialPage && active === "bantuan" && (
+                  <BantuanAdminView
+                    key={bantuanTab}
+                    role={role}
+                    initialTab={bantuanTab}
+                    onTabChange={setBantuanTab}
+                  />
+                )}
+                {!specialPage && active === "pengaturan" && (
+                  <PengaturanView
+                    role={role}
+                    sub={pengaturanSub}
+                    onSubChange={setPengaturanSub}
+                    sistemTab={sistemTab}
+                    onSistemTabChange={setSistemTab}
+                    aktivitasTab={aktivitasTab}
+                    onAktivitasTabChange={setAktivitasTab}
+                    currentUserId={user?.id}
+                  />
+                )}
+              </div>
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>
+
       <MobileBottomNav
         active={specialPage ? null : active}
         menuOpen={drawer}

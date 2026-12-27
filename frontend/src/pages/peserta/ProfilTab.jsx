@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  Camera, ChevronRight, CreditCard, Info, Loader2, Save, Trash2,
+  Camera, ChevronRight, CreditCard, Info, Loader2, Save, Trash2, PlayCircle, LifeBuoy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -98,6 +98,9 @@ export default function ProfilTab({
   cardPath = "/area/peserta/kartu-anggota",
   focusMissing = false,
   onFocusMissingHandled,
+  onOpenTutorial = null,
+  onOpenBantuan = null,
+  tutorialBaru = false,
 }) {
   const { refresh } = useAuth();
   const navigate = useNavigate();
@@ -112,6 +115,7 @@ export default function ProfilTab({
   const [savedFields, setSavedFields] = useState(() => profileFieldsFrom(user));
   const [saving, setSaving] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const [opsionalBuka, setOpsionalBuka] = useState(false);
   const [tipsTampil, setTipsTampil] = useState(() => bacaTipsTampil());
   const [leaving, setLeaving] = useState(false);
   const [highlightField, setHighlightField] = useState(null);
@@ -489,20 +493,37 @@ export default function ProfilTab({
             required: true,
             full: definition.full,
           }))}
-          {missingOptionalCount > 0 && (
-            <div
-              className="col-span-full border-t border-dashed border-[#8A948D] pt-3 text-[11px] font-bold tracking-[0.12em] text-[#14633F]"
-              style={{ order: optionalHeadingOrder }}
-              data-testid="profil-incomplete-optional-heading"
+          <div className="col-span-full border-t border-[#ECEAE4] pt-1">
+            <button
+              type="button"
+              data-testid="profil-opsional-toggle"
+              onClick={() => setOpsionalBuka((v) => !v)}
+              aria-expanded={opsionalBuka}
+              className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm font-semibold text-[#14201A]"
             >
-              Belum diisi (opsional)
-            </div>
-          )}
-          {OPTIONAL_FIELDS.map((definition) => renderField(definition, {
-            order: optionalOrders[definition.key],
-            optional: true,
-          }))}
-          {renderField(WHATSAPP_FIELD, { order: optionalWhatsappOrder, optional: true })}
+              <span>
+                Data tambahan (opsional)
+                {missingOptionalCount > 0 && (
+                  <span
+                    className="ml-2 text-xs font-medium text-[#98A29C]"
+                    data-testid="profil-incomplete-optional-heading"
+                  >
+                    {missingOptionalCount} belum diisi
+                  </span>
+                )}
+              </span>
+              <ChevronRight
+                size={17}
+                className={`shrink-0 text-[#98A29C] transition-transform ${opsionalBuka ? "rotate-90" : ""}`}
+              />
+            </button>
+            {opsionalBuka && (
+              <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-4 md:grid-cols-2">
+                {OPTIONAL_FIELDS.map((definition) => renderField(definition, { optional: true }))}
+                {renderField(WHATSAPP_FIELD, { optional: true })}
+              </div>
+            )}
+          </div>
         </div>
         <button
           type="button"
@@ -515,6 +536,40 @@ export default function ProfilTab({
           Simpan profil
         </button>
       </section>
+
+      {(onOpenTutorial || onOpenBantuan) && (
+        <div className="overflow-hidden rounded-2xl border border-[#E7E3D8] bg-white">
+          {onOpenTutorial && (
+            <button
+              type="button"
+              data-testid="profil-tutorial-video"
+              onClick={onOpenTutorial}
+              className="flex w-full items-center justify-between gap-2 border-b border-[#F0EEE8] p-4 text-left transition-colors hover:bg-[#FAFAF7]"
+            >
+              <span className="inline-flex items-center gap-2 font-semibold text-[#14201A]">
+                <PlayCircle size={16} className="text-[#14633F]" /> Tutorial video
+                {tutorialBaru && (
+                  <span className="rounded-full bg-[#FBF1D6] px-2 py-0.5 text-[11px] font-bold text-[#6B4500]">Baru</span>
+                )}
+              </span>
+              <ChevronRight size={18} className="text-[#5F6B63]" />
+            </button>
+          )}
+          {onOpenBantuan && (
+            <button
+              type="button"
+              data-testid="profil-bantuan"
+              onClick={onOpenBantuan}
+              className="flex w-full items-center justify-between gap-2 p-4 text-left transition-colors hover:bg-[#FAFAF7]"
+            >
+              <span className="inline-flex items-center gap-2 font-semibold text-[#14201A]">
+                <LifeBuoy size={16} className="text-[#14633F]" /> Pusat Bantuan
+              </span>
+              <ChevronRight size={18} className="text-[#5F6B63]" />
+            </button>
+          )}
+        </div>
+      )}
 
       <button
         type="button"

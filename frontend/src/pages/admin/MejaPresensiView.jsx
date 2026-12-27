@@ -1,15 +1,16 @@
 // Meja presensi — siapkan tautan perangkat untuk mencatat kehadiran satu kegiatan.
-// Perangkat tidak perlu login; tautan bisa dicabut kapan saja.
+// Restyle 27 Des 2026: dua langkah (1. Pilih kegiatan, 2. Lama dipakai).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MonitorSmartphone, Search, Loader2, CalendarDays, Clock, MapPin,
-  ExternalLink, Copy, Link2Off, CheckCircle2,
+  ExternalLink, Copy, Link2Off, CheckCircle2, ChevronLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { PRESENSI } from "@/constants/testIds";
 import { tanggalSingkat, hhmm } from "./kegiatanUtils";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { JudulHalaman } from "./ui";
 
 const DURASI = [
   { key: "selesai", label: "Sampai kegiatan selesai" },
@@ -29,6 +30,7 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
   const [hasil, setHasil] = useState(null);
   const [cari, setCari] = useState(false);
   const [pilih, setPilih] = useState(null);
+  const [langkah, setLangkah] = useState(1);
   const [durasi, setDurasi] = useState("selesai");
   const [buka, setBuka] = useState(false);
   const [tautan, setTautan] = useState([]);
@@ -68,24 +70,26 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
     return () => clearTimeout(t);
   }, [q]);
 
-  // Kegiatan yang sudah dipilih dari Detail Kegiatan.
+  // Kegiatan yang sudah dipilih dari Detail Kegiatan → langsung ke langkah 2.
   const onHandledRef = useRef(onInitialHandled);
   useEffect(() => { onHandledRef.current = onInitialHandled; }, [onInitialHandled]);
 
   useEffect(() => {
     if (!initialKegiatanId) {
-      // Reset agar kegiatan yang sama bisa dipilih lagi dari Detail Kegiatan.
       handledInitial.current = null;
       return;
     }
     if (handledInitial.current === initialKegiatanId) return;
     handledInitial.current = initialKegiatanId;
     api.get(`/admin/kegiatan/${initialKegiatanId}`)
-      .then(({ data }) => setPilih({
-        id: data.id, name: data.name, date: data.date,
-        start_time: data.start_time, end_time: data.end_time,
-        location: data.location, status: data.status,
-      }))
+      .then(({ data }) => {
+        setPilih({
+          id: data.id, name: data.name, date: data.date,
+          start_time: data.start_time, end_time: data.end_time,
+          location: data.location, status: data.status,
+        });
+        setLangkah(2);
+      })
       .catch(() => toast.error("Kegiatan tidak ditemukan."))
       .finally(() => onHandledRef.current?.());
   }, [initialKegiatanId]);
@@ -93,7 +97,6 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
   const bukaPerangkat = async () => {
     if (!pilih) { toast.error("Pilih kegiatan dulu."); return; }
     setBuka(true);
-    // Buka tab kosong lebih dulu agar tidak diblokir pemblokir popup browser.
     const tab = window.open("", "_blank");
     try {
       const { data } = await api.post("/staff/presensi/tautan", {
@@ -132,8 +135,6 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
   };
 
   const daftar = useMemo(() => hasil || [], [hasil]);
-  // Tautan aktif untuk kegiatan terpilih (bila ada, tombol tetap bisa dipakai
-  // walau kegiatan baru saja ditutup).
   const tautanTerpilih = useMemo(
     () => (pilih ? tautan.find((t) => t.kegiatan_id === pilih.id) : null),
     [pilih, tautan],
@@ -142,77 +143,82 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
 
   return (
     <div data-testid="meja-presensi-view">
-      <div className="mb-4">
-        <h1 className="font-heading text-2xl font-bold text-[#14201A] flex items-center gap-2">
-          <MonitorSmartphone size={22} className="text-[#0E4E31]" /> Meja presensi
-        </h1>
-        <p className="text-[#5F6B63] text-sm mt-1 max-w-2xl leading-relaxed">
-          Siapkan perangkat untuk mencatat kehadiran, misalnya laptop di pintu masuk atau HP penjaga.
-          Perangkat tidak perlu login dan hanya bisa mencatat untuk satu kegiatan.
-        </p>
+      <JudulHalaman
+        title="Meja presensi"
+        desc="Siapkan perangkat untuk mencatat kehadiran — tanpa login, hanya untuk satu kegiatan."
+      />
+
+      {/* Indikator dua langkah */}
+      <div className="mb-5 flex items-center gap-3 text-sm" data-testid="meja-langkah">
+        <span className={`inline-flex items-center gap-2 ${langkah === 1 ? "font-bold text-[#0f6e56]" : "text-[#98A29C]"}`}>
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${langkah === 1 ? "bg-[#0f6e56] text-white" : "bg-[#F2F1EC] text-[#6B776F]"}`}>1</span>
+          Pilih kegiatan
+        </span>
+        <span className="h-px w-8 bg-[#E4E2DA]" aria-hidden="true" />
+        <span className={`inline-flex items-center gap-2 ${langkah === 2 ? "font-bold text-[#0f6e56]" : "text-[#98A29C]"}`}>
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${langkah === 2 ? "bg-[#0f6e56] text-white" : "bg-[#F2F1EC] text-[#6B776F]"}`}>2</span>
+          Lama dipakai
+        </span>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        {/* Langkah 1 — pilih kegiatan */}
-        <section className="bg-white rounded-2xl border border-[#E7E3D8] p-4">
-          <h2 className="font-heading font-bold text-[#14201A]">1. Pilih kegiatan</h2>
-          <div className="relative mt-2">
-            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6B63]" />
+      {/* Langkah 1 — pilih kegiatan */}
+      {langkah === 1 && (
+        <section className="max-w-2xl" data-testid="meja-langkah-1">
+          <div className="relative">
+            <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#6B776F]" />
             <input
               data-testid={PRESENSI.search}
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Cari nama kegiatan"
               maxLength={60}
-              className="h-11 w-full rounded-xl border border-[#8A948D] bg-white pl-9 pr-3 text-sm outline-none focus:border-[#14633F]"
+              className="h-12 w-full rounded-full border-0 bg-[#F3F2ED] pl-11 pr-4 text-[15px] text-[#14201A] outline-none placeholder:text-[#8A948D] focus:bg-[#EEEDE7]"
             />
             {cari && (
-              <Loader2 size={16} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-[#0E4E31] motion-reduce:animate-none" />
+              <Loader2 size={16} className="absolute right-4 top-1/2 -translate-y-1/2 animate-spin text-[#0f6e56] motion-reduce:animate-none" />
             )}
           </div>
 
-          <div className="mt-2 max-h-[46vh] overflow-y-auto rounded-xl border border-[#E7E3D8]">
+          <div className="mt-3 border-t border-[#F0EEE8]">
             {hasil === null ? (
-              <p className="flex items-center justify-center gap-2 p-6 text-sm text-[#5F6B63]">
+              <p className="flex items-center justify-center gap-2 py-8 text-sm text-[#6B776F]">
                 <Loader2 size={16} className="animate-spin motion-reduce:animate-none" /> Memuat kegiatan…
               </p>
             ) : daftar.length === 0 ? (
-              <p className="p-6 text-center text-sm text-[#5F6B63]">
-                Tidak ada kegiatan yang cocok. Coba kata lain.
-              </p>
+              <p className="py-8 text-center text-sm text-[#6B776F]">Tidak ada kegiatan yang cocok. Coba kata lain.</p>
             ) : (
-              <ul className="divide-y divide-[#E7E3D8]">
+              <ul>
                 {daftar.map((k) => {
                   const on = pilih?.id === k.id;
                   return (
-                    <li key={k.id}>
+                    <li key={k.id} className="border-b border-[#F0EEE8] last:border-b-0">
                       <button
                         type="button"
                         data-testid={`${PRESENSI.resultPrefix}-${k.id}`}
                         onClick={() => setPilih(k)}
                         aria-pressed={on}
-                        className={`flex w-full items-start gap-2 px-3 py-2.5 text-left transition-colors ${
-                          on ? "bg-[#E3F3EA]" : "hover:bg-[#F6F4EE]"
-                        }`}
+                        className={`flex w-full items-center gap-3 px-1 py-3.5 text-left transition-colors ${on ? "bg-[#EAF4EF]" : "hover:bg-[#FAFAF7]"}`}
                       >
-                        <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                          on ? "border-[#14633F] bg-[#14633F] text-white" : "border-[#8A948D]"
+                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                          on ? "border-[#0f6e56] bg-[#0f6e56] text-white" : "border-[#C9CEC9]"
                         }`}>
                           {on && <CheckCircle2 size={13} />}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-[#14201A]">
+                          <span className="block truncate text-[15px] font-bold font-semibold text-[#14201A]">
                             {k.base_name || k.name}
                             {k.session_label ? ` · ${k.session_label}` : ""}
                           </span>
-                          <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[#5F6B63]">
+                          <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-[#6B776F]">
                             <span className="inline-flex items-center gap-1"><CalendarDays size={12} /> {tanggalSingkat(k.date)}</span>
                             <span className="inline-flex items-center gap-1"><Clock size={12} /> {k.start_time}–{k.end_time}</span>
                             {k.location && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {k.location}</span>}
                           </span>
                         </span>
                         {k.status !== "open" && (
-                          <span className="shrink-0 rounded-full bg-[#F0EEE6] px-2 py-0.5 text-[11px] font-semibold text-[#5F6B63]">Selesai</span>
+                          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[#98A29C]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#C9CEC9]" aria-hidden="true" /> Selesai
+                          </span>
                         )}
                       </button>
                     </li>
@@ -221,12 +227,45 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
               </ul>
             )}
           </div>
-        </section>
 
-        {/* Langkah 2 — lama dipakai + tombol buka */}
-        <section className="bg-white rounded-2xl border border-[#E7E3D8] p-4">
-          <h2 className="font-heading font-bold text-[#14201A]">2. Lama dipakai</h2>
-          <div className="mt-2 space-y-1.5">
+          <button
+            type="button"
+            data-testid="meja-lanjut"
+            onClick={() => setLangkah(2)}
+            disabled={!pilih}
+            className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0f6e56] px-5 text-[15px] font-bold text-white transition-colors hover:bg-[#0B5A45] disabled:opacity-45"
+          >
+            Lanjut: lama dipakai
+          </button>
+        </section>
+      )}
+
+      {/* Langkah 2 — lama dipakai + tombol buka */}
+      {langkah === 2 && (
+        <section className="max-w-2xl" data-testid="meja-langkah-2">
+          <div className="flex items-start justify-between gap-3 border-b border-[#F0EEE8] pb-4">
+            <div className="min-w-0">
+              <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#98A29C]">Kegiatan terpilih</div>
+              <div className="mt-1 font-heading text-lg font-bold text-[#14201A]">
+                {pilih?.name || "Belum ada kegiatan dipilih"}
+              </div>
+              {pilih && (
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-[#6B776F]">
+                  <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} /> {tanggalSingkat(pilih.date)}</span>
+                  <span className="ml-3 inline-flex items-center gap-1.5"><Clock size={13} /> {pilih.start_time}–{pilih.end_time} WITA</span>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setLangkah(1)}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-[#0f6e56] hover:bg-[#EAF4EF]"
+            >
+              <ChevronLeft size={15} /> Ganti
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-2">
             {DURASI.map((d) => {
               const on = durasi === d.key;
               return (
@@ -236,14 +275,12 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
                   data-testid={`${PRESENSI.durasiPrefix}-${d.key}`}
                   onClick={() => setDurasi(d.key)}
                   aria-pressed={on}
-                  className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl border-2 px-3 text-left text-sm font-semibold transition-colors ${
-                    on ? "border-[#14633F] bg-[#E3F3EA] text-[#0E4E31]" : "border-[#E7E3D8] text-[#14201A] hover:border-[#14633F]"
+                  className={`flex min-h-12 w-full items-center gap-3 rounded-full border px-4 text-left text-[15px] font-medium transition-colors ${
+                    on ? "border-[#0f6e56] bg-[#EAF4EF] text-[#0f6e56] font-semibold" : "border-[#DDDCD5] text-[#14201A] hover:border-[#0f6e56]"
                   }`}
                 >
-                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                    on ? "border-[#14633F]" : "border-[#8A948D]"
-                  }`}>
-                    {on && <span className="h-2 w-2 rounded-full bg-[#14633F]" />}
+                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-[#0f6e56]" : "border-[#C9CEC9]"}`}>
+                    {on && <span className="h-2 w-2 rounded-full bg-[#0f6e56]" />}
                   </span>
                   {d.label}
                 </button>
@@ -256,53 +293,52 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
             data-testid={PRESENSI.bukaPerangkat}
             onClick={bukaPerangkat}
             disabled={!bisaBuka || buka}
-            className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#14633F] px-4 text-sm font-bold text-white hover:bg-[#0E4E31] disabled:opacity-50"
+            className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0f6e56] px-4 text-[15px] font-bold text-white hover:bg-[#0B5A45] disabled:opacity-50"
           >
             {buka ? <Loader2 size={17} className="animate-spin motion-reduce:animate-none" /> : <ExternalLink size={17} />}
             Buka perangkat
           </button>
           {!pilih ? (
-            <p className="mt-2 text-xs text-[#5F6B63]">Pilih kegiatan dulu untuk membuka perangkat.</p>
+            <p className="mt-2 text-[13px] text-[#6B776F]">Pilih kegiatan dulu untuk membuka perangkat.</p>
           ) : !bisaBuka ? (
-            <p className="mt-2 text-xs text-[#A32A2A]">
-              Kegiatan ini sudah selesai. Pilih kegiatan yang masih berjalan.
-            </p>
+            <p className="mt-2 text-[13px] text-[#A32A2A]">Kegiatan ini sudah selesai. Pilih kegiatan yang masih berjalan.</p>
           ) : null}
         </section>
-      </div>
+      )}
 
       {/* Tautan aktif */}
-      <section className="mt-4">
-        <h2 className="mb-2 font-heading font-bold text-[#14201A]">
-          Aktif {tautan.length > 0 && <span className="text-sm font-semibold text-[#5F6B63]">({tautan.length})</span>}
+      <section className="mt-8 max-w-2xl">
+        <h2 className="mb-2 font-heading text-lg font-bold text-[#14201A]">
+          Aktif {tautan.length > 0 && <span className="text-sm font-semibold text-[#98A29C]">({tautan.length})</span>}
         </h2>
         {memuatTautan ? (
-          <p className="flex items-center justify-center gap-2 rounded-2xl border border-[#E7E3D8] bg-white p-6 text-sm text-[#5F6B63]">
+          <p className="flex items-center justify-center gap-2 py-6 text-sm text-[#6B776F]">
             <Loader2 size={16} className="animate-spin motion-reduce:animate-none" /> Memuat tautan…
           </p>
         ) : tautan.length === 0 ? (
-          <p className="rounded-2xl border border-[#E7E3D8] bg-white p-6 text-center text-sm text-[#5F6B63]">
+          <p className="border-t border-[#F0EEE8] py-4 text-sm text-[#6B776F]">
             Belum ada tautan aktif. Pilih kegiatan lalu tekan “Buka perangkat”.
           </p>
         ) : (
-          <div className="space-y-3">
+          <div className="border-t border-[#F0EEE8]">
             {tautan.map((t) => (
-              <div key={t.id} data-testid={`${PRESENSI.aktifPrefix}-${t.id}`}
-                className="rounded-2xl border border-[#E7E3D8] bg-white p-4">
+              <div key={t.id} data-testid={`${PRESENSI.aktifPrefix}-${t.id}`} className="border-b border-[#F0EEE8] py-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h3 className="truncate font-heading font-bold text-[#14201A]">{t.kegiatan}</h3>
-                    <p className="mt-0.5 text-sm text-[#5F6B63]">
+                    <p className="mt-0.5 text-sm text-[#6B776F]">
                       {tanggalSingkat(t.tanggal)} · {t.mulai}–{t.selesai} WITA
                     </p>
-                    <p className="mt-0.5 text-xs text-[#5F6B63]">
+                    <p className="mt-0.5 text-xs text-[#6B776F]">
                       Berlaku sampai <b className="text-[#14201A]">{masaBerlaku(t.berlaku_sampai)}</b>
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-[#E3F3EA] px-2 py-0.5 text-[11px] font-bold text-[#0E4E31]">Aktif</span>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#0f6e56]">
+                    <span className="h-2 w-2 rounded-full bg-[#0f6e56]" aria-hidden="true" /> Aktif
+                  </span>
                 </div>
 
-                <label className="mt-3 block text-xs font-semibold text-[#5F6B63]" htmlFor={`tautan-${t.id}`}>
+                <label className="mt-3 block text-xs font-semibold text-[#6B776F]" htmlFor={`tautan-${t.id}`}>
                   Tautan perangkat
                 </label>
                 <input
@@ -310,7 +346,7 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
                   readOnly
                   value={t.link}
                   onFocus={(e) => e.target.select()}
-                  className="mt-1 h-11 w-full rounded-xl border border-[#E7E3D8] bg-[#F6F4EE] px-3 text-xs text-[#14201A] outline-none"
+                  className="mt-1 h-11 w-full rounded-full border-0 bg-[#F3F2ED] px-4 text-xs text-[#14201A] outline-none"
                 />
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -319,7 +355,7 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
                     href={t.link}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#14633F] px-3.5 text-sm font-semibold text-white hover:bg-[#0E4E31]"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#0f6e56] px-4 text-sm font-semibold text-white hover:bg-[#0B5A45]"
                   >
                     <ExternalLink size={16} /> Buka perangkat
                   </a>
@@ -327,7 +363,7 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
                     type="button"
                     data-testid={PRESENSI.salinTautan}
                     onClick={() => salin(t.link)}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border-2 border-[#E7E3D8] bg-white px-3.5 text-sm font-semibold text-[#14201A] hover:border-[#14633F]"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#DDDCD5] bg-white px-4 text-sm font-semibold text-[#14201A] hover:border-[#0f6e56]"
                   >
                     <Copy size={16} /> Salin tautan
                   </button>
@@ -335,13 +371,13 @@ export default function MejaPresensiView({ initialKegiatanId = null, onInitialHa
                     type="button"
                     data-testid={PRESENSI.cabut}
                     onClick={() => setCabutFor(t)}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border-2 border-[#FBE5E3] bg-white px-3.5 text-sm font-semibold text-[#A32A2A] hover:bg-[#FBE5E3]"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#F3D6D3] bg-white px-4 text-sm font-semibold text-[#A32A2A] hover:bg-[#FBE5E3]"
                   >
                     <Link2Off size={16} /> Cabut presensi
                   </button>
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-[#5F6B63]">
+                <p className="mt-2 text-xs leading-relaxed text-[#6B776F]">
                   Siapa pun yang memegang tautan ini bisa mencatat kehadiran untuk kegiatan ini saja.
                   Tekan Cabut presensi kalau sudah selesai atau tautan bocor.
                 </p>

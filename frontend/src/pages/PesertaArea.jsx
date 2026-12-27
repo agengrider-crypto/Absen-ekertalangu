@@ -47,13 +47,14 @@ const BASE_TABS = [
   { key: "profil", label: "Profil", icon: User },
 ];
 
-// Navigasi bawah HP: Beranda, Kegiatan, Scan (tengah), Profil, Menu.
+// Navigasi bawah HP (restyle 27 Des 2026): Beranda, Kegiatan, Scan (tengah),
+// Ruang Teduh, Profil. Tutorial video dibuka dari baris di halaman Profil.
 const MOBILE_TABS = [
   { key: "beranda", label: "Beranda", icon: Home },
   { key: "kegiatan", label: "Kegiatan", icon: CalendarDays },
   { key: "scan", label: "Scan", icon: ScanLine, center: true },
+  { key: "curhat", label: "Ruang Teduh", icon: HeartHandshake },
   { key: "profil", label: "Profil", icon: User },
-  { key: "menu", label: "Menu", icon: MenuIcon },
 ];
 
 const PENJAGA_TAB = { key: "penjaga", label: "Penjaga absensi", icon: ClipboardList };
@@ -68,7 +69,7 @@ export default function PesertaArea({ user }) {
   const tabAwal = params.get("tab");
   const [tab, setTab] = useState(() => {
     if (bukaProfilAwal) return "profil";
-    if (tabAwal === "kegiatan" || tabAwal === "scan" || tabAwal === "notifikasi") return tabAwal;
+    if (["kegiatan", "scan", "notifikasi", "curhat", "profil", "tutorial-video", "bantuan"].includes(tabAwal)) return tabAwal;
     return "beranda";
   });
   const [profileFocusRequest, setProfileFocusRequest] = useState(
@@ -303,6 +304,9 @@ export default function PesertaArea({ user }) {
           user={user}
           focusMissing={profileFocusRequest}
           onFocusMissingHandled={onProfileFocusHandled}
+          onOpenTutorial={() => setTab("tutorial-video")}
+          onOpenBantuan={() => setTab("bantuan")}
+          tutorialBaru={tutorialUnread}
         />
       )}
     </Suspense>
@@ -435,7 +439,7 @@ export default function PesertaArea({ user }) {
         <div className="mx-auto grid max-w-lg items-end" style={{ gridTemplateColumns: `repeat(${MOBILE_TABS.length}, minmax(0, 1fr))` }}>
           {MOBILE_TABS.map((t) => {
             const Icon = t.icon;
-            const on = t.key === "menu" ? menuOpen : tab === t.key;
+            const on = tab === t.key;
             if (t.center) {
               return (
                 <button
@@ -467,10 +471,7 @@ export default function PesertaArea({ user }) {
               >
                 <Icon size={22} strokeWidth={on ? 2.4 : 2} />
                 <span className={`text-[11px] ${on ? "font-semibold" : "font-medium"}`}>{t.label}</span>
-                <span className={`h-1 w-1 rounded-full ${on ? "bg-[#14633F]" : "bg-transparent"}`} />
-                {t.key === "menu" && tutorialUnread && (
-                  <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-[#A32A2A]" aria-label="Ada info baru" />
-                )}
+                <span className={`h-1 w-1 rounded-full ${on ? "bg-[#0f6e56]" : "bg-transparent"}`} />
               </button>
             );
           })}

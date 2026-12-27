@@ -529,11 +529,13 @@ function popupStatus(item) {
   return "aktif";
 }
 
-export default function PengumumanView() {
+export default function PengumumanView({ autoCreate = false }) {
   const [items, setItems] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [kegiatanOptions, setKegiatanOptions] = useState([]);
-  const [formState, setFormState] = useState(null);
+  const [formState, setFormState] = useState(
+    autoCreate ? { initial: null, selectedKegiatanId: "", fromActivity: false } : null,
+  );
   const [filter, setFilter] = useState("semua");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [exitingIds, setExitingIds] = useState([]);

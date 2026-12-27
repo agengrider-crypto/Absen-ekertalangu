@@ -4,6 +4,31 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 27 Desember 2026 (Restyle admin 11 menu & navigasi bawah peserta)
+
+- **Sidebar admin/pengurus menjadi 11 menu bergrup**: Dashboard; PESERTA (User, Kartu Nama,
+  Pendataan); KEGIATAN (Kegiatan, Meja presensi, Musyawarah); LAPORAN (Rekap, Laporan
+  masuk); LAINNYA (Bantuan, Pengaturan). Latar putih bersih, spasi longgar, label grup
+  kecil abu, menu aktif berlatar hijau muda (#EAF4EF) dengan teks hijau (#0f6e56).
+- **Halaman digabung sebagai tab** (route/tab lama tetap dialihkan, tanpa tautan mati):
+  Rekap (Harian, Bulanan, Per peserta); Bantuan (Tutorial, Tanya jawab, Hubungi);
+  Pengaturan (Hak akses, Sistem [Pemeliharaan, Periksa aplikasi, Cadangan data],
+  Aktivitas [Aktivitas Login, Log Aktivitas], Kelompok sambung, Video cara pakai);
+  Kegiatan (Daftar, Kalender, Pendaftaran).
+- **User**: tombol utama "+ Tambah peserta"; menu "Alat data" berisi Import dari Excel,
+  Export, Bulk data, Cek duplikat (dengan jumlah kembar), dan Kelola kelompok. Tab peran
+  dan kolom pencarian memakai gaya garis bawah & kolom bulat abu muda.
+- **Dashboard**: tiga angka berderet tanpa kotak, Perlu perhatian, Kegiatan terdekat, dan
+  bagian Pengumuman (+ Buat pengumuman, Kelola semua).
+- **Meja presensi** menjadi dua langkah: Pilih kegiatan dan Lama dipakai.
+- **Peserta (HP)**: navigasi bawah 5 tombol — Beranda, Kegiatan, Scan (tengah), Ruang
+  Teduh, Profil; Tutorial video dibuka dari baris di halaman Profil. Beranda diurutkan:
+  Kegiatan berikutnya, Kehadiranmu, pengingat profil, "Tampilkan QR saya"; grafik & Kesan
+  dan Pesan dilipat di bagian "Riwayat kehadiran & kesan". Profil: data wajib dulu,
+  "Data tambahan (opsional)" bisa dilipat, tombol Simpan terlihat.
+- Animasi seragam `admin-masuk` (fade + naik 8px, 200 ms, menghormati reduced-motion).
+- Tidak mengubah API, logika, data, hak akses, maupun peran Guru/Wali.
+
 ## Pembaruan 27 Desember 2026 (Desain ulang halaman Pilih Peran)
 
 - **Latar hijau muda** (`#E6F3EC`) + aksen hijau lembut, senada dengan halaman Login.

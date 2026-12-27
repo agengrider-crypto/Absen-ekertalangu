@@ -123,7 +123,7 @@ function PesertaAvatar({ user, size = "md" }) {
   );
 }
 
-export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHandled, initialDetailId = null, onInitialDetailHandled }) {
+export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHandled, initialDetailId = null, onInitialDetailHandled, onBukaAlatData }) {
   const isAdmin = role === "admin";
   const navigate = useNavigate();
   const handledAddRequest = useRef(0);
@@ -159,6 +159,22 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [bulkJenjang, setBulkJenjang] = useState(false);
+  const [alatDataOpen, setAlatDataOpen] = useState(false);
+  const [duplikatGrup, setDuplikatGrup] = useState(null);
+
+  // Jumlah nama kembar untuk menu "Alat data" (dibaca saat menu dibuka).
+  useEffect(() => {
+    if (!alatDataOpen) return;
+    api.get("/admin/users/duplikat")
+      .then(({ data }) => setDuplikatGrup(data?.total_grup ?? 0))
+      .catch(() => setDuplikatGrup(null));
+  }, [alatDataOpen]);
+
+  const bukaAlat = (kunci) => {
+    setAlatDataOpen(false);
+    if (onBukaAlatData) onBukaAlatData(kunci);
+    else navigate(`/area/${role}?tab=${kunci}`);
+  };
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
 
@@ -366,45 +382,71 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
 
   return (
     <div>
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <h1 className="flex items-center gap-2 text-lg font-bold text-[#0E4E31]">
-          <Users size={20} /> Peserta &amp; Akun
-          {users && <span className="text-sm font-medium text-[#5F6B63]">({users.length})</span>}
-        </h1>
-        <div className="flex w-full flex-col gap-[10px] lg:w-auto lg:flex-row lg:items-center">
-          <div className="grid h-[37px] w-full grid-cols-3 overflow-hidden rounded-[11px] border-[1.5px] border-[#8A948D] lg:w-auto lg:grid-cols-none lg:grid-flow-col">
-            <button type="button" data-testid={PARTICIPANTS.importExcelButton} onClick={() => importFileRef.current?.click()}
-              disabled={importing}
-              aria-label="Import Excel"
-              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none disabled:opacity-55">
-              {importing ? <Loader2 size={15} className="mr-1 shrink-0 animate-spin" /> : <Upload size={15} className="mr-1 shrink-0" />}
-              Import
-            </button>
-            <button type="button" data-testid={PARTICIPANTS.exportExcelButton} onClick={exportExcel}
-              disabled={!users || exporting}
-              aria-label="Export Excel"
-              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap border-l border-[#D5D8D5] px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none disabled:opacity-55">
-              {exporting ? <Loader2 size={15} className="mr-1 shrink-0 animate-spin" /> : <Download size={15} className="mr-1 shrink-0" />}
-              Export
-            </button>
-            <button type="button" data-testid={PARTICIPANTS.openBulkData}
-              onClick={() => navigate(`/area/${role}?tab=peserta-bulk`)}
-              className="inline-flex h-full min-w-0 items-center justify-center whitespace-nowrap border-l border-[#D5D8D5] px-3 text-[12.5px] font-semibold text-[#0E4E31] transition-colors duration-[120ms] hover:bg-[#E3F3EA] motion-reduce:transition-none">
-              <ListPlus size={15} className="mr-1 shrink-0" /> Bulk data
-            </button>
-          </div>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-heading text-[26px] font-bold leading-tight tracking-tight text-[#14201A] sm:text-[30px]">
+            User
+            {users && <span className="ml-2 align-middle text-base font-medium text-[#98A29C]">{users.length}</span>}
+          </h1>
+          <p className="mt-1 text-sm text-[#6B776F]">Kelola akun dan data peserta.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="tombol-alat-data"
+            onClick={() => setAlatDataOpen(true)}
+            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-[#DDDCD5] bg-white px-4 text-sm font-semibold text-[#14201A] transition-colors hover:border-[#0f6e56] hover:text-[#0f6e56]"
+          >
+            <MoreHorizontal size={17} /> Alat data
+          </button>
           <button type="button" data-testid={PARTICIPANTS.openAdd} onClick={() => setModal("add")}
-            className="hidden h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14633F] px-4 text-sm font-semibold text-white transition-colors duration-[120ms] hover:bg-[#0E4E31] motion-reduce:transition-none lg:inline-flex">
-            <Plus size={15} /> Tambah peserta
+            className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#0f6e56] px-5 text-sm font-bold text-white transition-colors hover:bg-[#0B5A45]">
+            <Plus size={16} /> Tambah peserta
           </button>
           <input ref={importFileRef} data-testid={PARTICIPANTS.importExcelFile} type="file" accept=".xlsx,.xlsm,.csv,.txt" onChange={importFile} className="hidden" />
         </div>
       </div>
 
+      {alatDataOpen && (
+        <ActionModal
+          title="Alat data"
+          onClose={() => setAlatDataOpen(false)}
+          testid="alat-data-modal"
+          actions={[
+            {
+              key: "import", testid: PARTICIPANTS.importExcelButton, label: "Import dari Excel",
+              desc: "Unggah data peserta dari berkas Excel", icon: Upload, disabled: importing,
+              onClick: () => { setAlatDataOpen(false); importFileRef.current?.click(); return false; },
+            },
+            {
+              key: "export", testid: PARTICIPANTS.exportExcelButton, label: "Export",
+              desc: "Unduh daftar peserta sebagai Excel", icon: Download, disabled: !users || exporting,
+              onClick: () => { setAlatDataOpen(false); exportExcel(); return false; },
+            },
+            {
+              key: "bulk", testid: PARTICIPANTS.openBulkData, label: "Bulk data",
+              desc: "Tambah atau tempel banyak nama sekaligus", icon: ListPlus,
+              onClick: () => { bukaAlat("peserta-bulk"); return false; },
+            },
+            {
+              key: "duplikat", testid: "alat-data-duplikat",
+              label: duplikatGrup ? `Cek duplikat (${duplikatGrup} kembar)` : "Cek duplikat",
+              desc: "Temukan nama peserta yang kembar", icon: ClipboardList,
+              onClick: () => { bukaAlat("peserta-duplikat"); return false; },
+            },
+            {
+              key: "kelompok", testid: "alat-data-kelompok", label: "Kelola kelompok",
+              desc: "Atur kelompok sambung peserta", icon: Link2,
+              onClick: () => { bukaAlat("kelompok"); return false; },
+            },
+          ]}
+        />
+      )}
+
       <TipsHalaman halaman="peserta" />
 
       <div
-        className="mb-4 -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+        className="mb-5 -mx-4 flex gap-5 overflow-x-auto border-b border-[#ECEAE4] px-4 sm:mx-0 sm:px-0"
         role="tablist"
         aria-label="Kategori peran"
         data-testid={PARTICIPANTS.roleFilter}
@@ -429,13 +471,13 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
               data-testid={`${PARTICIPANTS.roleTabPrefix}-${tab.key}`}
               ref={(node) => { roleTabRefs.current[tab.key] = node; }}
               onClick={() => setRoleFilter(tab.key)}
-              className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border-2 px-4 text-sm font-semibold transition-colors ${
-                active ? "border-[#14633F] bg-[#14633F] text-white" : "border-[#E7E3D8] bg-white text-[#5F6B63] hover:border-[#14633F]"
+              className={`-mb-px inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-0.5 text-[15px] transition-colors ${
+                active ? "border-[#0f6e56] font-bold text-[#0f6e56]" : "border-transparent font-medium text-[#6B776F] hover:text-[#14201A]"
               }`}
               style={{ scrollSnapAlign: "start" }}
             >
               {tab.label}
-              <span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-white/20" : "bg-[#F0EEE6] text-[#14201A]"}`}>{tab.count}</span>
+              <span className={`text-xs font-semibold ${active ? "text-[#0f6e56]" : "text-[#98A29C]"}`}>{tab.count}</span>
             </button>
           );
         })}
@@ -449,7 +491,7 @@ export default function Peserta({ role = "admin", addRequest = 0, onAddRequestHa
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Cari nama, nama pengguna, No HP..."
-            className="h-11 w-full rounded-xl border border-[#8A948D] bg-white pl-11 pr-4 text-base outline-none focus:border-[#14633F]"
+            className="h-11 w-full rounded-full border-0 bg-[#F3F2ED] pl-11 pr-4 text-[15px] text-[#14201A] outline-none placeholder:text-[#8A948D] focus:bg-[#EEEDE7]"
           />
         </div>
         <div className="relative shrink-0">
@@ -1765,7 +1807,7 @@ export function NameTagView({ users, kelompok, cetak = {}, kartuTautan = {}, onP
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Cari nama peserta"
-              className="h-11 w-full rounded-xl border border-[#8A948D] bg-white pl-11 pr-4 text-base outline-none focus:border-[#14633F]"
+              className="h-11 w-full rounded-full border-0 bg-[#F3F2ED] pl-11 pr-4 text-[15px] text-[#14201A] outline-none placeholder:text-[#8A948D] focus:bg-[#EEEDE7]"
             />
           </label>
           <label>

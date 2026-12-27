@@ -256,3 +256,13 @@ main > * {
     background-size: 200% 100%;
     animation: skeletonShimmer 1.4s ease-in-out infinite;
 }
+
+/* Restyle 27 Des 2026 — animasi seragam (fade + naik 8px, 200 ms). */
+@keyframes admin-masuk {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.admin-masuk { animation: admin-masuk 200ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-masuk { animation: none; }
+}
