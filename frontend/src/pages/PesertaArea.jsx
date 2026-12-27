@@ -306,6 +306,7 @@ export default function PesertaArea({ user }) {
           onFocusMissingHandled={onProfileFocusHandled}
           onOpenTutorial={() => setTab("tutorial-video")}
           onOpenBantuan={() => setTab("bantuan")}
+          onOpenLogout={doLogout}
           tutorialBaru={tutorialUnread}
         />
       )}

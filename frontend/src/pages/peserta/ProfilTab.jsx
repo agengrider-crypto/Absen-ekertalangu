@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  Camera, ChevronRight, CreditCard, Info, Loader2, Save, Trash2, PlayCircle, LifeBuoy,
+  Camera, ChevronRight, CreditCard, Info, Loader2, Save, Trash2, PlayCircle, LifeBuoy, LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
@@ -100,6 +100,7 @@ export default function ProfilTab({
   onFocusMissingHandled,
   onOpenTutorial = null,
   onOpenBantuan = null,
+  onOpenLogout = null,
   tutorialBaru = false,
 }) {
   const { refresh } = useAuth();
@@ -582,6 +583,20 @@ export default function ProfilTab({
         </span>
         <ChevronRight size={18} className="text-[#5F6B63]" />
       </button>
+
+      {onOpenLogout && (
+        <button
+          type="button"
+          data-testid="profil-keluar"
+          onClick={onOpenLogout}
+          className="flex w-full items-center justify-between rounded-2xl border border-[#F3D6D3] bg-white p-4 text-left transition-colors hover:bg-[#FBE5E3]"
+        >
+          <span className="inline-flex items-center gap-2 font-semibold text-[#A32A2A]">
+            <LogOut size={16} /> Keluar
+          </span>
+          <ChevronRight size={18} className="text-[#5F6B63]" />
+        </button>
+      )}
 
       <div className="rounded-2xl border border-[#E7E3D8] bg-white p-4">
         <div className="flex items-center justify-between gap-3">
