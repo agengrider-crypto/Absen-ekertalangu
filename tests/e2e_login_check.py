@@ -144,6 +144,18 @@ def metrik(page) -> dict:
     )
 
 
+def tumpang_tindih(a, b) -> bool:
+    """True bila dua kotak (bounding box) saling menutupi."""
+    if not a or not b:
+        return False
+    return not (
+        a["x"] + a["width"] <= b["x"]
+        or b["x"] + b["width"] <= a["x"]
+        or a["y"] + a["height"] <= b["y"]
+        or b["y"] + b["height"] <= a["y"]
+    )
+
+
 def safe_click(page, locator, timeout: int = 2000) -> bool:
     try:
         if locator.count() and locator.first.is_visible(timeout=300):
@@ -494,7 +506,14 @@ def uji_peran_demo(p, page, context, hasil, cfg, out_dir, nama):
                 pass
             teks_profil = page.locator("body").inner_text()
             cek("halaman lengkapi profil tampil", "Assalamualaikum" in teks_profil)
-            tunggu_toast_hilang(page)  # toast login menutupi tombol Keluar di header
+            # Toast login di halaman ini juga di bawah: tidak menutupi tombol Keluar.
+            toast_p = page.locator("[data-sonner-toast]").first
+            if toast_p.count() > 0 and toast_p.is_visible():
+                kbox_p = page.get_by_test_id("complete-logout").first.bounding_box()
+                cek("toast tidak menutupi tombol Keluar di /lengkapi-akun",
+                    not tumpang_tindih(toast_p.bounding_box(), kbox_p),
+                    f"toast={toast_p.bounding_box()} keluar={kbox_p}")
+            tunggu_toast_hilang(page)
             page.screenshot(path=str(out_dir / f"05-pending-{nama}.png"))
             # Keluar dari halaman lengkapi profil
             try:
@@ -620,8 +639,33 @@ def uji_viewport(p, nama: str, ukuran: tuple, cfg: dict, out_dir: Path):
             "kartu peran Administrator tersedia",
             page.get_by_role("button", name=re.compile(r"^Administrator\b")).count() > 0,
         )
+        # Pemberitahuan login di /roles berupa kartu di dalam halaman (bukan toast
+        # melayang) sehingga tidak menutupi logo, daftar peran, atau tombol Keluar.
+        notice = page.get_by_test_id("login-notice").first
+        notice_ada = notice.count() > 0 and notice.is_visible()
+        cek("pemberitahuan login tampil di /roles", notice_ada)
+        if notice_ada:
+            teks_notice = notice.inner_text()
+            cek("pemberitahuan login memuat nama akun", "Selamat datang, Administrator" in teks_notice)
+            cek("pemberitahuan login memuat info login", "Login" in teks_notice and "WITA" in teks_notice)
+            nbox = notice.bounding_box()
+            lbox = page.get_by_test_id("app-logo").first.bounding_box()
+            kbox = page.get_by_test_id("button-logout").first.bounding_box()
+            cek("pemberitahuan login tidak menutupi logo di /roles", not tumpang_tindih(nbox, lbox),
+                f"notice={nbox} logo={lbox}")
+            cek("pemberitahuan login tidak menutupi tombol Keluar di /roles", not tumpang_tindih(nbox, kbox),
+                f"notice={nbox} keluar={kbox}")
+        cek("tidak ada toast melayang di /roles", page.locator("[data-sonner-toast]").count() == 0)
         cek_overflow("pilih peran")
         page.screenshot(path=str(out_dir / f"02-roles-{nama}.png"))
+        if notice_ada:
+            page.get_by_role("button", name="Tutup pemberitahuan login").click(timeout=5000)
+            page.wait_for_timeout(300)
+            cek("pemberitahuan login bisa ditutup", page.get_by_test_id("login-notice").count() == 0)
+        # Panduan aplikasi (tour) bisa muncul sesaat setelah login untuk admin/pengurus.
+        page.wait_for_timeout(900)
+        dismiss_overlays(page)
+        page.wait_for_timeout(250)
 
         # B3. Masuk area Administrator --------------------------------------
         fase["v"] = "dashboard"

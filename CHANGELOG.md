@@ -4,6 +4,19 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 27 Desember 2026 (Pemberitahuan login di Pilih Peran)
+
+- **Pemberitahuan login di `/roles` bukan lagi toast melayang**: tampil sebagai kartu di
+  dalam halaman (di atas logo) berisi sapaan, waktu & perangkat login, login sebelumnya,
+  peringatan perangkat baru, dan tombol tutup. Tidak lagi menutupi logo, daftar peran,
+  atau tombol Keluar — baik di HP maupun laptop.
+- Toast di halaman tanpa bottom-nav (`/lengkapi-akun`, `/login`, dll.) ditaruh di bawah
+  layar lewat helper `posisiToast()` (`frontend/src/lib/toast.js`).
+- Pemberitahuan login disimpan sementara di `sessionStorage` (`ekertalangu.loginNotice`)
+  agar tidak hilang saat `PublicOnly` di `App.js` mengarahkan ulang ke `/roles`.
+- Uji E2E login diperbarui: memeriksa kartu pemberitahuan login tampil, memuat nama &
+  info login, tidak menutupi logo/tombol Keluar, dan bisa ditutup (Desktop + Mobile).
+
 ## Pembaruan 27 Desember 2026 (Uji E2E login — negatif & peran lain)
 
 - **Skrip uji E2E login** `tests/e2e_login_check.py` (Playwright) diperluas, tetap

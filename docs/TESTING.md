@@ -134,6 +134,8 @@ Skrip Playwright ini menguji alur login nyata di browser pada viewport **Desktop
 - **Alur utama Admin**: `/login` → `/roles` → area Administrator → dashboard
   (`GET /api/admin/dashboard` 200) → reload (sesi tetap aktif) → keluar (cookie terhapus)
   → guard `/area/admin` diarahkan ke `/login?next=...`.
+- **Pemberitahuan login di `/roles`**: kartu di dalam halaman (bukan toast melayang) yang
+  memuat nama & info login, tidak menutupi logo/tombol Keluar, dan bisa ditutup.
 - **Peran lain (database DEMO, terpisah dari data real)**:
   - Peserta (`demopeserta`) → langsung `/area/peserta`, sapaan & banner MODE DEMO,
     `GET /api/me/dashboard` 200, keluar.

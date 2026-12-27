@@ -8,6 +8,7 @@ import { K1Mark, K1Wordmark } from "@/components/Logo";
 import Modal from "@/components/Modal";
 import { ADMIN_WA_NUMBER } from "@/constants/contact";
 import SlowConnection from "@/components/SlowConnection";
+import { posisiToast, simpanNoticeLogin } from "@/lib/toast";
 
 const WA_LOGIN_TEXT = "Halo admin E-Kertalangu, saya tidak bisa masuk. Nomor HP saya: ";
 
@@ -30,24 +31,35 @@ function fmtWaktu(iso) {
  * menampilkan perangkat & waktu login sekarang, serta login terakhir sebelumnya.
  * Bila perangkat belum pernah dipakai akun ini, tampil sebagai peringatan.
  */
-function showLoginNotice(data) {
+function infoLogin(data) {
   const info = data?.login_info;
-  const title = `Selamat datang, ${data?.name || ""}`;
-  if (!info) { toast.success(title); return; }
+  const judul = `Selamat datang, ${data?.name || ""}`;
+  if (!info) return { judul, baris: [], peringatan: false };
   const dev = info.device?.label || "perangkat ini";
-  const lines = [`Login ${fmtWaktu(info.at)} · ${dev}`];
-  if (info.first_login) lines.push("Ini login pertama akun Anda.");
-  else if (info.previous_at) lines.push(`Login sebelumnya: ${fmtWaktu(info.previous_at)}${info.previous_device ? ` · ${info.previous_device}` : ""}`);
-  const description = (
+  const baris = [`Login ${fmtWaktu(info.at)} · ${dev}`];
+  if (info.first_login) baris.push("Ini login pertama akun Anda.");
+  else if (info.previous_at) baris.push(`Login sebelumnya: ${fmtWaktu(info.previous_at)}${info.previous_device ? ` · ${info.previous_device}` : ""}`);
+  return { judul, baris, peringatan: !!info.is_new_device };
+}
+
+function showLoginNotice(data, tujuan = "") {
+  const n = infoLogin(data);
+  // Toast di halaman tanpa bottom-nav (mis. Lengkapi Akun) ditaruh di bawah agar
+  // tidak menutupi header/tombol Keluar.
+  const posisi = posisiToast(tujuan);
+  const opsiPosisi = posisi ? { position: posisi } : {};
+  const description = n.baris.length ? (
     <span className="whitespace-pre-line" data-testid="login-notice-desc">
-      {lines.join("\n")}
-      {info.is_new_device ? "\nBukan Anda? Segera ganti kata sandi lewat menu Profil." : ""}
+      {n.baris.join("\n")}
+      {n.peringatan ? "\nBukan Anda? Segera ganti kata sandi lewat menu Profil." : ""}
     </span>
-  );
-  if (info.is_new_device) {
-    toast.warning(`${title} — login dari perangkat baru`, { description, duration: 9000 });
+  ) : undefined;
+  if (n.peringatan) {
+    toast.warning(`${n.judul} — login dari perangkat baru`, { description, duration: 9000, ...opsiPosisi });
+  } else if (description) {
+    toast.success(n.judul, { description, duration: 6000, ...opsiPosisi });
   } else {
-    toast.success(title, { description, duration: 6000 });
+    toast.success(n.judul, opsiPosisi);
   }
 }
 
@@ -82,14 +94,26 @@ export default function Login() {  const navigate = useNavigate();
     try {
       const { data } = await api.post("/auth/login", { identifier, password });
       setUser(data);
+      const tujuan = data.profile_complete === false || data.must_change_password
+        ? "/lengkapi-akun"
+        : (next || autoRoleTarget(data.roles));
+      if (tujuan === "/roles") {
+        // Halaman Pilih Peran: pemberitahuan login tampil sebagai kartu di dalam
+        // halaman (bukan toast melayang) agar tidak menutupi logo/daftar peran.
+        simpanNoticeLogin(infoLogin(data));
+        navigate(tujuan, { replace: true });
+        return;
+      }
       // FASE 11 — notifikasi login untuk akun ini (perangkat, waktu, login sebelumnya)
-      showLoginNotice(data);
+      showLoginNotice(data, tujuan);
       if (data.profile_complete === false || data.must_change_password) {
-        toast.warning(`Selamat datang, ${data.name}. Mohon lengkapi data akun Anda dahulu.`);
+        const posisi = posisiToast(tujuan);
+        toast.warning(`Selamat datang, ${data.name}. Mohon lengkapi data akun Anda dahulu.`,
+          posisi ? { position: posisi } : undefined);
         navigate("/lengkapi-akun", { replace: true });
         return;
       }
-      navigate(next || autoRoleTarget(data.roles), { replace: true });
+      navigate(tujuan, { replace: true });
     } catch (err) {
       const isConnectionIssue = isOfflineError(err) || err.response?.status >= 500;
       setConnectionError(isConnectionIssue);

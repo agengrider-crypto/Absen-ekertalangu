@@ -948,6 +948,16 @@ Script verifikasi: `/app/tests/fase12_check.py`.
 - Kendala kartu disimpan opsional per peserta (`tidak_punya_device`, `sepuh`, `lainnya`) dan dapat diterapkan massal.
 - Pratinjau/cetak mendukung name tag A7, kartu ATM/KTP, kartu nama, dan QR saja; QR permanen serta tautan kartu menggunakan alur yang sudah ada.
 
+## Pembaruan 27 Des 2026 — Pemberitahuan login di Pilih Peran
+- Pemberitahuan login di `/roles` tidak lagi berupa toast melayang; menjadi kartu di dalam
+  halaman (di atas logo) berisi sapaan, waktu/perangkat login, login sebelumnya, peringatan
+  perangkat baru, dan tombol tutup. Tidak menutupi logo, daftar peran, atau tombol Keluar.
+- Helper `frontend/src/lib/toast.js`: `posisiToast()` (toast halaman tanpa bottom-nav di
+  bawah layar) dan penyimpanan sementara pemberitahuan login di `sessionStorage`
+  (`ekertalangu.loginNotice`) agar tidak hilang saat `PublicOnly` mengarahkan ulang.
+- Uji E2E login memeriksa kartu pemberitahuan login (tampil, isi, tidak menutupi
+  logo/tombol Keluar, bisa ditutup) — 146/146 pemeriksaan LULUS (Desktop + Mobile).
+
 ## Pembaruan 27 Des 2026 — Uji E2E login otomatis
 - `tests/e2e_login_check.py` (Playwright) menguji login di viewport Desktop 1280×800 dan
   Mobile 390×844:

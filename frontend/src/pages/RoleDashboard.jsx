@@ -1,12 +1,14 @@
 // Pilih Peran — daftar baris sederhana (ikon bulat + nama + keterangan + chevron).
 // Hanya peran yang dimiliki akun yang ditampilkan.
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { Shield, Users, UserCheck, GraduationCap, LogOut, ChevronRight, RefreshCw, AlertCircle } from "lucide-react";
+import { Shield, Users, UserCheck, GraduationCap, LogOut, ChevronRight, RefreshCw, AlertCircle, CheckCircle2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { Logo } from "@/components/Logo";
 import ProfileMenu from "@/components/ProfileMenu";
 import { getActiveRole, setActiveRole, visibleRoles } from "@/lib/roles";
+import { posisiToast, bacaNoticeLogin, hapusNoticeLogin } from "@/lib/toast";
 
 const ROLE_ROWS = [
   { key: "admin", icon: Shield, title: "Administrator", desc: "Kelola semua" },
@@ -18,6 +20,12 @@ const ROLE_ROWS = [
 export default function RoleDashboard() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  // Pemberitahuan login dari Login.jsx (perangkat & waktu login) — tampil sebagai
+  // kartu di dalam halaman agar tidak menutupi logo/daftar peran di layar kecil.
+  const [notice, setNotice] = useState(() => bacaNoticeLogin());
+  useEffect(() => {
+    hapusNoticeLogin(); // cukup tampil sekali setelah login
+  }, []);
 
   if (!user) return null;
 
@@ -32,7 +40,8 @@ export default function RoleDashboard() {
 
   const handleLogout = async () => {
     await logout();
-    toast.success("Anda telah keluar");
+    const posisi = posisiToast("/login");
+    toast.success("Anda telah keluar", posisi ? { position: posisi } : undefined);
     navigate("/login");
   };
 
@@ -52,6 +61,42 @@ export default function RoleDashboard() {
       </header>
 
       <main className="mx-auto max-w-[560px] px-4 py-8">
+        {notice && (
+          <div
+            data-testid="login-notice"
+            role="status"
+            className={`mb-5 flex items-start gap-3 rounded-2xl border px-4 py-3 ${
+              notice.peringatan
+                ? "border-[#EAD596] bg-[#FBF1D6] text-[#6B4500]"
+                : "border-[#BFE3CF] bg-[#E3F3EA] text-[#0E4E31]"
+            }`}
+          >
+            {notice.peringatan
+              ? <AlertCircle size={18} className="mt-0.5 shrink-0" />
+              : <CheckCircle2 size={18} className="mt-0.5 shrink-0" />}
+            <div className="min-w-0 flex-1 text-sm">
+              <div className="font-semibold">
+                {notice.judul}{notice.peringatan ? " — login dari perangkat baru" : ""}
+              </div>
+              {(notice.baris || []).length > 0 && (
+                <div className="mt-0.5 space-y-0.5 text-xs leading-relaxed">
+                  {(notice.baris || []).map((b, i) => <p key={i}>{b}</p>)}
+                  {notice.peringatan && (
+                    <p className="font-semibold">Bukan Anda? Segera ganti kata sandi lewat menu Profil.</p>
+                  )}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Tutup pemberitahuan login"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-black/5"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
         <div className="mb-6 flex justify-center">
           <Logo size={40} />
         </div>

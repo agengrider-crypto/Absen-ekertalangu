@@ -9,6 +9,7 @@ import { api, formatApiErrorDetail } from "@/lib/api";
 import { PARTICIPANTS } from "@/constants/testIds";
 import { useAuth } from "@/context/AuthContext";
 import { resizeImageFile } from "@/lib/image";
+import { posisiToast } from "@/lib/toast";
 import { Logo, K1Mark } from "@/components/Logo";
 
 const inp = "w-full h-12 px-3.5 rounded-xl border border-[#8A948D] text-base outline-none focus:border-[#14633F] bg-white";
@@ -56,6 +57,7 @@ export default function CompleteProfile() {
     toast.warning("Mohon lengkapi data akun Anda terlebih dahulu", {
       description: "Data ini dipakai untuk verifikasi kehadiran pengajian.",
       duration: 6000,
+      position: posisiToast("/lengkapi-akun"),
     });
   }, []);
 
@@ -119,7 +121,10 @@ export default function CompleteProfile() {
       }
       const fresh = await refresh();
       if (fresh && fresh.profile_complete) {
-        toast.success("Alhamdulillah, data akun Anda sudah lengkap. Jazakumullahu khoiro.");
+        const tujuan = (fresh.roles || []).length === 1 ? `/area/${fresh.roles[0]}` : "/roles";
+        const posisi = posisiToast(tujuan);
+        toast.success("Alhamdulillah, data akun Anda sudah lengkap. Jazakumullahu khoiro.",
+          posisi ? { position: posisi } : undefined);
         navigate("/roles", { replace: true });
       } else {
         toast.error(`Masih ada data yang kurang: ${(fresh?.missing_fields || []).join(", ")}`);

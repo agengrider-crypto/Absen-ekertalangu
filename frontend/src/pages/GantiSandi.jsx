@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api, formatApiErrorDetail } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { Logo } from "@/components/Logo";
+import { posisiToast } from "@/lib/toast";
 
 const inputCls =
   "h-12 w-full rounded-xl border border-[#8A948D] bg-white px-3.5 pr-11 text-base text-[#14201A] outline-none focus:border-[#14633F]";
@@ -56,8 +57,10 @@ export default function GantiSandi() {
     setPesan("");
     try {
       await api.post("/me/ganti-sandi", { password_lama: lama, password_baru: baru });
-      toast.success("Kata sandi berhasil diganti");
-      await refresh();
+      const fresh = await refresh();
+      const tujuan = (fresh?.roles || []).length === 1 ? `/area/${fresh.roles[0]}` : "/roles";
+      const posisi = posisiToast(tujuan);
+      toast.success("Kata sandi berhasil diganti", posisi ? { position: posisi } : undefined);
       navigate("/roles", { replace: true });
     } catch (err) {
       setPesan(formatApiErrorDetail(err.response?.data?.detail));
