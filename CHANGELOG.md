@@ -4,6 +4,21 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 27 Desember 2026 (Desain ulang halaman Login)
+
+- **Latar hijau muda** (`#E6F3EC`) dengan aksen hijau lembut di bagian atas; kartu login
+  putih bersih di tengah (bukan lagi latar abu).
+- **Susunan vertikal**: logo K1 di atas → **E-Kertalangu Apps** → tagline *Absensi
+  Digitalisasi Pengajian* → kartu **Masuk akun** → kolom isian → catatan kecil.
+- Kolom lebih tinggi (56px) dengan teks lebih besar; tombol **Masuk** 58px dengan ikon
+  panah; **"Lupa kata sandi?"** menjadi tombol teks lebar (bukan link kecil bergaris bawah).
+- Catatan kecil: *"Pertama kali masuk? Gunakan tanggal lahir, contoh **170894** (DDMMYY)
+  atau **17081994** (DDMMYYYY)."*
+- Semua `data-testid` dan logika lama dipertahankan (reset tanggal lahir, batas percobaan,
+  tombol Hubungi admin, `next`, notifikasi login, dialog reset).
+- Diuji: E2E login **146/146 pemeriksaan LULUS** (Desktop 1280×800 + Mobile 390×844);
+  live preview integrated browser diverifikasi.
+
 ## Pembaruan 27 Desember 2026 (Pemberitahuan login di Pilih Peran)
 
 - **Pemberitahuan login di `/roles` bukan lagi toast melayang**: tampil sebagai kartu di

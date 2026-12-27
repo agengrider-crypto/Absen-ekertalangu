@@ -948,6 +948,15 @@ Script verifikasi: `/app/tests/fase12_check.py`.
 - Kendala kartu disimpan opsional per peserta (`tidak_punya_device`, `sepuh`, `lainnya`) dan dapat diterapkan massal.
 - Pratinjau/cetak mendukung name tag A7, kartu ATM/KTP, kartu nama, dan QR saja; QR permanen serta tautan kartu menggunakan alur yang sudah ada.
 
+## Pembaruan 27 Des 2026 — Desain ulang halaman Login (Opsi B)
+- Latar hijau muda `#E6F3EC` + aksen radial hijau lembut; kartu putih di tengah.
+- Susunan: logo K1 di atas → "E-Kertalangu Apps" → tagline "Absensi Digitalisasi Pengajian"
+  → kartu "Masuk akun" → kolom "Nomor HP, email, atau nama" → kolom "Kata sandi" → catatan
+  kecil → tombol Masuk → tombol teks "Lupa kata sandi?" → footer.
+- Catatan kecil menyebut contoh `170894` (DDMMYY) atau `17081994` (DDMMYYYY).
+- Kolom 56px, tombol Masuk 58px dengan ikon panah, semua `data-testid` & logika tetap.
+- Diuji: E2E login 146/146 LULUS (Desktop + Mobile); live preview diperbarui.
+
 ## Pembaruan 27 Des 2026 — Pemberitahuan login di Pilih Peran
 - Pemberitahuan login di `/roles` tidak lagi berupa toast melayang; menjadi kartu di dalam
   halaman (di atas logo) berisi sapaan, waktu/perangkat login, login sebelumnya, peringatan
