@@ -119,6 +119,34 @@ perbaiki **semuanya**, termasuk prioritas rendah.
 
 ## 5. Pengujian frontend
 
+### Uji E2E login otomatis (`tests/e2e_login_check.py`)
+
+Skrip Playwright ini menguji alur login nyata di browser pada viewport **Desktop
+1280×800** dan **Mobile 390×844**: `/login` → isi form → `/roles` → area Administrator →
+dashboard (`GET /api/admin/dashboard` 200) → reload (sesi tetap aktif) → keluar (cookie
+terhapus) → guard `/area/admin` diarahkan ke `/login?next=...`. Skrip juga memeriksa
+tidak ada scroll menyamping dan tidak ada error JavaScript tak terduga (401
+`/api/auth/me` & `/api/auth/refresh` sebelum login/setelah keluar dianggap normal).
+
+```bash
+# sekali saja (di Python yang dipakai menjalankan skrip)
+pip install playwright
+playwright install chromium
+
+# prasyarat: backend :8000 dan frontend :3000 sudah menyala
+python tests/e2e_login_check.py
+python tests/e2e_login_check.py --viewport desktop
+python tests/e2e_login_check.py --out test_reports/e2e-login
+```
+
+- Kredensial dibaca dari environment `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`, atau
+  `ADMIN_EMAIL` / `ADMIN_PASSWORD` di `backend/.env` (tidak ada kredensial di dalam skrip).
+- Screenshot (`01-login-*`, `02-roles-*`, `03-dashboard-*`) disimpan di folder sementara
+  sistem bila `--out` tidak diisi; path-nya dicetak di akhir.
+- Exit code `0` = semua pemeriksaan lulus, `1` = ada yang gagal, `2` = dependensi atau
+  kredensial belum siap.
+- Uji negatif (kata sandi salah) juga sudah diverifikasi gagal dengan exit code `1`.
+
 Yang **wajib** diuji:
 
 - Login dengan ketiga bentuk identifier (email, username, nomor HP)

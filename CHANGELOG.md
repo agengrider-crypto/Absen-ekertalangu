@@ -4,6 +4,19 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 27 Desember 2026 (Uji E2E login)
+
+- **Skrip uji E2E login** `tests/e2e_login_check.py` (Playwright): login → pilih peran →
+  dashboard Administrator → reload (sesi bertahan) → keluar → guard `/area/admin`.
+  Dijalankan pada viewport **Desktop 1280×800** dan **Mobile 390×844**.
+- Memeriksa status API (`POST /api/auth/login` 200, `GET /api/admin/dashboard` 200,
+  `GET /api/auth/me` 200 setelah reload, 401 tanpa sesi), cookie sesi terhapus saat keluar,
+  tidak ada scroll menyamping, dan tidak ada error JavaScript tak terduga.
+- Kredensial dibaca dari `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` atau `backend/.env`;
+  screenshot disimpan di folder sementara atau `--out`. Dokumentasi di `docs/TESTING.md`.
+- Diverifikasi: 42/42 pemeriksaan LULUS (21 desktop + 21 mobile); uji negatif kata sandi
+  salah gagal dengan exit code 1.
+
 ## Pembaruan 14 Desember 2026 (Kinerja)
 
 - **Muat awal lebih ringan**: font tidak lagi dimuat lewat `@import` CSS (menghambat render);

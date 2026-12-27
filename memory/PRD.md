@@ -947,3 +947,15 @@ Script verifikasi: `/app/tests/fase12_check.py`.
 - Pemilihan peserta mendukung pencarian nama dan nomor HP, filter status/kartu, serta pagination.
 - Kendala kartu disimpan opsional per peserta (`tidak_punya_device`, `sepuh`, `lainnya`) dan dapat diterapkan massal.
 - Pratinjau/cetak mendukung name tag A7, kartu ATM/KTP, kartu nama, dan QR saja; QR permanen serta tautan kartu menggunakan alur yang sudah ada.
+
+## Pembaruan 27 Des 2026 — Uji E2E login otomatis
+- `tests/e2e_login_check.py` (Playwright) menguji alur login → pilih peran → dashboard
+  Administrator → reload (sesi bertahan) → keluar → guard `/area/admin`, pada viewport
+  Desktop 1280×800 dan Mobile 390×844.
+- Memeriksa status API (`/auth/login` 200, `/admin/dashboard` 200, `/auth/me` 200 setelah
+  reload, 401 tanpa sesi), cookie sesi terhapus, tidak ada scroll menyamping, dan tidak ada
+  error JavaScript tak terduga.
+- Kredensial dibaca dari env `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` atau `backend/.env`;
+  screenshot disimpan di folder sementara atau `--out`; dokumentasi di `docs/TESTING.md`.
+- Diverifikasi: 42/42 pemeriksaan LULUS (21 desktop + 21 mobile); uji negatif kata sandi
+  salah gagal dengan exit code 1.
