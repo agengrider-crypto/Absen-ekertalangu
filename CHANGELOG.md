@@ -4,17 +4,26 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
-## Pembaruan 27 Desember 2026 (Uji E2E login)
+## Pembaruan 27 Desember 2026 (Uji E2E login — negatif & peran lain)
 
-- **Skrip uji E2E login** `tests/e2e_login_check.py` (Playwright): login → pilih peran →
-  dashboard Administrator → reload (sesi bertahan) → keluar → guard `/area/admin`.
-  Dijalankan pada viewport **Desktop 1280×800** dan **Mobile 390×844**.
-- Memeriksa status API (`POST /api/auth/login` 200, `GET /api/admin/dashboard` 200,
-  `GET /api/auth/me` 200 setelah reload, 401 tanpa sesi), cookie sesi terhapus saat keluar,
-  tidak ada scroll menyamping, dan tidak ada error JavaScript tak terduga.
-- Kredensial dibaca dari `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` atau `backend/.env`;
-  screenshot disimpan di folder sementara atau `--out`. Dokumentasi di `docs/TESTING.md`.
-- Diverifikasi: 42/42 pemeriksaan LULUS (21 desktop + 21 mobile); uji negatif kata sandi
+- **Skrip uji E2E login** `tests/e2e_login_check.py` (Playwright) diperluas, tetap
+  dijalankan pada viewport **Desktop 1280×800** dan **Mobile 390×844**:
+  - **Login negatif**: kata sandi salah (401 + pesan error, tanpa cookie), tautan
+    *Hubungi admin* setelah 3× gagal, dan batas percobaan (khusus Desktop: percobaan
+    ke-11 → 429 *"Terlalu banyak percobaan"*) memakai identifier acak.
+  - **Lupa kata sandi**: validasi identifier kosong, dialog Batal, dan konfirmasi
+    `POST /api/auth/reset-dob` (pesan generik 200 atau pesan batas laju 429).
+  - **Alur utama Admin**: login → pilih peran → dashboard → reload (sesi bertahan) →
+    keluar (cookie terhapus) → guard `/area/admin` diarahkan ke `/login?next=...`.
+  - **Peran lain (database DEMO)**: peserta (`demopeserta` → `/area/peserta`), akun
+    nonaktif sementara (403 *"Akun belum aktif"*), akun pending (login sandi tanggal
+    lahir → `/lengkapi-akun`), dan guru (peran `guru` ditambahkan sementara ke
+    `demopeserta` lalu dikembalikan; `/area/guru`). Akun & peran demo selalu
+    dibersihkan di blok `finally`.
+- Opsi baru: `--skip-demo` dan `--api-url`. Kredensial admin dari
+  `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` atau `backend/.env`; screenshot di folder
+  sementara atau `--out`. Dokumentasi di `docs/TESTING.md`.
+- Diverifikasi: seluruh pemeriksaan LULUS untuk Desktop + Mobile; uji negatif kata sandi
   salah gagal dengan exit code 1.
 
 ## Pembaruan 14 Desember 2026 (Kinerja)

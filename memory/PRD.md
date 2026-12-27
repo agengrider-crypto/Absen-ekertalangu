@@ -949,13 +949,19 @@ Script verifikasi: `/app/tests/fase12_check.py`.
 - Pratinjau/cetak mendukung name tag A7, kartu ATM/KTP, kartu nama, dan QR saja; QR permanen serta tautan kartu menggunakan alur yang sudah ada.
 
 ## Pembaruan 27 Des 2026 — Uji E2E login otomatis
-- `tests/e2e_login_check.py` (Playwright) menguji alur login → pilih peran → dashboard
-  Administrator → reload (sesi bertahan) → keluar → guard `/area/admin`, pada viewport
-  Desktop 1280×800 dan Mobile 390×844.
-- Memeriksa status API (`/auth/login` 200, `/admin/dashboard` 200, `/auth/me` 200 setelah
-  reload, 401 tanpa sesi), cookie sesi terhapus, tidak ada scroll menyamping, dan tidak ada
-  error JavaScript tak terduga.
-- Kredensial dibaca dari env `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` atau `backend/.env`;
-  screenshot disimpan di folder sementara atau `--out`; dokumentasi di `docs/TESTING.md`.
-- Diverifikasi: 42/42 pemeriksaan LULUS (21 desktop + 21 mobile); uji negatif kata sandi
+- `tests/e2e_login_check.py` (Playwright) menguji login di viewport Desktop 1280×800 dan
+  Mobile 390×844:
+  - **Negatif**: kata sandi salah (401 + pesan error, tanpa cookie), tautan *Hubungi admin*
+    setelah 3× gagal, batas percobaan (Desktop: percobaan ke-11 → 429) dengan identifier
+    acak; lupa kata sandi (validasi kosong, dialog Batal, konfirmasi `reset-dob` — 200
+    pesan generik atau 429 batas laju).
+  - **Admin**: login → pilih peran → dashboard → reload (sesi bertahan) → keluar → guard
+    `/area/admin` diarahkan ke `/login?next=...`.
+  - **Peran lain (database DEMO)**: peserta (`demopeserta` → `/area/peserta`), akun nonaktif
+    sementara (403 "Akun belum aktif"), akun pending (sandi tanggal lahir →
+    `/lengkapi-akun`), dan guru (peran `guru` ditambahkan sementara ke `demopeserta` lalu
+    dikembalikan; `/area/guru`). Akun/peran demo dibersihkan di blok `finally`.
+- Opsi `--skip-demo` dan `--api-url`; kredensial admin dari env atau `backend/.env`;
+  screenshot di folder sementara atau `--out`; dokumentasi di `docs/TESTING.md`.
+- Diverifikasi: seluruh pemeriksaan LULUS untuk Desktop + Mobile; uji negatif kata sandi
   salah gagal dengan exit code 1.
