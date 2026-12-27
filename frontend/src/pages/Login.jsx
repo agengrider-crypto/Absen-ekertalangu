@@ -182,9 +182,6 @@ export default function Login() {
           <h1 className="font-heading text-[27px] font-extrabold leading-tight tracking-tight text-[#14201A] sm:text-[30px]">
             Masuk akun
           </h1>
-          <p className="mt-1.5 text-[15px] leading-relaxed text-[#5F6B63]">
-            Selamat datang kembali. Silakan masuk untuk melanjutkan.
-          </p>
 
           {connectionError && (
             <div className="mt-4">

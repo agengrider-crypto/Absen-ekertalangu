@@ -954,6 +954,7 @@ Script verifikasi: `/app/tests/fase12_check.py`.
   → kartu "Masuk akun" → kolom "Nomor HP, email, atau nama" → kolom "Kata sandi" → catatan
   kecil → tombol Masuk → tombol teks "Lupa kata sandi?" → footer.
 - Catatan kecil menyebut contoh `170894` (DDMMYY) atau `17081994` (DDMMYYYY).
+- Subjudul "Selamat datang kembali…" dihapus — "Masuk akun" langsung diikuti kolom isian.
 - Kolom 56px, tombol Masuk 58px dengan ikon panah, semua `data-testid` & logika tetap.
 - Diuji: E2E login 146/146 LULUS (Desktop + Mobile); live preview diperbarui.
 

@@ -14,6 +14,8 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
   panah; **"Lupa kata sandi?"** menjadi tombol teks lebar (bukan link kecil bergaris bawah).
 - Catatan kecil: *"Pertama kali masuk? Gunakan tanggal lahir, contoh **170894** (DDMMYY)
   atau **17081994** (DDMMYYYY)."*
+- Subjudul *"Selamat datang kembali…"* dihapus: judul **Masuk akun** langsung diikuti kolom
+  isian agar kartu lebih ringkas.
 - Semua `data-testid` dan logika lama dipertahankan (reset tanggal lahir, batas percobaan,
   tombol Hubungi admin, `next`, notifikasi login, dialog reset).
 - Diuji: E2E login **146/146 pemeriksaan LULUS** (Desktop 1280×800 + Mobile 390×844);
