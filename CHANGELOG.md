@@ -4,6 +4,75 @@ Format: perubahan dikelompokkan per rilis/fase. Bahasa Indonesia.
 
 ---
 
+## Pembaruan 27 Desember 2026 (Desain ulang halaman Pilih Peran)
+
+- **Latar hijau muda** (`#E6F3EC`) + aksen hijau lembut, senada dengan halaman Login.
+- **Brand di atas** (logo K1 → *E-Kertalangu Apps* → tagline), bar atas berisi tombol
+  **Ganti Akun** dan menu akun.
+- **Kepala halaman rata kiri**: *Masuk sebagai:* → nama akun → **Pilih Peran Anda** →
+  *Anda memiliki **N** akses, silakan dipilih:* (N mengikuti jumlah peran akun; teks
+  "Halo Administrator" dihapus).
+- **Daftar peran jadi grid 2 kolom (kiri & kanan)** berisi kartu putih terpisah dengan ikon
+  bulat, panah, judul, dan keterangan; area tekan ±128px. 2 akses → 2 kartu sejajar,
+  4 akses → 2×2.
+- Kartu pemberitahuan login (kini putih berbingkai hijau) dan banner data belum lengkap
+  tetap dipertahankan; semua `data-testid` dan alur (redirect peran tunggal, peran aktif,
+  ganti akun, keluar) tidak berubah.
+- Diuji: E2E login **146/146 pemeriksaan LULUS** (Desktop 1280×800 + Mobile 390×844);
+  halaman muat tepat tanpa scroll menyamping/vertikal.
+
+## Pembaruan 27 Desember 2026 (Desain ulang halaman Login)
+
+- **Latar hijau muda** (`#E6F3EC`) dengan aksen hijau lembut di bagian atas; kartu login
+  putih bersih di tengah (bukan lagi latar abu).
+- **Susunan vertikal**: logo K1 di atas → **E-Kertalangu Apps** → tagline *Absensi
+  Digitalisasi Pengajian* → kartu **Masuk akun** → kolom isian → catatan kecil.
+- Kolom lebih tinggi (56px) dengan teks lebih besar; tombol **Masuk** 58px dengan ikon
+  panah; **"Lupa kata sandi?"** menjadi tombol teks lebar (bukan link kecil bergaris bawah).
+- Catatan kecil: *"Pertama kali masuk? Gunakan tanggal lahir, contoh **170894** (DDMMYY)
+  atau **17081994** (DDMMYYYY)."*
+- Subjudul *"Selamat datang kembali…"* dihapus: judul **Masuk akun** langsung diikuti kolom
+  isian agar kartu lebih ringkas.
+- Semua `data-testid` dan logika lama dipertahankan (reset tanggal lahir, batas percobaan,
+  tombol Hubungi admin, `next`, notifikasi login, dialog reset).
+- Diuji: E2E login **146/146 pemeriksaan LULUS** (Desktop 1280×800 + Mobile 390×844);
+  live preview integrated browser diverifikasi.
+
+## Pembaruan 27 Desember 2026 (Pemberitahuan login di Pilih Peran)
+
+- **Pemberitahuan login di `/roles` bukan lagi toast melayang**: tampil sebagai kartu di
+  dalam halaman (di atas logo) berisi sapaan, waktu & perangkat login, login sebelumnya,
+  peringatan perangkat baru, dan tombol tutup. Tidak lagi menutupi logo, daftar peran,
+  atau tombol Keluar — baik di HP maupun laptop.
+- Toast di halaman tanpa bottom-nav (`/lengkapi-akun`, `/login`, dll.) ditaruh di bawah
+  layar lewat helper `posisiToast()` (`frontend/src/lib/toast.js`).
+- Pemberitahuan login disimpan sementara di `sessionStorage` (`ekertalangu.loginNotice`)
+  agar tidak hilang saat `PublicOnly` di `App.js` mengarahkan ulang ke `/roles`.
+- Uji E2E login diperbarui: memeriksa kartu pemberitahuan login tampil, memuat nama &
+  info login, tidak menutupi logo/tombol Keluar, dan bisa ditutup (Desktop + Mobile).
+
+## Pembaruan 27 Desember 2026 (Uji E2E login — negatif & peran lain)
+
+- **Skrip uji E2E login** `tests/e2e_login_check.py` (Playwright) diperluas, tetap
+  dijalankan pada viewport **Desktop 1280×800** dan **Mobile 390×844**:
+  - **Login negatif**: kata sandi salah (401 + pesan error, tanpa cookie), tautan
+    *Hubungi admin* setelah 3× gagal, dan batas percobaan (khusus Desktop: percobaan
+    ke-11 → 429 *"Terlalu banyak percobaan"*) memakai identifier acak.
+  - **Lupa kata sandi**: validasi identifier kosong, dialog Batal, dan konfirmasi
+    `POST /api/auth/reset-dob` (pesan generik 200 atau pesan batas laju 429).
+  - **Alur utama Admin**: login → pilih peran → dashboard → reload (sesi bertahan) →
+    keluar (cookie terhapus) → guard `/area/admin` diarahkan ke `/login?next=...`.
+  - **Peran lain (database DEMO)**: peserta (`demopeserta` → `/area/peserta`), akun
+    nonaktif sementara (403 *"Akun belum aktif"*), akun pending (login sandi tanggal
+    lahir → `/lengkapi-akun`), dan guru (peran `guru` ditambahkan sementara ke
+    `demopeserta` lalu dikembalikan; `/area/guru`). Akun & peran demo selalu
+    dibersihkan di blok `finally`.
+- Opsi baru: `--skip-demo` dan `--api-url`. Kredensial admin dari
+  `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` atau `backend/.env`; screenshot di folder
+  sementara atau `--out`. Dokumentasi di `docs/TESTING.md`.
+- Diverifikasi: seluruh pemeriksaan LULUS untuk Desktop + Mobile; uji negatif kata sandi
+  salah gagal dengan exit code 1.
+
 ## Pembaruan 14 Desember 2026 (Kinerja)
 
 - **Muat awal lebih ringan**: font tidak lagi dimuat lewat `@import` CSS (menghambat render);

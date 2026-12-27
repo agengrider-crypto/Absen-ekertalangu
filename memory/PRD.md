@@ -947,3 +947,50 @@ Script verifikasi: `/app/tests/fase12_check.py`.
 - Pemilihan peserta mendukung pencarian nama dan nomor HP, filter status/kartu, serta pagination.
 - Kendala kartu disimpan opsional per peserta (`tidak_punya_device`, `sepuh`, `lainnya`) dan dapat diterapkan massal.
 - Pratinjau/cetak mendukung name tag A7, kartu ATM/KTP, kartu nama, dan QR saja; QR permanen serta tautan kartu menggunakan alur yang sudah ada.
+
+## Pembaruan 27 Des 2026 — Desain ulang halaman Pilih Peran
+- Latar hijau muda `#E6F3EC` + aksen radial; brand di atas (logo K1 → "E-Kertalangu Apps"
+  → tagline); bar atas "Ganti Akun" + menu akun.
+- Kepala rata kiri: "Masuk sebagai:" → nama akun → "Pilih Peran Anda" → "Anda memiliki N
+  akses, silakan dipilih:" (N = jumlah peran yang bisa dibuka; "Halo Administrator" dihapus).
+- Peran disusun grid 2 kolom kiri–kanan berupa kartu putih terpisah (ikon, panah, judul,
+  keterangan; area tekan ±128px). Pemberitahuan login & banner data belum lengkap tetap.
+- Diuji: E2E login 146/146 LULUS (Desktop + Mobile); halaman muat tanpa scroll.
+
+## Pembaruan 27 Des 2026 — Desain ulang halaman Login (Opsi B)
+- Latar hijau muda `#E6F3EC` + aksen radial hijau lembut; kartu putih di tengah.
+- Susunan: logo K1 di atas → "E-Kertalangu Apps" → tagline "Absensi Digitalisasi Pengajian"
+  → kartu "Masuk akun" → kolom "Nomor HP, email, atau nama" → kolom "Kata sandi" → catatan
+  kecil → tombol Masuk → tombol teks "Lupa kata sandi?" → footer.
+- Catatan kecil menyebut contoh `170894` (DDMMYY) atau `17081994` (DDMMYYYY).
+- Subjudul "Selamat datang kembali…" dihapus — "Masuk akun" langsung diikuti kolom isian.
+- Kolom 56px, tombol Masuk 58px dengan ikon panah, semua `data-testid` & logika tetap.
+- Diuji: E2E login 146/146 LULUS (Desktop + Mobile); live preview diperbarui.
+
+## Pembaruan 27 Des 2026 — Pemberitahuan login di Pilih Peran
+- Pemberitahuan login di `/roles` tidak lagi berupa toast melayang; menjadi kartu di dalam
+  halaman (di atas logo) berisi sapaan, waktu/perangkat login, login sebelumnya, peringatan
+  perangkat baru, dan tombol tutup. Tidak menutupi logo, daftar peran, atau tombol Keluar.
+- Helper `frontend/src/lib/toast.js`: `posisiToast()` (toast halaman tanpa bottom-nav di
+  bawah layar) dan penyimpanan sementara pemberitahuan login di `sessionStorage`
+  (`ekertalangu.loginNotice`) agar tidak hilang saat `PublicOnly` mengarahkan ulang.
+- Uji E2E login memeriksa kartu pemberitahuan login (tampil, isi, tidak menutupi
+  logo/tombol Keluar, bisa ditutup) — 146/146 pemeriksaan LULUS (Desktop + Mobile).
+
+## Pembaruan 27 Des 2026 — Uji E2E login otomatis
+- `tests/e2e_login_check.py` (Playwright) menguji login di viewport Desktop 1280×800 dan
+  Mobile 390×844:
+  - **Negatif**: kata sandi salah (401 + pesan error, tanpa cookie), tautan *Hubungi admin*
+    setelah 3× gagal, batas percobaan (Desktop: percobaan ke-11 → 429) dengan identifier
+    acak; lupa kata sandi (validasi kosong, dialog Batal, konfirmasi `reset-dob` — 200
+    pesan generik atau 429 batas laju).
+  - **Admin**: login → pilih peran → dashboard → reload (sesi bertahan) → keluar → guard
+    `/area/admin` diarahkan ke `/login?next=...`.
+  - **Peran lain (database DEMO)**: peserta (`demopeserta` → `/area/peserta`), akun nonaktif
+    sementara (403 "Akun belum aktif"), akun pending (sandi tanggal lahir →
+    `/lengkapi-akun`), dan guru (peran `guru` ditambahkan sementara ke `demopeserta` lalu
+    dikembalikan; `/area/guru`). Akun/peran demo dibersihkan di blok `finally`.
+- Opsi `--skip-demo` dan `--api-url`; kredensial admin dari env atau `backend/.env`;
+  screenshot di folder sementara atau `--out`; dokumentasi di `docs/TESTING.md`.
+- Diverifikasi: seluruh pemeriksaan LULUS untuk Desktop + Mobile; uji negatif kata sandi
+  salah gagal dengan exit code 1.

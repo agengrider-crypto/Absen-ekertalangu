@@ -119,6 +119,63 @@ perbaiki **semuanya**, termasuk prioritas rendah.
 
 ## 5. Pengujian frontend
 
+### Uji E2E login otomatis (`tests/e2e_login_check.py`)
+
+Skrip Playwright ini menguji alur login nyata di browser pada viewport **Desktop
+1280×800** dan **Mobile 390×844**:
+
+- **Login negatif**: kata sandi salah (401, pesan *"Kata sandi atau akun tidak cocok"*,
+  tetap di `/login`, tanpa cookie), tautan *"Hubungi admin"* setelah 3× gagal, dan batas
+  percobaan (khusus Desktop: 10× gagal → percobaan ke-11 dijawab 429 *"Terlalu banyak
+  percobaan"*). Memakai identifier acak sehingga akun asli tidak pernah terkunci.
+- **Lupa kata sandi**: identifier kosong → pesan inline; dialog *Batal* tidak memanggil
+  API; *"Ya, reset"* memanggil `POST /api/auth/reset-dob` dan menampilkan pesan hasil
+  (200 = pesan generik; 429 = batas laju 5×/15 menit per IP, keduanya sah).
+- **Alur utama Admin**: `/login` → `/roles` → area Administrator → dashboard
+  (`GET /api/admin/dashboard` 200) → reload (sesi tetap aktif) → keluar (cookie terhapus)
+  → guard `/area/admin` diarahkan ke `/login?next=...`.
+- **Pemberitahuan login di `/roles`**: kartu di dalam halaman (bukan toast melayang) yang
+  memuat nama & info login, tidak menutupi logo/tombol Keluar, dan bisa ditutup.
+- **Peran lain (database DEMO, terpisah dari data real)**:
+  - Peserta (`demopeserta`) → langsung `/area/peserta`, sapaan & banner MODE DEMO,
+    `GET /api/me/dashboard` 200, keluar.
+  - Akun **nonaktif sementara** (dibuat, dinonaktifkan, lalu dihapus di DB demo) → login
+    ditolak 403 *"Akun belum aktif"*.
+  - Akun **pending** (dibuat & dihapus di DB demo) → login dengan sandi tanggal lahir
+    (`DDMMYYYY`) → diarahkan ke `/lengkapi-akun`, lalu keluar.
+  - **Guru**: peran `guru` ditambahkan sementara ke `demopeserta` lewat akun admin demo,
+    `/roles` menampilkan Guru/Pengajar + Peserta → `/area/guru`, lalu peran dikembalikan
+    (selalu di blok `finally`).
+- Memeriksa juga tidak ada scroll menyamping dan tidak ada error JavaScript tak terduga
+  (401 `/api/auth/me` & `/api/auth/refresh` sesi anonim serta 401/403/429 login negatif
+  yang memang diuji dianggap normal).
+
+```bash
+# sekali saja (di Python yang dipakai menjalankan skrip)
+pip install playwright
+playwright install chromium
+
+# prasyarat: backend :8000 dan frontend :3000 sudah menyala
+python tests/e2e_login_check.py
+python tests/e2e_login_check.py --viewport desktop
+python tests/e2e_login_check.py --skip-demo
+python tests/e2e_login_check.py --out test_reports/e2e-login
+```
+
+- Kredensial admin dibaca dari environment `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`, atau
+  `ADMIN_EMAIL` / `ADMIN_PASSWORD` di `backend/.env` (tidak ada kredensial asli di skrip).
+  Akun demo memakai bawaan server (`demo` / `demopeserta` / `demo1234`) dan bisa diganti
+  lewat `E2E_DEMO_ADMIN`, `E2E_DEMO_PESERTA`, `E2E_DEMO_PASSWORD`; `--skip-demo` melewati
+  seluruh uji peran demo (mis. bila database demo belum tersedia).
+- URL backend diambil dari `--api-url`, `E2E_API_URL`, `REACT_APP_BACKEND_URL` di
+  `frontend/.env`, lalu `http://localhost:8000`.
+- Screenshot (`00-login-negatif-*`, `01-login-*`, `02-roles-*`, `03-dashboard-*`,
+  `04-peserta-*`, `05-pending-*`, `06-guru-*`) disimpan di folder sementara sistem bila
+  `--out` tidak diisi; path-nya dicetak di akhir.
+- Exit code `0` = semua pemeriksaan lulus, `1` = ada yang gagal, `2` = dependensi atau
+  kredensial belum siap.
+- Uji negatif kata sandi salah juga sudah diverifikasi gagal dengan exit code `1`.
+
 Yang **wajib** diuji:
 
 - Login dengan ketiga bentuk identifier (email, username, nomor HP)
